@@ -16,7 +16,7 @@ export default function Moderation() {
           <Row style={{ flexWrap: 'wrap' }}>
             <Button label="검토 완료" variant="secondary" compact disabled={update.isPending} onPress={() => review('review_report', item.id, 'RESOLVED')} />
             <Button label="기각" variant="ghost" compact disabled={update.isPending} onPress={() => review('review_report', item.id, 'DISMISSED')} />
-            {item.target_user && <Button label="계정 제한" variant="danger" compact disabled={update.isPending} onPress={() => review('review_report', item.id, 'RESTRICT')} />}
+            {item.target_user ? <Button label="계정 제한" variant="danger" compact disabled={update.isPending} onPress={() => review('review_report', item.id, 'RESTRICT')} /> : null}
           </Row>
         </Card>)}
         {result.data.disputes.map((item) => <Card key={item.id}><Badge tone="attention" icon="file-text">이의제기</Badge><T>{item.reason}</T>

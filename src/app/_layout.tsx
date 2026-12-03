@@ -4,7 +4,7 @@ import { Stack } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { useEffect } from 'react';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
-import { observeSession, queryClient, useApp, useData } from '@/lib/api';
+import { observeSession, queryClient, supabase, useApp, useData } from '@/lib/api';
 import { ThemeProvider, useColors } from '@/design/theme';
 import type { Self } from '@/lib/types';
 
@@ -20,6 +20,18 @@ function Routes() {
   const ready = useApp((state) => state.ready);
   const uid = useApp((state) => state.uid);
   const self = useData<Self>('self');
+  const active = self.data?.active;
+  useEffect(() => {
+    if (!uid || !active) return;
+    const channel = supabase.channel(`privacy:${uid}`).on('postgres_changes', {
+      event: '*', schema: 'public', table: 'chat_policy_revisions', filter: `viewer=eq.${uid}`,
+    }, () => {
+      useApp.getState().clear();
+      void Promise.all(['discovery_map', 'profile', 'groups', 'group_candidates', 'invites', 'notifications', 'chatPolicy'].map((action) =>
+        queryClient.resetQueries({ queryKey: [uid, action] })));
+    }).subscribe();
+    return () => { void supabase.removeChannel(channel); };
+  }, [uid, active]);
   const checkingSession = !ready || Boolean(uid && self.isPending);
   return <>
     <StatusBar style={colors.dark ? 'light' : 'dark'} />

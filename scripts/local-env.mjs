@@ -2,12 +2,16 @@ import { execFileSync } from 'node:child_process';
 import { writeFileSync } from 'node:fs';
 import { pathToFileURL } from 'node:url';
 
-export function stackEnvironment() {
-  const result = execFileSync('npm', ['exec', '--yes', '--package=supabase@3.5.0', '--',
-    'supabase', 'stack', 'status', '--output-format', 'json'], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] });
+export function stackEnvironment({ workdir, apiPort = '54321', dbPort = '54322' } = {}) {
+  const args = ['exec', '--yes', '--package=supabase@3.5.0', '--',
+    'supabase', 'stack', 'status', '--output-format', 'json'];
+  if (workdir) args.push('--workdir', workdir);
+  const result = execFileSync('npm', args, { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] });
   const env = JSON.parse(result).env;
   const address = new URL(env.API_URL);
-  if (!['localhost', '127.0.0.1', '[::1]'].includes(address.hostname) || address.port !== '54321') {
+  const database = new URL(env.DB_URL);
+  const loopback = (url) => ['localhost', '127.0.0.1', '[::1]'].includes(url.hostname);
+  if (!loopback(address) || address.port !== apiPort || !loopback(database) || database.port !== dbPort) {
     throw new Error('프로젝트의 로컬 Supabase 주소를 확인해 주세요.');
   }
   return env;

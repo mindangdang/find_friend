@@ -29,7 +29,7 @@ Deno.serve(async (request) => {
         if (!result.error) updated += 1;
       }));
     }
-    return json({ updated, enabled: true });
+    return json({ updated, enabled: true, hasMore: tasks.length === 12 });
   } catch {
     return json({ error: 'Route refresh unavailable' }, 503);
   }

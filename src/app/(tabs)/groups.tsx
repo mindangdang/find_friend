@@ -52,7 +52,7 @@ function GroupRow({ group, now }: { group: Group; now?: string }) {
           </Row>
         </View>
         <View style={{ gap: 5, alignItems: 'flex-end' }}>
-          {group.latestAt && <T type="caption" color={colors.textSecondary}>{timeLabel(group.latestAt)}</T>}
+          {group.latestAt ? <T type="caption" color={colors.textSecondary}>{timeLabel(group.latestAt)}</T> : null}
           {group.unread > 0 && <Badge tone="strong">{group.unread}</Badge>}
           <Icon name="chevron-right" size={16} />
         </View>

@@ -1,11 +1,15 @@
 import assert from 'node:assert/strict';
-import { execFileSync } from 'node:child_process';
+import { execFileSync, spawn } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
+import { once } from 'node:events';
 import { test } from 'node:test';
 import { createClient } from '@supabase/supabase-js';
-import { stackEnvironment } from '../scripts/local-env.mjs';
+import { stackEnvironment } from '../../scripts/local-env.mjs';
 
-const env = stackEnvironment();
+const isolated = process.env.DONGNE_TEST_STACK_DIR;
+const env = stackEnvironment(isolated ? {
+  workdir: isolated, apiPort: process.env.DONGNE_TEST_API_PORT, dbPort: process.env.DONGNE_TEST_DB_PORT,
+} : {});
 const auth = { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false };
 const client = () => createClient(env.API_URL, env.PUBLISHABLE_KEY, { auth });
 const fixture = (slot) => '10000000-0000-4000-8000-' + String(slot).padStart(12, '0');
@@ -38,22 +42,26 @@ async function seed(slot) {
   return actor;
 }
 
-function database(sql, vars = {}) {
+function databaseProcess(vars = {}) {
   const url = new URL(env.DB_URL);
   assert.ok(['127.0.0.1', 'localhost', '[::1]'].includes(url.hostname));
-  assert.equal(url.port, '54322');
-  return execFileSync('psql', ['-X', '-qAt', '-v', 'ON_ERROR_STOP=1',
-    ...Object.entries(vars).flatMap(([name, value]) => ['-v', name + '=' + value])], {
-    input: sql, encoding: 'utf8', stdio: ['pipe', 'pipe', 'ignore'],
+  const args = ['-X', '-qAt', '-v', 'ON_ERROR_STOP=1', ...Object.entries(vars).flatMap(([name, value]) => ['-v', name + '=' + value])];
+  const options = { stdio: ['pipe', 'pipe', 'ignore'],
     env: { ...process.env, PGHOST: url.hostname, PGPORT: url.port, PGUSER: decodeURIComponent(url.username),
       PGPASSWORD: decodeURIComponent(url.password), PGDATABASE: url.pathname.slice(1) },
-  }).trim();
+  };
+  return { args, options };
+}
+
+function database(sql, vars = {}) {
+  const { args, options } = databaseProcess(vars);
+  return execFileSync('psql', args, { ...options, input: sql, encoding: 'utf8' }).trim();
 }
 
 async function openGroup(owner, others, name) {
   const users = await Promise.all(others.map((actor) => query(actor, 'self')));
   const { id } = await command(owner, 'create_group', { invitees: users.map((user) => user.id), name, description: '로컬 자동화 테스트' });
-  for (const actor of others) await command(actor, 'accept_invite', { groupId: id });
+  await Promise.all(others.map((actor) => command(actor, 'accept_invite', { groupId: id })));
   return id;
 }
 
@@ -86,6 +94,17 @@ test('로컬 Supabase 정책과 가입부터 환불까지의 흐름', { timeout:
     const self = await query(reference, 'self');
     assert.equal(self.active, true);
     const rows = await query(reference, 'recommendations');
+    const map = await query(reference, 'discovery_map');
+    assert.deepEqual(map.people.map(({ id }) => id), rows.map(({ id }) => id));
+    assert.equal(map.checkingRoutes, false);
+    for (const person of map.people) {
+      assert.ok(person.minutes <= 90 && person.minutes % 5 === 0);
+      for (const field of ['coordinates', 'lat', 'lon', 'point', 'address', 'gender']) assert.ok(!(field in person));
+    }
+    const runners = (await query(reference, 'discovery_map', { tag: 'run' })).people;
+    assert.ok(runners.length > 0 && runners.every(({ interests }) => interests.includes('러닝')));
+    await denied(rpc(reference, 'app_query', 'discovery_map', { offset: 481 }));
+    await denied(rpc(b, 'app_query', 'discovery_map'));
     const match = (n) => rows.find((row) => row.id === fixture(n));
     assert.equal(match(5)?.age - self.age, 3);
     assert.equal(match(7)?.minutes, 90);
@@ -181,6 +200,9 @@ test('로컬 Supabase 정책과 가입부터 환불까지의 흐름', { timeout:
         assert.deepEqual(await rowsFor(extra, aId), []);
         await rejectCommand(extra, 'accept_invite', { groupId: id });
         await rejectCommand(a, 'invite', { groupId: id, userId: fixture(4) });
+        assert.deepEqual(await query(a, 'group_candidates', { id }), []);
+        await rejectCommand(a, 'invite', { groupId: id, userId: fixture(3) });
+        await preferences(a, { mode: 'E' });
         assert.ok((await query(a, 'group_candidates', { id })).some(({ id: candidate }) => candidate === fixture(3)));
         await command(a, 'invite', { groupId: id, userId: fixture(3) });
         await command(c, 'accept_invite', { groupId: id });
@@ -253,24 +275,45 @@ test('로컬 Supabase 정책과 가입부터 환불까지의 흐름', { timeout:
       meetingId = await propose(a, groupId, await future(a, 2));
       const { candidates: [{ id: candidateId }] } = await meeting(a, meetingId);
       await rejectCommand(a, 'select_candidate', { meetingId, candidateId });
-      await fund(actors, meetingId);
+      await Promise.all([a, b].map((actor) => command(actor, 'vote', { meetingId, candidateId })));
+      assert.equal((await meeting(c, meetingId)).status, 'VOTING');
+      await command(b, 'vote', { meetingId, candidateId, remove: true });
+      assert.equal((await meeting(c, meetingId)).candidates[0].votes, 1);
+      await Promise.all([b, c].map((actor) => command(actor, 'vote', { meetingId, candidateId })));
+      const selected = await meeting(c, meetingId);
+      assert.equal(selected.status, 'FUNDING');
+      assert.equal(selected.selectedCandidateId, candidateId);
+      assert.equal(selected.myDeposit, null);
+      assert.equal(selected.heldCount, 0);
+      assert.equal(await meeting(outsider, meetingId), null);
+      const confirm = (actor, key = randomUUID(), fail = false) =>
+        command(actor, 'consent_and_pay', { meetingId, version: selected.version, consent: true, key, fail });
+      await rejectCommand(a, 'consent_and_pay', { meetingId, version: selected.version, key: randomUUID() });
+      await rejectCommand(a, 'consent_and_pay', { meetingId, version: selected.version + 1, consent: true, key: randomUUID() });
       const failedKey = randomUUID();
-      assert.equal((await pay(a, meetingId, failedKey, true)).status, 'FAILED');
-      assert.equal((await pay(a, meetingId, failedKey)).status, 'FAILED');
+      assert.equal((await confirm(a, failedKey, true)).status, 'FAILED');
+      assert.equal((await confirm(a, failedKey)).status, 'FAILED');
       const successfulKey = randomUUID();
-      const attempts = await Promise.all([pay(a, meetingId, successfulKey), pay(a, meetingId, successfulKey)]);
+      const attempts = await Promise.all([confirm(a, successfulKey), confirm(a, successfulKey)]);
       assert.ok(attempts.every(({ status }) => status === 'HELD'));
-      await pay(b, meetingId);
+      await confirm(b);
       assert.equal((await meeting(a, meetingId)).status, 'FUNDING');
-      await pay(c, meetingId);
+      await command(a, 'clock', { minutes: 105 });
+      assert.equal((await meeting(c, meetingId)).fundingOpen, true);
+      await confirm(c);
       assert.equal((await meeting(a, meetingId)).status, 'CONFIRMED');
-      await rejectCommand(a, 'mock_checkin', { meetingId });
       await command(a, 'clock', { meetingId });
-      const measuredAt = (await query(a, 'self')).now;
-      await rejectCommand(a, 'checkin', { meetingId, lat: venue.lat + 0.01, lon: venue.lon, accuracy: 8, measuredAt });
-      await rejectCommand(a, 'checkin', { meetingId, lat: venue.lat, lon: venue.lon, accuracy: 51, measuredAt });
-      assert.equal((await command(a, 'checkin', { meetingId, lat: venue.lat + 0.0001, lon: venue.lon, accuracy: 8, measuredAt })).status, 'CHECKED_IN');
-      await command(a, 'mock_checkin', { meetingId });
+      const position = { lat: venue.lat, lon: venue.lon, accuracy: 8 };
+      const checkin = (nonce, details = {}) => command(a, 'checkin',
+        { meetingId, nonce, measuredAt: new Date().toISOString(), ...position, ...details });
+      const issue = async () => (await command(a, 'checkin_challenge', { meetingId })).nonce;
+      const firstNonce = await issue();
+      assert.equal((await checkin(firstNonce, { lat: venue.lat + 0.01 })).status, 'RETRY');
+      assert.equal((await checkin(firstNonce)).status, 'RETRY');
+      assert.equal((await checkin(await issue(), { accuracy: 51 })).status, 'RETRY');
+      assert.equal((await checkin(await issue(), { measuredAt: new Date(Date.now() - 180000).toISOString() })).status, 'RETRY');
+      assert.equal((await checkin(await issue(), { lat: venue.lat + 0.0001 })).status, 'CHECKED_IN');
+      await Promise.all([command(a, 'mock_checkin', { meetingId }), command(a, 'mock_checkin', { meetingId })]);
       await command(b, 'mock_checkin', { meetingId });
       assert.equal((await meeting(a, meetingId)).status, 'CONFIRMED');
       await command(c, 'mock_checkin', { meetingId });
@@ -296,10 +339,33 @@ test('로컬 Supabase 정책과 가입부터 환불까지의 흐름', { timeout:
       await command(a, 'revise_meeting', { meetingId: revise, title: '바뀐 일정', ...venue, candidates: [await future(a, 73)] });
       const next = await meeting(a, revise);
       assert.equal(next.version, 2);
+      await rejectCommand(a, 'consent_and_pay', { meetingId: revise, version: 1, consent: true, key: randomUUID() });
       assert.equal(next.myDeposit, null);
       assert.equal(next.candidates[0].votes, 0);
       await rejectCommand(a, 'attend', { meetingId: revise });
       assert.ok((await query(a, 'deposits')).some((item) => item.meetingId === revise && item.version === 1 && item.status === 'REFUNDED'));
+    });
+
+    await t.test('복수 후보와 네 명 그룹은 제안자가 일정을 결정', async () => {
+      const startsAt = await future(a, 72);
+      const { id } = await command(a, 'propose_meeting', { groupId, title: '복수 후보 테스트', ...venue,
+        candidates: [startsAt, await future(a, 73)] });
+      const { candidates: [{ id: candidateId }] } = await meeting(a, id);
+      await Promise.all(actors.map((actor) => command(actor, 'vote', { meetingId: id, candidateId })));
+      assert.equal((await meeting(a, id)).status, 'VOTING');
+      await rejectCommand(b, 'select_candidate', { meetingId: id, candidateId });
+      await command(a, 'select_candidate', { meetingId: id, candidateId });
+      assert.equal((await meeting(a, id)).status, 'FUNDING');
+      await command(a, 'cancel_meeting', { meetingId: id });
+
+      const four = await openGroup(a, [b, c, extra], '네 명 투표 테스트');
+      const single = await propose(a, four, startsAt);
+      const selected = (await meeting(a, single)).candidates[0].id;
+      await Promise.all(actors.map((actor) => command(actor, 'vote', { meetingId: single, candidateId: selected })));
+      assert.equal((await meeting(extra, single)).activeMembers, 4);
+      assert.equal((await meeting(extra, single)).status, 'VOTING');
+      await command(a, 'select_candidate', { meetingId: single, candidateId: selected });
+      assert.equal((await meeting(extra, single)).status, 'FUNDING');
     });
 
     await t.test('GPS 장애를 심사로 보내고 참석자 환불과 독립 처리', async () => {
@@ -337,6 +403,185 @@ test('로컬 Supabase 정책과 가입부터 환불까지의 흐름', { timeout:
         select status || ':' || app_private.open_group(id)::text from public.groups where id=:'g';
         rollback;`, { g: id });
       assert.deepEqual(statuses.split('\n').filter(Boolean), ['ACTIVE', 'EXPIRED:false']);
+    });
+
+    await t.test('다른 그룹의 채팅·투표·예치는 그룹 잠금 해제를 기다리지 않는다', async () => {
+      const other = await openGroup(reference, [b, c], '그룹 간 독립 요청');
+      const independentMeeting = await propose(b, other, await future(b, 5));
+      const { candidates: [{ id: candidateId }] } = await meeting(b, independentMeeting);
+      const { args, options } = databaseProcess({ group: groupId });
+      const holder = spawn('psql', args, options);
+      const closed = once(holder, 'close');
+      const deadline = AbortSignal.timeout(4000);
+      holder.stdin.write(`begin;
+        select pg_advisory_xact_lock_shared(21437,1);
+        select pg_advisory_xact_lock(hashtextextended(:'group',21437));
+        select 'ready';\n`);
+      try {
+        let output = '';
+        while (!output.includes('ready')) {
+          const [chunk] = await once(holder.stdout, 'data', { signal: deadline });
+          output += chunk;
+        }
+        const text = '독립 그룹 채팅 ' + randomUUID();
+        const { id } = await Promise.race([
+          (async () => {
+            const [message] = await Promise.all([
+              command(b, 'send_message', { groupId: other, text }),
+              Promise.all([reference, b, c].map((actor) => command(actor, 'vote', { meetingId: independentMeeting, candidateId }))),
+            ]);
+            const { version } = await meeting(b, independentMeeting);
+            const receipts = await Promise.all([reference, b, c].map((actor) => command(actor, 'consent_and_pay', {
+              meetingId: independentMeeting, version, consent: true, key: randomUUID(),
+            })));
+            assert.ok(receipts.every(({ status }) => status === 'HELD'));
+            assert.equal((await meeting(c, independentMeeting)).status, 'CONFIRMED');
+            return message;
+          })(),
+          once(deadline, 'abort').then(() => { throw new Error('Unrelated group waited for the held lock'); }),
+        ]);
+        assert.equal((await query(c, 'chat', { id: other })).find((message) => message.id === id)?.text, text);
+      } finally {
+        holder.stdin.end('rollback;\n');
+        await closed;
+      }
+    });
+
+    await t.test('동시 수락과 추가 초대가 그룹 정원 6명을 넘기지 않는다', async () => {
+      const [fifth, sixth] = await Promise.all([7, 15].map(seed));
+      const { id } = await command(reference, 'create_group', {
+        name: '동시 가입 정원 테스트', invitees: [2, 3, 4, 7, 15].map(fixture),
+      });
+      await Promise.all([
+        ...[b, c, extra, fifth, sixth].map((actor) => command(actor, 'accept_invite', { groupId: id })),
+        rejectCommand(reference, 'invite', { groupId: id, userId: fixture(16) }),
+      ]);
+      const opened = await group(reference, id);
+      assert.equal(opened.status, 'ACTIVE');
+      assert.equal(opened.memberCount, 6);
+      assert.equal(opened.pendingCount, 0);
+      assert.equal((await query(b, 'chat', { id })).filter(({ text }) => text.startsWith('모임이 시작됐어요.')).length, 1);
+    });
+
+    await t.test('차단과 초대, 모드 전환과 그룹 생성의 동시 처리', async () => {
+      const newInvitee = await seed(15);
+      const existing = await openGroup(reference, [b, c], '초대와 차단 동시 요청');
+      try {
+        const [invite, block] = await Promise.allSettled([
+          command(reference, 'invite', { groupId: existing, userId: fixture(15) }),
+          command(newInvitee, 'block', { userId: fixture(1) }),
+        ]);
+        assert.equal(block.status, 'fulfilled');
+        if (invite.status === 'rejected') assert.match(invite.reason.message, /^P0001 /);
+        assert.ok(!(await query(newInvitee, 'invites')).some(({ id }) => id === existing));
+        assert.equal((await group(reference, existing)).pendingCount, 0);
+      } finally {
+        await command(newInvitee, 'unblock', { userId: fixture(1) });
+      }
+      try {
+        const [created, changed] = await Promise.allSettled([
+          command(reference, 'create_group', { name: '모드와 생성 동시 요청', invitees: [fixture(2), fixture(3)] }),
+          command(reference, 'social_preferences', { mode: 'I' }),
+        ]);
+        assert.equal(changed.status, 'fulfilled');
+        assert.equal((await query(reference, 'self')).socialMode, 'I');
+        if (created.status === 'fulfilled') {
+          assert.ok((await query(b, 'invites')).some(({ id }) => id === created.value.id));
+        } else assert.match(created.reason.message, /P0001 E 모드/);
+        await rejectCommand(reference, 'create_group', { name: '모드 변경 후 생성 금지', invitees: [fixture(2), fixture(3)] });
+      } finally {
+        await command(reference, 'social_preferences', { mode: 'E' });
+      }
+    });
+
+    await t.test('만료와 마지막 체크인이 제출되면 하나의 일관된 결과가 남는다', async () => {
+      const id = await openGroup(a, [b, c], '만료 시각 동시 체크인');
+      const beforeBoundary = (await query(a, 'self')).now;
+      const startsAt = await future(a, 2);
+      const mid = await propose(a, id, startsAt);
+      await fund(actors, mid);
+      await Promise.all(actors.map((actor) => pay(actor, mid)));
+      database(`
+        update public.groups set deadline=:'start'::timestamptz+interval '1 minute' where id=:'id';
+        update app_private.runtime set test_now=:'start'::timestamptz+interval '59 seconds' where singleton;`, { start: startsAt, id });
+      try {
+        await Promise.all([a, b].map((actor) => command(actor, 'mock_checkin', { meetingId: mid })));
+        const [last, expiry] = await Promise.allSettled([
+          command(c, 'mock_checkin', { meetingId: mid }),
+          command(a, 'clock', { minutes: 1 }),
+        ]);
+        assert.equal(expiry.status, 'fulfilled');
+        const verified = last.status === 'fulfilled';
+        const final = await meeting(c, mid);
+        assert.equal((await group(c, id)).status, verified ? 'VERIFIED' : 'EXPIRED');
+        assert.equal(final.status, verified ? 'VERIFIED' : 'CLOSED');
+        assert.equal(final.myDeposit, verified ? 'REFUNDED' : 'UNDER_REVIEW');
+        assert.equal((await meeting(a, mid)).myDeposit, 'REFUNDED');
+      } finally {
+        database("update app_private.runtime set test_now=:'restore' where singleton;", { restore: beforeBoundary });
+      }
+    });
+
+    await t.test('차단 후 메시지, 인용, 최근 대화, 알림과 비공개 개정 신호', async () => {
+      const text = '차단 확인용 메시지 ' + randomUUID();
+      const { id: hidden } = await command(a, 'send_message', { groupId, text });
+      const { id: reply } = await command(c, 'send_message', { groupId, replyId: hidden, text: '다른 구성원 답장' });
+      const before = await group(b, groupId);
+      assert.ok(before.unread > 0);
+      try {
+        await command(b, 'block', { userId: aId });
+        assert.deepEqual(await data(b.from('messages').select('id,body').eq('id', hidden)), []);
+        assert.equal((await query(b, 'chat', { id: groupId })).some((message) => message.id === hidden), false);
+        const visibleReply = (await query(b, 'chat', { id: groupId })).find((message) => message.id === reply);
+        assert.equal(visibleReply.replyId, null);
+        assert.equal(visibleReply.replyText, null);
+        assert.ok((await query(b, 'chat', { id: groupId })).some(({ kind }) => kind === 'SYSTEM'));
+        await rejectCommand(b, 'send_message', { groupId, replyId: hidden, text: '차단된 메시지 인용' });
+        const { id: later } = await command(a, 'send_message', { groupId, text: text + ' 이후' });
+        assert.deepEqual(await data(b.from('messages').select('id').eq('id', later)), []);
+        assert.equal((await group(b, groupId)).latestMessage, '다른 구성원 답장');
+        assert.ok((await group(b, groupId)).unread < before.unread);
+        assert.ok((await query(b, 'deposits')).some(({ meetingId: item }) => item === meetingId));
+        const authorizedNotices = (await query(b, 'notifications')).filter((notice) => notice.path === '/group/' + groupId);
+        assert.ok(authorizedNotices.some((notice) => notice.title === '새 그룹 메시지'));
+        assert.equal(database(`select count(*) from public.notifications
+          where user_id=:'viewer' and chat_author=:'sender' and path='/group/'||:'group' and
+          app_private.can_read_notice(user_id,title,chat_author);`,
+        { viewer: fixture(2), sender: aId, group: groupId }), '0');
+        assert.ok((await data(b.from('chat_policy_revisions').select('revision'))).length === 1);
+        assert.deepEqual(await data(outsider.from('chat_policy_revisions').select('revision').eq('viewer', fixture(2))), []);
+      } finally {
+        await command(b, 'unblock', { userId: aId });
+      }
+    });
+
+    await t.test('운영 기본 Mock 격리와 비공개 함수 권한', () => {
+      assert.equal(database(`
+        begin;
+        delete from app_private.local_fixture_authorization;
+        update app_private.runtime set mock=true, test_now='2000-01-01';
+        select app_private.mock() || ':' || (app_private.clock() > '2020-01-01')::text;
+        select has_function_privilege('authenticated','app_private.checkin_request(uuid,text,jsonb)','execute') ||
+          ':' || has_function_privilege('authenticated','public.claim_routes(uuid)','execute');
+        rollback;`), 'false:true\nfalse:false');
+    });
+
+    await t.test('지도와 기존 추천의 여러 페이지가 같은 요청 한도를 사용한다', () => {
+      assert.equal(database(`
+        begin;
+        insert into app_private.rate_limits(user_id, action, bucket, count)
+          values (:'uid', 'recommendations', date_trunc('minute', clock_timestamp()), 44)
+          on conflict (user_id,action) do update set bucket=excluded.bucket,count=excluded.count;
+        select set_config('request.jwt.claim.sub', :'uid', true);
+        set local role authenticated;
+        select jsonb_typeof(public.app_query('recommendations','{"offset":24}'));
+        do $body$ begin
+          perform public.app_query('discovery_map','{"offset":48}');
+          raise exception 'rate limit did not apply';
+        exception when raise_exception then
+          if sqlerrm not like '요청이 너무 많습니다.%' then raise; end if;
+        end $body$;
+        rollback;`, { uid: fixture(1) }), `${fixture(1)}\narray`);
     });
   } finally {
     await command(reference, 'clock', { reset: true });

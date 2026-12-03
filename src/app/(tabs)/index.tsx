@@ -1,26 +1,21 @@
 import { router } from 'expo-router';
-import { useEffect, useMemo, useRef, useState } from 'react';
-import { FlatList, Pressable, ScrollView, StyleSheet, View } from 'react-native';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { useInfiniteQuery } from '@tanstack/react-query';
+import { useState } from 'react';
+import { Pressable, StyleSheet, View } from 'react-native';
 import { InviteCard } from '@/components/invite-card';
-import { Avatar } from '@/components/photos';
-import { PersonCard } from '@/components/person-card';
 import { InviteToggle, ModeOptions } from '@/components/social-mode';
-import { Badge, Button, Card, Choice, Empty, ErrorText, Heading, Icon, NavRow, Row, Screen, Skeleton, T, useColors } from '@/components/ui';
-import { feedback } from '@/design/theme';
-import { layout } from '@/design/tokens';
-import { query, queryClient, supabase, useApp, useCommand, useData } from '@/lib/api';
-import { brandCopy, interests, mockMode } from '@/lib/config';
+import { Badge, Button, Card, ErrorText, Heading, Icon, NavRow, Screen, Skeleton, T, useColors } from '@/components/ui';
+import { useCommand, useData } from '@/lib/api';
+import { brandCopy } from '@/lib/config';
+import { Explore } from '@/features/discovery/Explore';
 import { dateLabel } from '@/lib/format';
-import type { Group, Invite, Meeting, Person, Self, SocialMode } from '@/lib/types';
+import type { Group, Invite, Meeting, Self, SocialMode } from '@/lib/types';
 
 export default function Home() {
   const self = useData<Self>('self');
   const me = self.data;
   if (!me) return <Screen>{self.error ? <ErrorText error={self.error} retry={() => void self.refetch()} /> : <Skeleton />}</Screen>;
   if (!me.socialMode) return <ChooseMode me={me} />;
-  return me.socialMode === 'E' ? <Explore me={me} /> : <Inbox me={me} />;
+  return me.socialMode === 'E' ? <Explore me={me} mode={<ModeLink mode="E" />} /> : <Inbox me={me} />;
 }
 
 function ChooseMode({ me }: { me: Self }) {
@@ -45,73 +40,6 @@ function ModeLink({ mode }: { mode: SocialMode }) {
     <T type="caption" color={colors.textSecondary}>{mode === 'E' ? '먼저 다가가기' : '초대 기다리기'}</T>
     <Icon name="chevron-right" size={15} color={colors.textSecondary} />
   </Pressable>;
-}
-
-function Explore({ me }: { me: Self }) {
-  const colors = useColors();
-  const insets = useSafeAreaInsets();
-  const [tag, setTag] = useState<string | null>(null);
-  const selected = useApp((state) => state.selected);
-  const toggle = useApp((state) => state.toggle);
-  const clear = useApp((state) => state.clear);
-  const recs = useInfiniteQuery({
-    queryKey: [me.id, 'recommendations', tag], initialPageParam: 0,
-    queryFn: ({ pageParam }) => query<Person[]>('recommendations', { offset: pageParam, tag }),
-    getNextPageParam: (last, _all, previous) => last.length === 24 ? previous + 24 : undefined,
-  });
-  const refreshAttempt = useRef<string | null>(null);
-  useEffect(() => {
-    if (mockMode || refreshAttempt.current === me.id) return;
-    refreshAttempt.current = me.id;
-    void supabase.functions.invoke('transit-refresh').then(({ data }) => {
-      if (data?.updated) void queryClient.invalidateQueries({ queryKey: [me.id, 'recommendations'] });
-    });
-  }, [me.id]);
-  const people = useMemo(() => Array.from(new Map(recs.data?.pages.flat().map((person) => [person.id, person])).values()), [recs.data]);
-  const dock = selected.length > 0 && <Row style={{ width: '100%', paddingLeft: 7, gap: 3, justifyContent: 'space-between' }}>
-    <Pressable accessibilityRole="button" accessibilityLabel="선택한 친구 모두 지우기" onPress={() => { feedback(); clear(); }}
-      style={{ flexDirection: 'row', alignItems: 'center', minHeight: 48, flex: 1, gap: 5, paddingRight: 3 }}>
-      <View style={{ flexDirection: 'row', paddingLeft: 2 }}>
-        {selected.slice(0, 2).map((person, index) => <View key={person.id} style={{ marginLeft: index ? -8 : 0,
-          borderRadius: 9, borderWidth: 1, borderColor: colors.surface }}><Avatar name={person.nickname} path={person.photo} size={24} /></View>)}
-      </View>
-      <View style={{ flex: 1 }}>
-        <T type="small" accessibilityLiveRegion="polite" style={{ fontWeight: '800' }}>{selected.length}명 선택</T>
-        <T type="caption" color={colors.textSecondary}>{selected.length === 5 ? '최대 5명' : '2~5명 초대'}</T>
-      </View>
-      <Icon name="x" size={14} color={colors.textSecondary} />
-    </Pressable>
-    <Button label="그룹 만들기" icon="arrow-right" compact disabled={selected.length < 2} onPress={() => router.push('/create-group')} />
-  </Row>;
-  return <Screen location={me.region} scroll={false} dock={dock} dockAboveTabs>
-    <FlatList data={people} keyExtractor={(person) => person.id} initialNumToRender={7} keyboardShouldPersistTaps="handled"
-      style={{ flex: 1, width: '100%' }}
-      contentContainerStyle={[styles.list, { paddingBottom: Math.max(insets.bottom, 14) + layout.tabsHeight + (dock ? 110 : 25) }]}
-      ListHeaderComponent={<View style={{ gap: 13, paddingBottom: 11 }}>
-        <ModeLink mode="E" />
-        <Heading title={brandCopy.exploreTitle} subtitle={brandCopy.exploreDescription} />
-        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 6 }}>
-          <Choice label="전체" active={tag === null} onPress={() => setTag(null)} />
-          {interests.map((interest) => <Choice key={interest.id} label={interest.label} active={tag === interest.id}
-            onPress={() => { feedback(); setTag(interest.id); }} />)}
-        </ScrollView>
-        {!!people.length && <Row style={{ justifyContent: 'space-between', borderBottomColor: colors.border, borderBottomWidth: 1, paddingBottom: 6 }}>
-          <T type="h3" accessibilityRole="header">추천 친구</T>
-          <T color={colors.textSecondary} type="caption">대중교통 90분 이내</T>
-        </Row>}
-      </View>}
-      renderItem={({ item }) => {
-        const checked = selected.some((person) => person.id === item.id);
-        return <PersonCard person={item} selected={checked} blocked={!checked && selected.length >= 5}
-          onToggle={(person) => { feedback(); toggle(person); }} />;
-      }}
-      ListEmptyComponent={recs.isPending ? <Skeleton /> : recs.error ? <ErrorText error={recs.error} retry={() => void recs.refetch()} /> :
-        <Empty title="지금 추천할 친구가 없어요" icon="users"><T color={colors.textSecondary}>다른 관심사를 골라 보거나 잠시 후 다시 확인해 주세요.</T></Empty>}
-      ListFooterComponent={recs.hasNextPage ? <View style={{ paddingVertical: 12 }}>
-        {recs.isFetchNextPageError && <ErrorText error={recs.error} />}
-        <Button label="추천 친구 더 보기" icon="chevron-down" variant="ghost" onPress={() => void recs.fetchNextPage()} busy={recs.isFetchingNextPage} />
-      </View> : undefined} />
-  </Screen>;
 }
 
 function Inbox({ me }: { me: Self }) {
@@ -152,6 +80,5 @@ function Inbox({ me }: { me: Self }) {
 }
 
 const styles = StyleSheet.create({
-  list: { width: '100%', maxWidth: layout.maxWidth, alignSelf: 'center', paddingHorizontal: layout.gutter, paddingTop: 2 },
   mode: { flexDirection: 'row', alignItems: 'center', gap: 7, minHeight: 48, alignSelf: 'flex-start' },
 });

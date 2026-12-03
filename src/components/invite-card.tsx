@@ -1,7 +1,7 @@
 import { router } from 'expo-router';
 import { Pressable, View } from 'react-native';
 import { feedback } from '@/design/theme';
-import { useCommand } from '@/lib/api';
+import { useApp, useCommand } from '@/lib/api';
 import { dateLabel } from '@/lib/format';
 import type { Invite } from '@/lib/types';
 import { Avatar } from './photos';
@@ -13,6 +13,18 @@ export function InviteCard({ invite }: { invite: Invite }) {
   const sender = invite.senderProfile;
   const tags = sender.commonInterests.length ? sender.commonInterests : sender.interests;
   const accepting = update.variables?.action === 'accept_invite';
+  async function accept() {
+    const uid = useApp.getState().uid;
+    try {
+      await update.mutateAsync({ action: 'accept_invite', body: { groupId: invite.id } });
+    } catch {
+      return;
+    }
+    if (uid && uid === useApp.getState().uid) {
+      feedback('success');
+      router.push({ pathname: '/group/[id]', params: { id: invite.id } });
+    }
+  }
   return <Card style={{ borderTopColor: colors.actionPrimary, borderTopWidth: 3, padding: 17, gap: 13 }}>
     <Row style={{ justifyContent: 'space-between', flexWrap: 'wrap' }}>
       <Badge tone="strong" icon="mail">그룹 초대</Badge>
@@ -41,9 +53,7 @@ export function InviteCard({ invite }: { invite: Invite }) {
     <ErrorText error={update.error} />
     <Row>
       <View style={{ flex: 2 }}><Button label="초대 수락" icon="check" busy={update.isPending && accepting}
-        disabled={update.isPending && !accepting} onPress={() => update.mutate({ action: 'accept_invite', body: { groupId: invite.id } }, {
-          onSuccess: () => { feedback('success'); router.push({ pathname: '/group/[id]', params: { id: invite.id } }); },
-        })} /></View>
+        disabled={update.isPending && !accepting} onPress={() => void accept()} /></View>
       <View style={{ flex: 1 }}><Button label="거절" variant="ghost" busy={update.isPending && !accepting} disabled={update.isPending && accepting}
         onPress={() => update.mutate({ action: 'decline_invite', body: { groupId: invite.id } })} /></View>
     </Row>

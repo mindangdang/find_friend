@@ -82,7 +82,7 @@ export function DemoFaceForm({ current }: { current?: string | null }) {
         <Choice label={`사진 ${index}`} active={photo === path} onPress={() => setPhoto(path)} /></View>;
     })}</Row>
     <ErrorText error={request.error} />
-    {request.isSuccess && current && <T color={colors.textPrimary}>사진 대조를 완료했어요.</T>}
+    {request.isSuccess && Boolean(current) && <T color={colors.textPrimary}>사진 대조를 완료했어요.</T>}
     <Button label="테스트 얼굴 인증 완료" icon="user-check" busy={request.isPending}
       onPress={() => request.mutate({ action: 'mock_face', body: { photo } })} />
   </Card>;

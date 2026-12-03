@@ -1,4 +1,5 @@
 -- Local synthetic fixtures only. Hosted migrations leave the mock gate disabled.
+insert into app_private.local_fixture_authorization(singleton) values(true) on conflict do nothing;
 update app_private.runtime set mock=true;
 do $$
 declare t timestamptz:=statement_timestamp(); n int; uid uuid; a uuid; b uuid; c uuid; host uuid; gid uuid; mid uuid; did uuid; version int:=1;

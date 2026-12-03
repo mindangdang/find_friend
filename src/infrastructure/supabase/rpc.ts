@@ -1,0 +1,13 @@
+import type { z } from 'zod';
+import { supabase } from './client';
+import type { RpcBody } from './contracts';
+
+export async function rpcOutput<Schema extends z.ZodType>(
+  rpc: 'app_query' | 'app_command', action: string, body: RpcBody, schema: Schema,
+): Promise<z.output<Schema>> {
+  const { data, error } = await supabase.rpc(rpc, { action, body });
+  if (error) throw new Error(error.code === 'P0001' ? error.message : '연결 상태를 확인한 뒤 다시 시도해 주세요.');
+  const parsed = schema.safeParse(data);
+  if (!parsed.success) throw new Error('최신 정보를 읽지 못했어요. 잠시 후 다시 시도해 주세요.');
+  return parsed.data;
+}

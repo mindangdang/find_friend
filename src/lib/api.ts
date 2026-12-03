@@ -1,22 +1,11 @@
-import 'react-native-url-polyfill/auto';
-import AsyncStorage from '@react-native-async-storage/async-storage';
-import { createClient } from '@supabase/supabase-js';
-import { AppState, Platform } from 'react-native';
-import { QueryClient, useMutation, useQuery } from '@tanstack/react-query';
+import { useMutation, useQuery, QueryClient } from '@tanstack/react-query';
 import { create } from 'zustand';
+import { supabase } from '@/infrastructure/supabase/client';
+import type { RpcBody } from '@/infrastructure/supabase/contracts';
 import type { Person } from './types';
 import { apiKey, apiUrl, configured, mockMode } from './config';
 
-export const supabase = createClient(apiUrl || 'http://127.0.0.1:54321', apiKey || 'unconfigured', {
-  auth: { ...(Platform.OS !== 'web' ? { storage: AsyncStorage } : {}), persistSession: true, autoRefreshToken: true, detectSessionInUrl: Platform.OS === 'web' },
-});
-
-if (Platform.OS !== 'web') {
-  AppState.addEventListener('change', (state) => {
-    if (state === 'active') void supabase.auth.startAutoRefresh();
-    else void supabase.auth.stopAutoRefresh();
-  });
-}
+export { supabase };
 
 type AppStateData = { uid: string | null; ready: boolean; selected: Person[]; toggle: (person: Person) => void; clear: () => void };
 export const useApp = create<AppStateData>((set) => ({
@@ -44,7 +33,7 @@ export function observeSession() {
   return () => subscription.unsubscribe();
 }
 
-export type Body = Record<string, unknown>;
+export type Body = RpcBody;
 export async function query<T>(action: string, body: Body = {}) {
   const { data, error } = await supabase.rpc('app_query', { action, body });
   if (error) throw new Error(error.code === 'P0001' ? error.message : '정보를 불러오지 못했어요. 연결 상태를 확인해 주세요.');
@@ -71,6 +60,7 @@ export function useCommand() {
     onMutate: () => useApp.getState().uid,
     onSuccess: async (_result, { action }, uid) => {
       if (!uid || uid !== useApp.getState().uid) return;
+      if (action === 'block' || action === 'unblock') useApp.getState().clear();
       if (action === 'social_preferences') {
         useApp.getState().clear();
         await queryClient.invalidateQueries({ queryKey: [uid, 'self'] });
