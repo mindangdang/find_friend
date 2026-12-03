@@ -1,0 +1,29 @@
+:root {
+  color-scheme: light dark;
+  accent-color: #171717;
+  --focus-inner: #ffffff;
+  --focus-outer: #171717;
+  --selection: #b9b9b9;
+  --selection-text: #111111;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    accent-color: #f2f2f2;
+    --focus-inner: #171717;
+    --focus-outer: #f2f2f2;
+    --selection: #575757;
+    --selection-text: #f5f5f5;
+  }
+}
+
+#root ::selection {
+  background: var(--selection);
+  color: var(--selection-text);
+}
+
+#root :focus-visible {
+  outline: 2px solid var(--focus-outer);
+  outline-offset: 2px;
+  box-shadow: 0 0 0 2px var(--focus-inner);
+}

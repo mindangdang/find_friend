@@ -1,11 +1,12 @@
 import { router } from 'expo-router';
 import { useState } from 'react';
-import { Badge, Busy, Button, Card, Choice, colors, Empty, ErrorText, Heading, Icon, Row, Screen, T } from '@/components/ui';
+import { Badge, Busy, Button, Card, Choice, useColors, Empty, ErrorText, Heading, Icon, Row, Screen, T } from '@/components/ui';
 import { useData } from '@/lib/api';
 import { dateLabel, meetingLabels } from '@/lib/format';
 import type { Meeting, Self } from '@/lib/types';
 
 export default function Meetings() {
+  const colors = useColors();
   const [history, setHistory] = useState(false);
   const result = useData<Meeting[]>('meetings', {}, true, 15000);
   const self = useData<Self>('self');
@@ -21,12 +22,12 @@ export default function Meetings() {
         {!history && <Button label="내 그룹 보기" variant="secondary" onPress={() => router.push('/groups')} />}
       </Empty> : items.map((item) => <Card key={item.id}>
         <Row style={{ justifyContent: 'space-between', flexWrap: 'wrap' }}>
-          <Badge tone={item.status === 'VOTING' ? 'warm' : 'green'} icon="calendar">{meetingLabels[item.status]}</Badge>
-          <T type="caption" color={colors.muted}>{item.groupName}</T>
+          <Badge tone={item.status === 'VOTING' ? 'attention' : 'strong'} icon="calendar">{meetingLabels[item.status]}</Badge>
+          <T type="caption" color={colors.textSecondary}>{item.groupName}</T>
         </Row>
         <T type="h3">{item.title}</T>
-        <Row><Icon name="clock" size={15} /><T color={colors.muted}>{dateLabel(item.startsAt)}</T></Row>
-        <Row><Icon name="map-pin" size={15} /><T color={colors.muted}>{item.place}</T></Row>
+        <Row><Icon name="clock" size={15} /><T color={colors.textSecondary}>{dateLabel(item.startsAt)}</T></Row>
+        <Row><Icon name="map-pin" size={15} /><T color={colors.textSecondary}>{item.place}</T></Row>
         <Button label={item.status === 'VOTING' ? '일정 후보 보기' : '약속 세부 정보'} icon="arrow-right" variant="ghost" onPress={() => router.push({ pathname: '/meeting/[id]', params: { id: item.id } })} />
       </Card>)}
   </Screen>;

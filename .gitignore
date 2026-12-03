@@ -50,3 +50,32 @@ example
 supabase/.temp/
 supabase/.branches/
 coverage/
+
+# Local editor and OS files
+Thumbs.db
+.idea/
+.vscode/*.local.json
+
+# Local caches, reports and screenshots
+.cache/
+.turbo/
+.expo-shared/
+reports/
+playwright-report/
+test-results/
+artifacts/
+screenshots/local/
+
+# Local credentials and databases
+credentials.json
+service-account*.json
+*-firebase-adminsdk-*.json
+*.keystore
+*.cer
+*.der
+*.sqlite
+*.sqlite3
+*.sqlite-wal
+*.sqlite-shm
+*.sqlite3-wal
+*.sqlite3-shm

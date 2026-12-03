@@ -75,7 +75,7 @@ const group = (actor, id) => query(actor, 'group', { id });
 const future = async (actor, hours) => new Date(Date.parse((await query(actor, 'self')).now) + hours * hour).toISOString();
 
 test('로컬 Supabase 정책과 가입부터 환불까지의 흐름', { timeout: 120_000 }, async (t) => {
-  const [reference, b, c, outsider, admin] = await Promise.all([1, 2, 3, 12, 30].map(seed));
+  const [reference, b, c, extra, outsider, admin] = await Promise.all([1, 2, 3, 4, 12, 30].map(seed));
   const a = client();
   let aId;
   let groupId;
@@ -106,7 +106,15 @@ test('로컬 Supabase 정책과 가입부터 환불까지의 흐름', { timeout:
     const { user } = await data(a.auth.signInAnonymously());
     aId = user.id;
     assert.equal((await query(a, 'self')).active, false);
+    assert.equal((await query(a, 'self')).socialMode, null);
     await denied(rpc(a, 'app_query', 'recommendations'));
+    await rejectCommand(a, 'social_preferences', { mode: 'ENFP' });
+    await command(a, 'social_preferences', { mode: 'I' });
+    const chosen = await query(a, 'self');
+    assert.equal(chosen.socialMode, 'I');
+    assert.equal(chosen.terms, false);
+    assert.equal(chosen.active, false);
+    await command(a, 'social_preferences', { mode: 'E' });
     await rejectCommand(a, 'mock_face', { photo: 'fixture:1' });
     await command(a, 'terms');
     await command(a, 'mock_identity');
@@ -116,10 +124,80 @@ test('로컬 Supabase 정책과 가입부터 환불까지의 흐름', { timeout:
     await command(a, 'set_location', { region: '마포구', ...venue });
     await command(a, 'save_profile', { nickname: '새 산책 친구', gender: '미공개', bio: '동네 카페를 좋아해요.', interests: ['coffee', 'walk'] });
     assert.equal((await query(a, 'self')).active, true);
+    assert.equal((await query(a, 'self')).socialMode, 'E');
     assert.ok((await query(a, 'recommendations')).find(({ id }) => id === fixture(2)));
   });
 
   try {
+    await t.test('모드 전환, 수신 중지, 추천·프로필 범위 및 기존 초대 응답', async () => {
+      const preferences = (actor, body) => command(actor, 'social_preferences', body);
+      const invitees = [fixture(2), fixture(4)];
+      const request = { invitees, name: '모드 테스트 모임', description: '초대 공개 범위 확인' };
+      const matches = async () => (await query(a, 'recommendations')).map(({ id }) => id);
+      const rowsFor = (actor, id) => data(actor.from('profiles').select('user_id').eq('user_id', id));
+      const originalGroups = await query(b, 'groups');
+      const originalMeetings = await query(b, 'meetings');
+      const originalDeposits = await query(b, 'deposits');
+      assert.ok(originalGroups.length && originalMeetings.length && originalDeposits.length);
+      try {
+        await rejectCommand(admin, 'create_group', request);
+        assert.equal((await query(admin, 'self')).socialMode, null);
+        assert.ok((await matches()).includes(fixture(4)));
+        await preferences(extra, { acceptingInvites: false });
+        await rejectCommand(extra, 'social_preferences', { acceptingInvites: 'yes' });
+        assert.ok(!(await matches()).includes(fixture(4)));
+        assert.equal(await query(a, 'profile', { id: fixture(4) }), null);
+        assert.deepEqual(await rowsFor(a, fixture(4)), []);
+        await rejectCommand(a, 'create_group', request);
+        await preferences(extra, { mode: 'E' });
+        assert.equal((await query(extra, 'self')).acceptingInvites, false);
+        assert.ok(!(await matches()).includes(fixture(4)));
+        await preferences(extra, { mode: 'I', acceptingInvites: true });
+        await rejectCommand(a, 'create_group', { ...request, invitees: [fixture(4), fixture(4)] });
+
+        assert.equal(await query(extra, 'profile', { id: aId }), null);
+        const { id } = await command(a, 'create_group', request);
+        await command(a, 'invite', { groupId: id, userId: fixture(4) });
+        assert.equal((await group(a, id)).pendingCount, 2);
+        const invite = (await query(extra, 'invites')).find((row) => row.id === id);
+        assert.equal(invite.senderProfile.id, aId);
+        assert.equal(invite.senderProfile.minutes > 0, true);
+        assert.deepEqual(invite.members, []);
+        assert.equal((await query(extra, 'profile', { id: aId })).id, aId);
+        assert.deepEqual(await rowsFor(extra, aId), [{ user_id: aId }]);
+        assert.equal(await group(extra, id), null);
+        await denied(rpc(extra, 'app_query', 'group_candidates', { id }));
+
+        await preferences(a, { mode: 'I' });
+        await preferences(b, { mode: 'E' });
+        assert.deepEqual(await matches(), []);
+        await rejectCommand(a, 'create_group', request);
+        await command(b, 'accept_invite', { groupId: id });
+        assert.equal((await group(a, id)).memberCount, 2);
+        await preferences(extra, { acceptingInvites: false });
+        await command(extra, 'decline_invite', { groupId: id });
+        assert.equal((await group(a, id)).declinedCount, 1);
+        assert.equal(await query(extra, 'profile', { id: aId }), null);
+        assert.deepEqual(await rowsFor(extra, aId), []);
+        await rejectCommand(extra, 'accept_invite', { groupId: id });
+        await rejectCommand(a, 'invite', { groupId: id, userId: fixture(4) });
+        assert.ok((await query(a, 'group_candidates', { id })).some(({ id: candidate }) => candidate === fixture(3)));
+        await command(a, 'invite', { groupId: id, userId: fixture(3) });
+        await command(c, 'accept_invite', { groupId: id });
+        assert.equal((await group(a, id)).canChat, true);
+        assert.ok((await query(b, 'groups')).some((row) => row.id === id));
+        for (const row of originalGroups) assert.ok((await group(b, row.id))?.id);
+        assert.deepEqual((await query(b, 'meetings')).map((row) => row.id), originalMeetings.map((row) => row.id));
+        assert.deepEqual(await query(b, 'deposits'), originalDeposits);
+        await preferences(a, { mode: 'E' });
+        assert.ok((await matches()).includes(fixture(3)));
+      } finally {
+        await preferences(a, { mode: 'E' });
+        await preferences(b, { mode: 'I', acceptingInvites: true });
+        await preferences(extra, { mode: 'I', acceptingInvites: true });
+      }
+    });
+
     await t.test('3명 승인 후 실시간 단체 채팅, 비회원 차단 및 1:1 금지', async () => {
       await rejectCommand(a, 'create_group', { name: '두 명', description: '', invitees: [fixture(2)] });
       await rejectCommand(a, 'create_dm', { userId: fixture(2) });

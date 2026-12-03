@@ -19,13 +19,13 @@ export default function Moderation() {
             {item.target_user && <Button label="계정 제한" variant="danger" compact disabled={update.isPending} onPress={() => review('review_report', item.id, 'RESTRICT')} />}
           </Row>
         </Card>)}
-        {result.data.disputes.map((item) => <Card key={item.id}><Badge tone="warm" icon="file-text">이의제기</Badge><T>{item.reason}</T>
+        {result.data.disputes.map((item) => <Card key={item.id}><Badge tone="attention" icon="file-text">이의제기</Badge><T>{item.reason}</T>
           <Row>
             <Button label="수락 및 환불" variant="secondary" compact disabled={update.isPending} onPress={() => review('review_dispute', item.id, 'RESOLVED')} />
             <Button label="기각" variant="ghost" compact disabled={update.isPending} onPress={() => review('review_dispute', item.id, 'REJECTED')} />
           </Row>
         </Card>)}
-        {result.data.noShows?.map((item) => <Card key={item.id}><Badge tone="warm" icon="clock">미참석 심사</Badge><T>{item.title}</T>
+        {result.data.noShows?.map((item) => <Card key={item.id}><Badge tone="attention" icon="clock">미참석 심사</Badge><T>{item.title}</T>
           <Button label="노쇼 확정" variant="ghost" compact disabled={update.isPending} onPress={() => review('review_no_show', item.id)} />
         </Card>)}
       </>}

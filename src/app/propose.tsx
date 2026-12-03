@@ -1,7 +1,7 @@
 import { router, useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
 import { View } from 'react-native';
-import { Badge, Busy, Button, Card, colors, Empty, ErrorText, Field, Heading, Row, Screen, T } from '@/components/ui';
+import { Badge, Busy, Button, Card, useColors, Empty, ErrorText, Field, Heading, Row, Screen, T } from '@/components/ui';
 import { useCommand, useData } from '@/lib/api';
 import { mockMode } from '@/lib/config';
 import { parseSeoul, seoulInput } from '@/lib/format';
@@ -18,6 +18,7 @@ export default function Propose() {
 }
 
 function ProposalForm({ groupId, existing, now }: { groupId: string; existing?: Meeting | null; now?: string }) {
+  const colors = useColors();
   const update = useCommand();
   const [title, setTitle] = useState(existing?.title ?? '');
   const [place, setPlace] = useState(existing?.place ?? '');
@@ -40,7 +41,7 @@ function ProposalForm({ groupId, existing, now }: { groupId: string; existing?: 
   }
   return <Screen back>
     <Heading title={existing ? '약속 변경' : '새 약속 제안'} subtitle="카페나 음식점처럼 여러 사람이 드나드는 공개 장소를 골라요." />
-    {existing && <Badge tone="warm" icon="refresh-cw">기존 예치금은 환불되고 새 일정에 다시 투표해요.</Badge>}
+    {existing && <Badge tone="attention" icon="refresh-cw">기존 예치금은 환불되고 새 일정에 다시 투표해요.</Badge>}
     <Card>
       <Field label="약속 이름" value={title} onChangeText={setTitle} maxLength={60} placeholder="예: 토요일 커피 산책" />
       <Field label="공개 장소 이름" value={place} onChangeText={setPlace} maxLength={80} />
@@ -55,7 +56,7 @@ function ProposalForm({ groupId, existing, now }: { groupId: string; existing?: 
     </Card>
     <Card>
       <T type="h3">일정 후보</T>
-      <T type="small" color={colors.muted}>서울 시간 · YYYY-MM-DD HH:MM</T>
+      <T type="small" color={colors.textSecondary}>서울 시간 · YYYY-MM-DD HH:MM</T>
       {candidates.map(({ key, text }, index) => <Row key={key} style={{ alignItems: 'flex-end' }}>
         <View style={{ flex: 1 }}><Field label={`후보 ${index + 1}`} value={text} onChangeText={(value) => setCandidates((previous) => previous.map((item) => item.key === key ? { ...item, text: value } : item))} /></View>
         {candidates.length > 1 && <Button label="삭제" variant="ghost" onPress={() => setCandidates((previous) => previous.filter((item) => item.key !== key))} />}

@@ -1,34 +1,43 @@
 import { router } from 'expo-router';
+import { memo } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 import { Avatar } from './photos';
-import { Badge, Button, Card, colors, Icon, Row, T } from './ui';
+import { Badge, Icon, Row, T, useColors } from './ui';
 import type { Person } from '@/lib/types';
 
-export function PersonCard({ person, selected, onToggle }: { person: Person; selected: boolean; onToggle: () => void }) {
-  return <Card style={styles.card}>
+export const PersonCard = memo(function PersonCard({ person, selected, blocked, onToggle }: {
+  person: Person; selected: boolean; blocked: boolean; onToggle: (person: Person) => void;
+}) {
+  const colors = useColors();
+  const tags = person.commonInterests.length ? person.commonInterests : person.interests;
+  return <Row style={[styles.entry, { borderBottomColor: colors.border }]}>
     <Pressable accessibilityRole="button" accessibilityLabel={person.nickname + ' 프로필 보기'}
-      onPress={() => router.push({ pathname: '/profile/[id]', params: { id: person.id } })} style={({ pressed }) => [{ opacity: pressed ? 0.65 : 1 }]}>
-      <Row style={{ gap: 11 }}>
-        <Avatar path={person.photo} name={person.nickname} size={67} />
+      onPress={() => router.push({ pathname: '/profile/[id]', params: { id: person.id } })}
+      style={({ pressed }) => ({ flex: 1, opacity: pressed ? 0.68 : 1 })}>
+      <Row style={{ gap: 11, alignItems: 'flex-start' }}>
+        <Avatar path={person.photo} name={person.nickname} size={58} />
         <View style={{ flex: 1, gap: 3 }}>
           <Row style={{ gap: 5, flexWrap: 'wrap' }}>
-            <T type="h3">{person.nickname}</T><T type="small" color={colors.muted}>{person.age}세</T>
-            {person.verified && <Icon name="check-circle" size={15} />}
+            <T type="h3">{person.nickname}</T><T type="small" color={colors.textSecondary}>{person.age}세</T>
+            {person.verified && <Icon name="check-circle" size={14} />}
           </Row>
-          <Row style={{ gap: 4 }}><Icon name="map-pin" size={13} color={colors.light} /><T type="caption" color={colors.muted}>{person.region}</T></Row>
-          <Row style={{ gap: 4 }}><Icon name="clock" size={13} /><T type="caption" color={colors.green}>대중교통 {person.minutes}분</T></Row>
+          <T type="caption" color={colors.textSecondary}>{person.region} · 대중교통 {person.minutes}분</T>
+          <Row style={{ flexWrap: 'wrap', gap: 4, marginTop: 2 }}>
+            {tags.slice(0, 2).map((tag) => <Badge key={tag} icon={person.commonInterests.includes(tag) ? 'check' : undefined}>{tag}</Badge>)}
+          </Row>
         </View>
-        <Icon name="chevron-right" size={17} color={colors.light} />
       </Row>
     </Pressable>
-    <T type="small" color={colors.muted} numberOfLines={2} style={{ minHeight: 40 }}>{person.bio}</T>
-    <Row style={{ gap: 5, flexWrap: 'wrap' }}>
-      {(person.commonInterests.length ? person.commonInterests : person.interests).slice(0, 3)
-        .map((tag) => <Badge key={tag} tone={person.commonInterests.includes(tag) ? 'green' : 'neutral'}>{tag}</Badge>)}
-    </Row>
-    <Button label={selected ? '초대 선택됨' : '그룹에 초대'} icon={selected ? 'check' : 'user-plus'}
-      variant={selected ? 'primary' : 'secondary'} compact onPress={onToggle} />
-  </Card>;
-}
+    <Pressable accessibilityRole="checkbox" accessibilityLabel={person.nickname + ' 초대 선택'}
+      accessibilityState={{ checked: selected, disabled: blocked }} aria-checked={selected} disabled={blocked} onPress={() => onToggle(person)}
+      style={({ pressed }) => [styles.toggle, { opacity: pressed ? 0.64 : 1, borderColor: selected ? colors.actionPrimary : colors.borderStrong,
+        backgroundColor: selected ? colors.actionPrimary : colors.surface }]}>
+      <Icon name={selected ? 'check' : 'plus'} size={19} color={selected ? colors.actionForeground : blocked ? colors.textMuted : colors.textPrimary} />
+    </Pressable>
+  </Row>;
+});
 
-const styles = StyleSheet.create({ card: { gap: 12, flex: 1, minWidth: 0 } });
+const styles = StyleSheet.create({
+  entry: { paddingVertical: 13, paddingHorizontal: 5, minHeight: 84, borderBottomWidth: StyleSheet.hairlineWidth, gap: 10 },
+  toggle: { width: 48, height: 48, borderRadius: 15, borderWidth: StyleSheet.hairlineWidth, alignItems: 'center', justifyContent: 'center' },
+});

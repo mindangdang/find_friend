@@ -10,7 +10,7 @@
     "ios": {"supportsTablet": true, "bundleIdentifier": "app.dongnefriend.mobile"},
     "android": {
       "package": "app.dongnefriend.mobile",
-      "adaptiveIcon": {"foregroundImage": "./assets/generated/icon.png", "backgroundColor": "#17604a"}
+      "adaptiveIcon": {"foregroundImage": "./assets/generated/adaptive.png", "backgroundColor": "#111111"}
     },
     "web": {"favicon": "./assets/generated/icon.png", "output": "single"},
     "plugins": [
@@ -18,7 +18,13 @@
       ["expo-location", {
         "locationWhenInUsePermission": "거주지 설정과 약속 체크인을 할 때만 현재 위치를 사용합니다."
       }],
-      "expo-notifications"
+      "expo-notifications",
+      ["expo-splash-screen", {
+        "image": "./assets/generated/splash.png",
+        "imageWidth": 112,
+        "backgroundColor": "#ffffff",
+        "dark": {"image": "./assets/generated/splash.png", "backgroundColor": "#121212"}
+      }]
     ],
     "experiments": {"typedRoutes": true}
   }

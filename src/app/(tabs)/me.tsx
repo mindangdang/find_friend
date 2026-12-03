@@ -2,13 +2,14 @@ import { router } from 'expo-router';
 import { useState } from 'react';
 import { View } from 'react-native';
 import { Avatar } from '@/components/photos';
-import { Badge, Busy, Button, Card, colors, ErrorText, Heading, NavRow, Row, Screen, T } from '@/components/ui';
+import { Badge, Busy, Button, Card, useColors, ErrorText, Heading, NavRow, Row, Screen, T } from '@/components/ui';
 import { supabase, useData } from '@/lib/api';
-import { mockMode } from '@/lib/config';
+import { interests, mockMode } from '@/lib/config';
 import { detachPush } from '@/lib/push';
 import type { Self } from '@/lib/types';
 
 export default function Me() {
+  const colors = useColors();
   const result = useData<Self>('self');
   const [error, setError] = useState<unknown>();
   const [busy, setBusy] = useState(false);
@@ -26,25 +27,32 @@ export default function Me() {
     finally { setBusy(false); }
   }
   return <Screen location={self.region}>
-    <Heading title="마이페이지" />
-    <Card>
+    <Heading title="내 정보" />
+    <View style={{ gap: 12 }}>
       <Row style={{ gap: 13 }}><Avatar path={self.photo} name={self.nickname ?? '내'} size={72} />
-        <View style={{ flex: 1, gap: 5 }}><T type="h2">{self.nickname}</T><T type="small" color={colors.muted}>{self.age}세 · {self.region}</T></View>
+        <View style={{ flex: 1, gap: 5 }}><T type="h2">{self.nickname}</T><T type="small" color={colors.textSecondary}>{self.age}세 · {self.region}</T></View>
       </Row>
       <Row style={{ flexWrap: 'wrap' }}><Badge icon="shield">PASS 인증 완료</Badge><Badge icon="user-check">얼굴 인증 완료</Badge></Row>
+      <Row style={{ flexWrap: 'wrap', gap: 5 }}>
+        {interests.filter((interest) => self.interests.includes(interest.id)).map((interest) => <Badge key={interest.id}>{interest.label}</Badge>)}
+      </Row>
+    </View>
+    <View style={{ borderTopWidth: 1, borderTopColor: colors.border, paddingTop: 5 }}>
+      <NavRow href="/settings?section=social" title="친구 모드와 초대 수신" icon="repeat" subtitle={self.socialMode === 'E' ? 'E 모드 · 먼저 다가가기' :
+        self.socialMode === 'I' ? `I 모드 · 초대 수신 ${self.acceptingInvites ? '중' : '일시 중지'}` : '모드를 골라 주세요.'} />
       <NavRow href="/settings?section=profile" title="프로필과 관심사 수정" icon="edit-2" />
       <NavRow href="/settings?section=face" title="사진 변경과 얼굴 재인증" icon="camera" />
       <NavRow href="/settings?section=location" title="거주 지역 변경" icon="map-pin" />
-    </Card>
-    <Card>
+    </View>
+    <View style={{ borderTopWidth: 1, borderTopColor: colors.border, paddingTop: 5 }}>
       <NavRow href="/settings?section=deposits" title="보증금·환불 내역" icon="credit-card" />
       <NavRow href="/settings?section=blocks" title="차단한 사용자" icon="slash" />
       <NavRow href="/settings?section=push" title="알림 설정" icon="bell" />
       <NavRow href="/settings?section=support" title="고객지원" icon="help-circle" />
       {self.admin && <NavRow href="/moderation" title="신고·이의제기 검토" icon="shield" />}
-    </Card>
+    </View>
     {mockMode && <Card>
-      <Badge tone="warm" icon="tool">개발 도구</Badge>
+      <Badge tone="attention" icon="tool">개발 도구</Badge>
       <NavRow href="/onboarding?accounts=1" title="테스트 계정 전환" icon="users" />
       <NavRow href="/settings?section=clock" title="테스트 서버 시간 제어" icon="clock" />
     </Card>}

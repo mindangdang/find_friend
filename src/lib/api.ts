@@ -4,6 +4,7 @@ import { createClient } from '@supabase/supabase-js';
 import { AppState, Platform } from 'react-native';
 import { QueryClient, useMutation, useQuery } from '@tanstack/react-query';
 import { create } from 'zustand';
+import type { Person } from './types';
 import { apiKey, apiUrl, configured, mockMode } from './config';
 
 export const supabase = createClient(apiUrl || 'http://127.0.0.1:54321', apiKey || 'unconfigured', {
@@ -17,10 +18,12 @@ if (Platform.OS !== 'web') {
   });
 }
 
-type AppStateData = { uid: string | null; ready: boolean; selected: string[]; toggle: (id: string) => void; clear: () => void };
+type AppStateData = { uid: string | null; ready: boolean; selected: Person[]; toggle: (person: Person) => void; clear: () => void };
 export const useApp = create<AppStateData>((set) => ({
   uid: null, ready: false, selected: [],
-  toggle: (id) => set(({ selected }) => ({ selected: selected.includes(id) ? selected.filter((item) => item !== id) : selected.length < 5 ? [...selected, id] : selected })),
+  toggle: (person) => set(({ selected }) => ({
+    selected: selected.some(({ id }) => id === person.id) ? selected.filter(({ id }) => id !== person.id) : selected.length < 5 ? [...selected, person] : selected,
+  })),
   clear: () => set({ selected: [] }),
 }));
 export const queryClient = new QueryClient({ defaultOptions: { queries: { retry: 1, staleTime: 15000 } } });
@@ -65,7 +68,19 @@ export async function command<T = { ok: boolean }>(action: string, body: Body = 
 export function useCommand() {
   return useMutation({
     mutationFn: ({ action, body }: { action: string; body?: Body }) => command<{ id?: string; status?: string }>(action, body),
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: [useApp.getState().uid] }),
+    onMutate: () => useApp.getState().uid,
+    onSuccess: async (_result, { action }, uid) => {
+      if (!uid || uid !== useApp.getState().uid) return;
+      if (action === 'social_preferences') {
+        useApp.getState().clear();
+        await queryClient.invalidateQueries({ queryKey: [uid, 'self'] });
+      }
+      if (action === 'send_message') {
+        await Promise.all(['chat', 'groups', 'group'].map((kind) => queryClient.invalidateQueries({ queryKey: [uid, kind] })));
+        return;
+      }
+      await queryClient.invalidateQueries({ queryKey: [uid] });
+    },
   });
 }
 

@@ -1,6 +1,14 @@
 import { Platform } from 'react-native';
+import appConfig from '../../app.json';
 
-export const appName = '동네친구';
+export const appName = appConfig.expo.name;
+export const brandCopy = {
+  welcomeTitle: '친구를 만드는 방식은 달라도 괜찮아요.',
+  welcomeDescription: '동네에서 함께 만날 친구를 찾아요. 나에게 편한 시작 방식을 골라 주세요.',
+  exploreTitle: '오늘은 누구를 간택해 볼까요?',
+  exploreDescription: '관심사가 통하는 친구 2~5명과 그룹을 만들어요.',
+};
+
 export const mockBuild = __DEV__ && process.env.EXPO_PUBLIC_APP_MODE === 'mock';
 export const apiUrl = process.env.EXPO_PUBLIC_SUPABASE_URL ?? '';
 export const apiKey = process.env.EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY ?? '';

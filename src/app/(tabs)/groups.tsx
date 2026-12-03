@@ -1,58 +1,62 @@
-import { router, useLocalSearchParams } from 'expo-router';
-import { View } from 'react-native';
-import { Badge, Busy, Button, Card, Choice, colors, Empty, ErrorText, Heading, Icon, Row, Screen, T } from '@/components/ui';
-import { useCommand, useData } from '@/lib/api';
-import { daysLeft, groupLabels } from '@/lib/format';
+import { Link, router, useLocalSearchParams } from 'expo-router';
+import { Pressable, View } from 'react-native';
+import { InviteCard } from '@/components/invite-card';
+import { Badge, Button, Choice, Empty, ErrorText, Heading, Icon, Row, Screen, Skeleton, T, useColors } from '@/components/ui';
+import { useData } from '@/lib/api';
+import { daysLeft, groupLabels, timeLabel } from '@/lib/format';
 import type { Group, Invite, Self } from '@/lib/types';
 
 export default function Groups() {
   const params = useLocalSearchParams<{ view?: string }>();
-  const view = params.view === 'invites' ? 'invites' : 'groups';
+  const viewingInvites = params.view === 'invites';
   const groups = useData<Group[]>('groups', {}, true, 15000);
   const invites = useData<Invite[]>('invites', {}, true, 15000);
-  const self = useData<Self>('self', {}, true, 30000);
-  const update = useCommand();
-  const response = view === 'groups' ? groups : invites;
-
+  const self = useData<Self>('self');
+  const response = viewingInvites ? invites : groups;
+  const ordered = [...(groups.data ?? [])].sort((a, b) => (b.latestAt ?? '').localeCompare(a.latestAt ?? ''));
   return <Screen location={self.data?.region}>
-    <Heading title="그룹" subtitle="함께 이야기하고 첫 만남을 준비해요."
-      action={<Button label="새 그룹" icon="plus" compact onPress={() => router.push('/create-group')} />} />
-    <Row>
-      <Choice label="내 그룹" icon="users" active={view === 'groups'} onPress={() => router.setParams({ view: 'groups' })} />
-      <Choice label={`받은 초대${invites.data?.length ? ' ' + invites.data.length : ''}`} icon="inbox"
-        active={view === 'invites'} onPress={() => router.setParams({ view: 'invites' })} />
+    <Heading title="그룹" />
+    <Row style={{ flexWrap: 'wrap' }}>
+      <Choice label="내 그룹" active={!viewingInvites} onPress={() => router.setParams({ view: 'groups' })} />
+      <Choice label={`받은 초대${invites.data?.length ? ' ' + invites.data.length : ''}`} active={viewingInvites}
+        onPress={() => router.setParams({ view: 'invites' })} />
     </Row>
-    <ErrorText error={update.error} />
-    {response.isPending ? <Busy /> : response.error ? <ErrorText error={response.error} retry={() => void response.refetch()} /> : null}
-    {view === 'groups' && groups.data && <View style={{ gap: 11 }}>
-      {!groups.data.length && <Empty title="아직 가입한 그룹이 없어요" icon="users"><Button variant="secondary" label="추천 친구 보기" onPress={() => router.push('/')} /></Empty>}
-      {groups.data.map((group) => {
-        const remaining = daysLeft(group.deadline, self.data?.now);
-        return <Card key={group.id}>
-          <Row style={{ justifyContent: 'space-between', flexWrap: 'wrap' }}>
-            <Badge tone={group.status === 'EXPIRED' ? 'neutral' : 'green'} icon="users">{groupLabels[group.status]}</Badge>
-            {remaining !== null && !['VERIFIED','EXPIRED','DISBANDED'].includes(group.status) && <Badge tone="warm" icon="clock">첫 만남 D-{remaining}</Badge>}
-          </Row>
-          <T type="h3">{group.name}</T>
-          {group.description ? <T color={colors.muted}>{group.description}</T> : null}
-          <Row style={{ justifyContent: 'space-between', flexWrap: 'wrap' }}>
-            <Row><Icon name="users" size={15} /><T type="caption" color={colors.muted}>구성원 {group.memberCount}명{group.unread ? ` · 읽지 않은 메시지 ${group.unread}개` : ''}</T></Row>
-            <Button label="그룹 열기" variant="ghost" compact icon="arrow-right" onPress={() => router.push({ pathname: '/group/[id]', params: { id: group.id } })} />
-          </Row>
-        </Card>;
-      })}
-    </View>}
-    {view === 'invites' && invites.data && <View style={{ gap: 11 }}>
-      {!invites.data.length && <Empty title="받은 초대가 없어요" icon="inbox" />}
-      {invites.data.map((invite) => <Card key={invite.id}>
-        <Badge icon="users">그룹 초대</Badge><T type="h3">{invite.name}</T>
-        <T color={colors.muted}>{invite.sender ?? '그룹 구성원'}님이 초대했어요.</T>
-        {invite.description ? <T>{invite.description}</T> : null}
-        <Row>
-          <Button label="수락" icon="check" busy={update.isPending} onPress={() => update.mutate({ action: 'accept_invite', body: { groupId: invite.id } })} />
-          <Button label="거절" variant="ghost" disabled={update.isPending} onPress={() => update.mutate({ action: 'decline_invite', body: { groupId: invite.id } })} />
-        </Row>
-      </Card>)}
-    </View>}
+    {response.isPending ? <Skeleton /> : response.error ? <ErrorText error={response.error} retry={() => void response.refetch()} /> :
+      viewingInvites ? invites.data?.length ? invites.data.map((invite) => <InviteCard key={invite.id} invite={invite} />) :
+        <Empty title="받은 초대가 없어요" icon="mail" /> :
+        ordered.length ? <View>{ordered.map((group) => <GroupRow key={group.id} group={group} now={self.data?.now} />)}</View> :
+          <Empty title="아직 가입한 그룹이 없어요" icon="users">
+            {self.data?.socialMode === 'E' && <Button variant="secondary" label="초대할 친구 보기" onPress={() => router.push('/')} />}
+          </Empty>}
   </Screen>;
+}
+
+function GroupRow({ group, now }: { group: Group; now?: string }) {
+  const colors = useColors();
+  const remaining = daysLeft(group.deadline, now);
+  return <Link href={{ pathname: '/group/[id]', params: { id: group.id } }} asChild>
+    <Pressable accessibilityLabel={`${group.name}, 구성원 ${group.memberCount}명${group.unread ? ', 읽지 않은 메시지 ' + group.unread + '개' : ''}`}>
+      {({ pressed }) => <Row style={{ alignItems: 'flex-start', gap: 11, paddingVertical: 14, borderBottomWidth: 1,
+        borderBottomColor: colors.border, opacity: pressed ? 0.65 : 1 }}>
+        <View style={{ width: 47, height: 47, borderRadius: 13, backgroundColor: colors.surfaceSubtle, alignItems: 'center', justifyContent: 'center' }}>
+          <Icon name="users" size={20} />
+        </View>
+        <View style={{ flex: 1, gap: 4 }}>
+          <T type="h3">{group.name}</T>
+          <T type="small" color={colors.textSecondary} numberOfLines={2}>{group.latestMessage || group.description || '첫 대화를 기다리고 있어요.'}</T>
+          <Row style={{ flexWrap: 'wrap', gap: 5 }}>
+            <Badge>{groupLabels[group.status]} · {group.memberCount}명</Badge>
+            {remaining !== null && !['VERIFIED', 'EXPIRED', 'DISBANDED'].includes(group.status) &&
+              <Badge tone="attention" icon="clock">첫 만남 D-{remaining}</Badge>}
+            {group.status === 'FORMING' && group.pendingCount > 0 && <Badge icon="mail">{group.pendingCount}명 응답 대기</Badge>}
+          </Row>
+        </View>
+        <View style={{ gap: 5, alignItems: 'flex-end' }}>
+          {group.latestAt && <T type="caption" color={colors.textSecondary}>{timeLabel(group.latestAt)}</T>}
+          {group.unread > 0 && <Badge tone="strong">{group.unread}</Badge>}
+          <Icon name="chevron-right" size={16} />
+        </View>
+      </Row>}
+    </Pressable>
+  </Link>;
 }

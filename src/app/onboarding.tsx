@@ -3,18 +3,23 @@ import { useEffect, useRef, useState } from 'react';
 import { Image } from 'expo-image';
 import { View } from 'react-native';
 import { cafePhoto } from '@/components/photos';
-import { Badge, Busy, Button, Card, Choice, colors, Empty, ErrorText, Field, Heading, Row, Screen, T } from '@/components/ui';
+import { Badge, Brand, Busy, Button, Card, Choice, Empty, ErrorText, Field, Heading, Row, Screen, T, useColors } from '@/components/ui';
+import { ModeOptions } from '@/components/social-mode';
 import { DemoFaceForm, LocationForm, ProfileForm } from '@/components/profile-form';
-import { createMockAccount, signInSeedAccount, supabase, useApp, useCommand, useData } from '@/lib/api';
-import { appName, configured, mockAccounts, mockMode } from '@/lib/config';
-import type { Self } from '@/lib/types';
+import { command, createMockAccount, queryClient, signInSeedAccount, supabase, useApp, useCommand, useData } from '@/lib/api';
+import { appName, brandCopy, configured, mockAccounts, mockMode } from '@/lib/config';
+import type { Self, SocialMode } from '@/lib/types';
 
 export default function Onboarding() {
+  const colors = useColors();
   const { accounts } = useLocalSearchParams<{ accounts?: string }>();
   const uid = useApp((state) => state.uid);
   const ready = useApp((state) => state.ready);
   const self = useData<Self>('self');
   const request = useCommand();
+  const [mode, setMode] = useState<SocialMode | null>(null);
+  const [started, setStarted] = useState(false);
+  const [editMode, setEditMode] = useState(false);
   const [consent, setConsent] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<unknown>();
@@ -53,6 +58,10 @@ export default function Onboarding() {
     void run(async () => {
       if (uid) await supabase.auth.signOut({ scope: 'local' });
       await createMockAccount();
+      if (mode) {
+        await command('social_preferences', { mode });
+        await queryClient.invalidateQueries({ queryKey: [useApp.getState().uid, 'self'] });
+      }
       setDemoMode(false); setAccountChanged(false); setConsent(false); setPosition(undefined);
       if (accounts) router.setParams({ accounts: undefined });
     });
@@ -68,24 +77,28 @@ export default function Onboarding() {
 
   if (!ready || (uid && self.isPending)) return <Screen header={false}><Busy /></Screen>;
   if (!configured) return <Screen header={false}><Empty title="서버 연결 설정이 필요해요" icon="wifi-off">
-    <T color={colors.muted}>로컬 Supabase와 앱 환경 설정을 확인한 뒤 앱을 다시 실행해 주세요.</T>
+    <T color={colors.textSecondary}>로컬 Supabase와 앱 환경 설정을 확인한 뒤 앱을 다시 실행해 주세요.</T>
   </Empty></Screen>;
   if (self.error && !accountPicker) return <Screen header={false}><ErrorText error={self.error} retry={() => void self.refetch()} /></Screen>;
   if (self.data?.active && !accountPicker) return <Redirect href="/" />;
   const limited = ['RESTRICTED', 'DELETION_REQUESTED'].includes(self.data?.status ?? '');
 
-  if (!uid || accountPicker) return <Screen header={Boolean(uid)} back={Boolean(uid)}>
-    <View style={{ width: '100%', maxWidth: 580, alignSelf: 'center', gap: 18, paddingTop: 10 }}>
-      <View style={{ backgroundColor: colors.deep, borderRadius: 22, overflow: 'hidden' }}>
-        <Image source={cafePhoto} contentFit="cover" style={{ height: 180, width: '100%' }} accessibilityLabel="카페에서 모인 동네 친구들" />
-        <View style={{ padding: 20, gap: 8 }}>
-          <Badge tone="warm" icon="map-pin">{appName}</Badge>
-          <T type="title" color="white">채팅 친구 말고, 진짜 친구.</T>
-          <T color="#e4f3e7">같은 동네에서 관심사가 통하는 사람들과 만나보세요.</T>
-        </View>
-      </View>
+  if (!uid || accountPicker) return <Screen header={Boolean(uid)} back={Boolean(uid)} tabbed={false} pageWidth={565}
+    dock={!uid && !accountPicker && !started ? <Button label="계속하기" icon="arrow-right" disabled={!mode} onPress={() => setStarted(true)} /> : undefined}>
+    <View style={{ gap: 14, paddingTop: 2 }}>
+      {!uid && <Brand />}
+      {!accountPicker && !started ? <>
+        <Image source={cafePhoto} contentFit="cover" contentPosition="center" style={{ height: 126, width: '100%', borderRadius: 15 }}
+          accessibilityLabel="카페에서 모인 동네 친구들" />
+        <Heading title={brandCopy.welcomeTitle} subtitle={brandCopy.welcomeDescription} />
+        <ModeOptions value={mode} onChange={setMode} />
+        {mockMode && <Button label="지우로 시작하기" variant="ghost" icon="arrow-up-right" busy={busy} onPress={() => connectSeed(1)} />}
+        {mockMode && <Button label="다른 테스트 계정" variant="ghost" onPress={() => setDemoMode(true)} />}
+        <ErrorText error={error} />
+      </> : <>
+      {!accountPicker && <Heading title={`${appName} 시작하기`} subtitle={mode ? `${mode} 모드 · 모드는 나중에도 바꿀 수 있어요.` : undefined} />}
       {mockMode ? <Card>
-        <Badge tone="warm" icon="tool">개발 환경</Badge>
+        <Badge tone="attention" icon="tool">개발 환경</Badge>
         <Button label="지우로 시작하기" icon="arrow-right" busy={busy} onPress={() => connectSeed(1)} />
         <Button label="새 테스트 계정 가입" variant="secondary" icon="user-plus" disabled={busy} onPress={openNew} />
         {!accountPicker && <Button label="다른 테스트 계정" variant="ghost" onPress={() => setDemoMode(true)} />}
@@ -106,28 +119,38 @@ export default function Onboarding() {
         {codeSent && <Button label="다른 이메일 사용" variant="ghost" onPress={() => { setCodeSent(false); setCode(''); }} />}
       </Card>}
       <ErrorText error={error} />
+      {!accountPicker && <Button label="모드 다시 고르기" variant="ghost" onPress={() => setStarted(false)} />}
+      </>}
     </View>
   </Screen>;
 
   const state = self.data;
   if (!state) return <Screen header={false}><Busy /></Screen>;
-  const step = !state.terms ? 1 : !state.identity ? 2 : !state.face ? 3 : !state.region ? 4 : 5;
-  return <Screen header={false}>
-    <View style={{ paddingTop: 26, maxWidth: 640, width: '100%', alignSelf: 'center', gap: 16 }}>
-      <Heading title={limited ? '계정 상태' : '동네친구 가입'} subtitle={limited ? undefined : `가입 단계 ${step} / 5`} />
+  const chooseMode = !state.socialMode || editMode;
+  const step = chooseMode ? 1 : !state.terms ? 2 : !state.identity ? 3 : !state.face ? 4 : !state.region ? 5 : 6;
+  return <Screen header={false} pageWidth={565}>
+    <View style={{ paddingTop: 18, gap: 16 }}>
+      <Brand />
+      <Heading title={limited ? '계정 상태' : `${appName} 가입`} subtitle={limited ? undefined : `가입 단계 ${step} / 6`} />
       {limited ? <Empty title={state.status === 'RESTRICTED' ? '이용이 제한된 계정이에요' : '개인정보 삭제 요청을 접수했어요'} icon="lock" /> :
-        !state.terms ? <Card>
+        chooseMode ? <View style={{ gap: 12 }}>
+          <Heading title={brandCopy.welcomeTitle} />
+          <ModeOptions value={mode} onChange={setMode} />
+          <Button label="이 방식으로 계속" icon="arrow-right" disabled={!mode} busy={request.isPending} onPress={() =>
+            request.mutate({ action: 'social_preferences', body: { mode } }, { onSuccess: () => setEditMode(false) })} />
+        </View> : !state.terms ? <Card>
           <T type="h3">이용 조건 및 개인정보 안내</T>
-          <T color={colors.muted}>만 19세 이상부터 이용할 수 있어요. 본인 및 얼굴 인증이 필요하며 집 주소와 정확한 거주지 위치는 상대방에게 공개되지 않아요.</T>
+          <T color={colors.textSecondary}>만 19세 이상부터 이용할 수 있어요. 본인 및 얼굴 인증이 필요하며 집 주소와 정확한 거주지 위치는 상대방에게 공개되지 않아요.</T>
           <Choice label="이용 조건과 개인정보 안내에 동의" active={consent} icon="check" onPress={() => setConsent(!consent)} />
           <Button label="동의하고 계속" disabled={!consent} busy={request.isPending} onPress={() => request.mutate({ action: 'terms' })} />
+          <Button label="모드 다시 고르기" variant="ghost" onPress={() => { setMode(state.socialMode); setEditMode(true); }} />
         </Card> : !state.identity ? <Card>
           <T type="h3">PASS 휴대폰 본인인증</T>
-          <T color={colors.muted}>인증된 생년월일을 사용하며 직접 수정할 수 없어요.</T>
+          <T color={colors.textSecondary}>인증된 생년월일을 사용하며 직접 수정할 수 없어요.</T>
           {mockMode ? <Button label="테스트 PASS 인증" icon="shield" busy={request.isPending}
             onPress={() => request.mutate({ action: 'mock_identity' })} /> : <T>PASS 인증 사업자 연결을 준비하고 있어요.</T>}
         </Card> : !state.face ? mockMode ? <DemoFaceForm /> : <Card>
-          <T type="h3">신분증·얼굴 확인 및 프로필 사진 대조</T><T>얼굴 인증 사업자 연결을 준비하고 있어요.</T>
+          <T type="h3">얼굴과 프로필 사진 인증</T><T>얼굴 인증 사업자 연결을 준비하고 있어요.</T>
         </Card> : !state.region ? <>
           <LocationForm onChoose={setPosition} />
           <Button label="거주지 저장" icon="map-pin" disabled={!position} busy={request.isPending}
