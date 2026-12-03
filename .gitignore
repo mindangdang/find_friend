@@ -25,6 +25,7 @@ expo-env.d.ts
 npm-debug.*
 yarn-debug.*
 yarn-error.*
+*.log
 
 # macOS
 .DS_Store
@@ -41,3 +42,11 @@ example
 # generated native folders
 /ios
 /android
+
+# Runtime and native build output
+.env
+.env.*
+!.env.example
+supabase/.temp/
+supabase/.branches/
+coverage/

@@ -39,3 +39,13 @@ Docs: https://docs.expo.dev/eas/index.md
 - If `ios/` and `android/` directories do not exist, they are generated (Continuous Native Generation). Never create or edit them by hand — configure native behavior in `app.json` and config plugins.
 - Expo Go only includes its bundled native modules. After adding a library with native code, the app needs a development build: `npx expo run:ios|android` locally, or `eas build --profile development`.
 - Prefer recommended Expo modules over third-party libraries, and check your available skills before adding dependencies. Docs: https://docs.expo.dev/versions/latest/index.md
+
+## 동네친구 정책
+
+- 인증된 만 19세 이상만 활성 사용자다. 본인인증과 얼굴 대조를 따로 검증하며 사진 변경 시 다시 대조한다.
+- 친구 노출은 나이 차이 3세, 양방향 대중교통 시간 90분, 활성·인증 상태 및 차단을 서버와 RLS에서 함께 검사한다. 실제 거주 좌표와 원본 체크인 좌표를 다른 사용자나 분석 이벤트에 포함하지 않는다.
+- 그룹은 3~6명이다. 세 명이 합류하면 단체 채팅을 열고 활성화 후 14일 내 첫 만남 인증이 없으면 만료한다. 1:1 채팅을 추가하지 않는다.
+- 결제와 환불은 서버에서 처리하고 멱등성을 유지한다. 유효 체크인은 본인의 전액 환불을 처리하고 미인증·GPS 장애는 심사로 보낸다.
+- 서버 시간과 UTC 저장, Asia/Seoul 화면 표시를 유지한다. Mock은 로컬 Seed와 개발 빌드에서만 활성화한다. 실제 결제 및 개인 데이터 전송은 승인된 연동에서만 진행한다.
+- Expo TypeScript는 strict로 유지한다. DB 변경은 Supabase 마이그레이션으로 작성한다. 비공개 데이터 및 상태 변경을 앱 코드로 옮기지 않는다.
+- 변경 종료 전 `npm run lint`, `npm run typecheck`, `npm test`를 실행한다. 서버 규칙을 변경하면 README 절차로 실행한 로컬 스택에서 `npm run test:db`를 실행한다.
