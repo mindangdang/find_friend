@@ -9,6 +9,7 @@ const messageSchema = z.object({
   author: idSchema.nullable(),
   name: z.string().nullable(),
   text: z.string(),
+  activityId: idSchema.nullable().optional(),
   replyId: idSchema.nullable(),
   replyText: z.string().nullable(),
   kind: z.enum(['SYSTEM', 'TEXT']),

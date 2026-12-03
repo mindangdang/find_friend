@@ -5,6 +5,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Avatar } from '@/components/photos';
 import { PersonCard } from '@/components/person-card';
 import { Button, Choice, Empty, ErrorText, Heading, Icon, Row, Screen, Skeleton, T, useColors } from '@/components/ui';
+import { useActivity, useExperienceFlags } from '@/features/activities/api';
 import { feedback } from '@/design/theme';
 import { layout } from '@/design/tokens';
 import { queryClient, supabase, useApp } from '@/lib/api';
@@ -15,7 +16,7 @@ import { FriendSheet } from './FriendSheet';
 import { useDiscovery } from './api';
 import { filterPeople, hasMapCoverage, timeFilters } from './model';
 
-export function Explore({ me, mode }: { me: Self; mode: ReactNode }) {
+export function Explore({ me, mode, activity, available }: { me: Self; mode: ReactNode; activity?: string; available?: boolean }) {
   const colors = useColors();
   const insets = useSafeAreaInsets();
   const [tag, setTag] = useState<string | null>(null);
@@ -25,7 +26,10 @@ export function Explore({ me, mode }: { me: Self; mode: ReactNode }) {
   const [routeUnavailable, setRouteUnavailable] = useState(false);
   const selected = useApp((state) => state.selected);
   const toggle = useApp((state) => state.toggle);
-  const recs = useDiscovery(me.id, tag);
+  const details = useActivity(activity);
+  const flags = useExperienceFlags();
+  const recs = useDiscovery(me.id, tag, activity, available);
+  const scoped = Boolean(activity || available);
   const all = useMemo(() => [...new Map(recs.data?.pages.flatMap((page) => page.people).map((person) => [person.id, person])).values()], [recs.data]);
   const people = useMemo(() => filterPeople(all, minutes), [all, minutes]);
   const pendingRoutes = Boolean(recs.data?.pages[0]?.checkingRoutes);
@@ -56,7 +60,7 @@ export function Explore({ me, mode }: { me: Self; mode: ReactNode }) {
         </Pressable>)}
       </Row>
     </View>
-    <Button label="그룹 만들기" icon="arrow-right" compact disabled={selected.length < 2} onPress={() => router.push('/create-group')} />
+    <Button label="그룹 만들기" icon="arrow-right" compact disabled={selected.length < 2} onPress={() => router.push({ pathname: '/create-group', params: { activity } })} />
   </Row> : undefined;
   const content = <View style={{ gap: 9, paddingBottom: 10 }}>
     <Row style={{ justifyContent: 'space-between', flexWrap: 'wrap' }}>
@@ -64,14 +68,18 @@ export function Explore({ me, mode }: { me: Self; mode: ReactNode }) {
       <Button label={view === 'map' ? '목록 보기' : '지도 보기'} variant="ghost" compact icon={view === 'map' ? 'list' : 'map'}
         onPress={() => setView(view === 'map' ? 'list' : 'map')} />
     </Row>
-    <Heading title="가까운 동네 친구" />
+    <Heading title={activity ? '이 활동을 같이할 친구' : available ? '만날 수 있는 친구' : '가까운 동네 친구'} subtitle={details.data?.title} />
+    {scoped ? <Button label="전체 친구 보기" variant="ghost" icon="arrow-left"
+      onPress={() => { useApp.getState().clear(); router.setParams({ activity: '', available: '' }); }} />
+      : flags.data?.availability ? <Button label="만날 수 있는 친구" variant="ghost" icon="clock"
+        onPress={() => { useApp.getState().clear(); router.setParams({ available: 'yes' }); }} /> : null}
     <ScrollView horizontal showsHorizontalScrollIndicator={false} accessibilityLabel="대중교통 이동 시간" contentContainerStyle={styles.filters}>
       {timeFilters.map((item) => <Choice key={item.value} label={item.label} active={minutes === item.value} onPress={() => setMinutes(item.value)} />)}
     </ScrollView>
-    <ScrollView horizontal showsHorizontalScrollIndicator={false} accessibilityLabel="관심사" contentContainerStyle={styles.filters}>
+    {!scoped && <ScrollView horizontal showsHorizontalScrollIndicator={false} accessibilityLabel="관심사" contentContainerStyle={styles.filters}>
       <Choice label="모든 관심사" active={tag === null} onPress={() => setTag(null)} />
       {interests.map((interest) => <Choice key={interest.id} label={interest.label} active={tag === interest.id} onPress={() => setTag(interest.id)} />)}
-    </ScrollView>
+    </ScrollView>}
   </View>;
   const empty = recs.isPending ? <Skeleton count={2} /> : recs.error ? <ErrorText error={recs.error} retry={() => void recs.refetch()} /> :
     <Empty title={pendingRoutes ? routeUnavailable ? '이동 시간을 아직 확인할 수 없어요' : '대중교통 이동 시간을 확인하고 있어요' : '이 조건에 맞는 친구가 없어요'}
@@ -85,7 +93,7 @@ export function Explore({ me, mode }: { me: Self; mode: ReactNode }) {
   return <Screen location={me.region} scroll={false} dock={dock} dockAboveTabs>
     {view === 'map' ? <ScrollView style={{ flex: 1 }} contentContainerStyle={[styles.body, { paddingBottom }]} keyboardShouldPersistTaps="handled">
       {content}
-      <AreaMap all={all} people={people} selected={selected} onMarker={(friends, name) => setSheet({ ids: friends.map(({ id }) => id), name })} />
+      <AreaMap people={people} selected={selected} onMarker={(friends, name) => setSheet({ ids: friends.map(({ id }) => id), name })} />
       <Row style={{ alignItems: 'flex-start' }}>
         <Icon name="shield" size={15} color={colors.textSecondary} />
         <T type="small" color={colors.textSecondary} style={{ flex: 1 }}>친구 위치는 개인정보 보호를 위해 대략적인 생활권으로 표시돼요.</T>

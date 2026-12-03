@@ -2,6 +2,7 @@ import { router, useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
 import { View } from 'react-native';
 import { Badge, Busy, Button, Card, Choice, useColors, Empty, ErrorText, Heading, Icon, Row, Screen, T } from '@/components/ui';
+import { Followup } from '@/features/experiences/Followup';
 import { useApp } from '@/lib/api';
 import { useMeeting, useMeetingCommand } from './api';
 import { meetingActions } from './state';
@@ -72,6 +73,7 @@ export default function MeetingDetail() {
       {m.myDeposit === 'UNDER_REVIEW' && <Button label="보증금 이의제기" variant="secondary" icon="file-text"
         onPress={() => router.push({ pathname: '/dispute', params: { id, version: String(m.version) } })} />}
     </Card>}
+    {m.status === 'VERIFIED' && <Followup meetingId={id} />}
     {m.participants.length > 0 && <Card>
       <T type="h3">참석자 {m.participants.length}명</T>
       {m.participants.map((person) => <Row key={person.id} style={{ justifyContent: 'space-between', flexWrap: 'wrap' }}>

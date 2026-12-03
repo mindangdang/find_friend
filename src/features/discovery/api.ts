@@ -12,10 +12,16 @@ const pageSchema = z.object({
   people: z.array(personSchema).max(24), nextOffset: z.int().nullable(), checkingRoutes: z.boolean(),
 });
 
-export function useDiscovery(uid: string, tag: string | null) {
+export function useDiscovery(uid: string, tag: string | null, activity?: string, available = false) {
   return useInfiniteQuery({
-    queryKey: [uid, 'discovery_map', tag], initialPageParam: 0,
-    queryFn: ({ pageParam }) => rpcOutput('app_query', 'discovery_map', { offset: pageParam, tag }, pageSchema),
+    queryKey: [uid, 'discovery_map', tag, activity, available], initialPageParam: 0,
+    queryFn: async ({ pageParam }) => {
+      if (!activity && !available) return rpcOutput('app_query', 'discovery_map', { offset: pageParam, tag }, pageSchema);
+      const people = activity
+        ? await rpcOutput('experience_catalog', 'candidates', { id: activity, offset: pageParam }, z.array(personSchema).max(24))
+        : await rpcOutput('group_experience_read', 'available_friends', {}, z.array(personSchema).max(24));
+      return { people, nextOffset: activity && people.length === 24 && pageParam < 240 ? pageParam + 24 : null, checkingRoutes: false };
+    },
     getNextPageParam: (last) => last.nextOffset ?? undefined,
   });
 }

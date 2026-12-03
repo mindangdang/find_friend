@@ -19,6 +19,11 @@
         "locationWhenInUsePermission": "거주지 설정과 약속 체크인을 할 때만 현재 위치를 사용합니다."
       }],
       "expo-notifications",
+      ["expo-image-picker", {
+        "photosPermission": "인증된 만남의 추억 사진을 직접 선택할 때만 사진을 사용합니다.",
+        "cameraPermission": false,
+        "microphonePermission": false
+      }],
       ["expo-splash-screen", {
         "image": "./assets/generated/splash.png",
         "imageWidth": 112,

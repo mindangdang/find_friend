@@ -4,12 +4,13 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { GlassSurface } from '@/components/glass';
 import { Busy, ErrorText, Icon, Screen, useColors } from '@/components/ui';
 import type { IconName } from '@/components/ui';
+import { useExperienceFlags } from '@/features/activities/api';
 import { layout } from '@/design/tokens';
 import { useApp, useData } from '@/lib/api';
 import type { Self } from '@/lib/types';
 
 const tabs: { name: string; label: string; icon: IconName }[] = [
-  { name: 'index', label: '홈', icon: 'home' }, { name: 'groups', label: '그룹', icon: 'users' },
+  { name: 'index', label: '홈', icon: 'home' }, { name: 'activities', label: '놀거리', icon: 'compass' }, { name: 'groups', label: '그룹', icon: 'users' },
   { name: 'meetings', label: '약속', icon: 'calendar' }, { name: 'me', label: '내 정보', icon: 'user' },
 ];
 
@@ -19,10 +20,12 @@ export default function TabLayout() {
   const ready = useApp((state) => state.ready);
   const uid = useApp((state) => state.uid);
   const self = useData<Self>('self');
+  const flags = useExperienceFlags(Boolean(self.data?.active));
   if (!ready || (uid && self.isPending)) return <View style={{ flex: 1, backgroundColor: colors.background }}><Busy /></View>;
   if (!uid) return <Redirect href="/onboarding" />;
   if (self.error) return <Screen header={false}><ErrorText error={self.error} retry={() => void self.refetch()} /></Screen>;
   if (!self.data?.active) return <Redirect href="/onboarding" />;
+  if (flags.isPending) return <View style={{ flex: 1, backgroundColor: colors.background }}><Busy /></View>;
   return <Tabs screenOptions={{
     headerShown: false, tabBarActiveTintColor: colors.textPrimary, tabBarInactiveTintColor: colors.textSecondary,
     tabBarHideOnKeyboard: true,
@@ -31,7 +34,7 @@ export default function TabLayout() {
     tabBarBackground: () => <GlassSurface pointerEvents="none" style={StyleSheet.absoluteFill} />,
   }} safeAreaInsets={{ bottom: 0 }}>
     {tabs.map((tab) => <Tabs.Screen key={tab.name} name={tab.name} options={{
-      title: tab.label,
+      title: tab.label, href: tab.name === 'activities' && !flags.data?.activities ? null : undefined,
       tabBarAccessibilityLabel: tab.label,
       tabBarIcon: ({ color, focused }) => <View style={[styles.tabIcon, focused && { backgroundColor: colors.surfaceSubtle }]}>
         <Icon name={tab.icon} color={color} size={19} />
@@ -48,5 +51,5 @@ const styles = StyleSheet.create({
   },
   item: { minHeight: 48, paddingVertical: 6 },
   label: { fontWeight: '700', fontSize: 12 },
-  tabIcon: { minWidth: 52, height: 30, alignItems: 'center', justifyContent: 'center', borderRadius: 14 },
+  tabIcon: { minWidth: 41, height: 30, alignItems: 'center', justifyContent: 'center', borderRadius: 14 },
 });

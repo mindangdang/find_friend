@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { Buffer } from 'node:buffer';
 import { execFileSync, spawn } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { once } from 'node:events';
@@ -75,9 +76,11 @@ async function fund(actors, meetingId) {
   const { candidates: [{ id: candidateId }] } = await query(owner, 'meeting', { id: meetingId });
   await Promise.all(actors.map((actor) => command(actor, 'vote', { meetingId, candidateId })));
   await command(owner, 'select_candidate', { meetingId, candidateId });
-  await Promise.all(actors.map((actor) => command(actor, 'attend', { meetingId })));
+  const { version } = await meeting(owner, meetingId);
+  await Promise.all(actors.map((actor) => command(actor, 'attend', { meetingId, version, consent: true })));
 }
-const pay = (actor, meetingId, key = randomUUID(), fail = false) => command(actor, 'pay', { meetingId, key, fail });
+const pay = async (actor, meetingId, key = randomUUID(), fail = false) =>
+  command(actor, 'pay', { meetingId, version: (await meeting(actor, meetingId)).version, key, fail });
 const meeting = (actor, id) => query(actor, 'meeting', { id });
 const group = (actor, id) => query(actor, 'group', { id });
 const future = async (actor, hours) => new Date(Date.parse((await query(actor, 'self')).now) + hours * hour).toISOString();
@@ -98,7 +101,7 @@ test('로컬 Supabase 정책과 가입부터 환불까지의 흐름', { timeout:
     assert.deepEqual(map.people.map(({ id }) => id), rows.map(({ id }) => id));
     assert.equal(map.checkingRoutes, false);
     for (const person of map.people) {
-      assert.ok(person.minutes <= 90 && person.minutes % 5 === 0);
+      assert.ok([30, 60, 90].includes(person.minutes));
       for (const field of ['coordinates', 'lat', 'lon', 'point', 'address', 'gender']) assert.ok(!(field in person));
     }
     const runners = (await query(reference, 'discovery_map', { tag: 'run' })).people;
@@ -290,6 +293,9 @@ test('로컬 Supabase 정책과 가입부터 환불까지의 흐름', { timeout:
         command(actor, 'consent_and_pay', { meetingId, version: selected.version, consent: true, key, fail });
       await rejectCommand(a, 'consent_and_pay', { meetingId, version: selected.version, key: randomUUID() });
       await rejectCommand(a, 'consent_and_pay', { meetingId, version: selected.version + 1, consent: true, key: randomUUID() });
+      await rejectCommand(a, 'attend', { meetingId, version: selected.version });
+      await rejectCommand(a, 'pay', { meetingId, version: selected.version, key: randomUUID() });
+      assert.equal((await meeting(a, meetingId)).myDeposit, null);
       const failedKey = randomUUID();
       assert.equal((await confirm(a, failedKey, true)).status, 'FAILED');
       assert.equal((await confirm(a, failedKey)).status, 'FAILED');
@@ -338,6 +344,8 @@ test('로컬 Supabase 정책과 가입부터 환불까지의 흐름', { timeout:
       await pay(a, revise);
       await command(a, 'revise_meeting', { meetingId: revise, title: '바뀐 일정', ...venue, candidates: [await future(a, 73)] });
       const next = await meeting(a, revise);
+      await rejectCommand(a, 'pay', { meetingId: revise, version: 1, key: randomUUID() });
+      await rejectCommand(a, 'pay', { meetingId: revise, version: next.version, key: randomUUID() });
       assert.equal(next.version, 2);
       await rejectCommand(a, 'consent_and_pay', { meetingId: revise, version: 1, consent: true, key: randomUUID() });
       assert.equal(next.myDeposit, null);
@@ -553,6 +561,213 @@ test('로컬 Supabase 정책과 가입부터 환불까지의 흐름', { timeout:
       } finally {
         await command(b, 'unblock', { userId: aId });
       }
+    });
+
+    await t.test('V4 위시리스트와 활동 추천의 공개 범위', async () => {
+      const id = '40000000-0000-4000-8000-000000000010';
+      const catalog = (actor, action, body) => data(rpc(actor, 'experience_catalog', action, body));
+      const edit = (actor, action, body) => data(rpc(actor, 'experience_catalog_write', action, body));
+      assert.ok((await catalog(reference, 'feed', { section: 'event' })).every((item) => item.kind === 'EVENT'));
+      assert.ok((await catalog(reference, 'feed', { section: 'recipe' })).every((item) => item.kind === 'ACTIVITY_RECIPE'));
+      const referenceSaved = (await catalog(reference, 'detail', { id })).saved;
+      await edit(extra, 'unsave', { id });
+      try {
+        await edit(extra, 'save', { id });
+        assert.equal((await catalog(extra, 'detail', { id })).publicInterest, false);
+        assert.equal((await catalog(reference, 'detail', { id })).saved, referenceSaved);
+        assert.ok(!(await catalog(reference, 'candidates', { id })).some((item) => item.id === fixture(4)));
+        await denied(rpc(b, 'experience_catalog', 'candidates', { id }));
+        await denied(rpc(reference, 'experience_catalog_write', 'interest', { id, enabled: true }));
+        const before = await catalog(reference, 'candidates', { id });
+        assert.ok(before.some((item) => item.id === fixture(2)));
+        assert.ok(!('lat' in before[0]) && !('gender' in before[0]));
+        await edit(b, 'interest', { id, enabled: false });
+        await denied(rpc(reference, 'experience_catalog_write', 'create_group', { id, name: '공개 철회 확인', invitees: [fixture(2), fixture(3)] }));
+        await edit(b, 'interest', { id, enabled: true });
+        await command(c, 'block', { userId: fixture(1) });
+        assert.ok(!(await catalog(reference, 'candidates', { id })).some((item) => item.id === fixture(3)));
+      } finally {
+        await edit(b, 'interest', { id, enabled: true });
+        await edit(extra, 'unsave', { id });
+        await command(c, 'unblock', { userId: fixture(1) });
+      }
+    });
+
+    await t.test('V4 검증된 기록, 비공개 재만남 응답과 그룹 준비', async () => {
+      const read = (actor, action, body) => data(rpc(actor, 'group_experience_read', action, body));
+      const write = (actor, action, body) => data(rpc(actor, 'group_experience_write', action, body));
+      await denied(rpc(outsider, 'group_experience_read', 'overview', { groupId }));
+      await denied(rpc(outsider, 'group_experience_write', 'memory_save', { meetingId, note: '차단', revisit: false }));
+      const snapshot = await read(a, 'overview', { groupId });
+      assert.ok(snapshot.meetings >= 1);
+      assert.equal(snapshot.milestones.filter((text) => text === '첫 번째 만남').length, 1);
+      const row = snapshot.memoryMeetings.find((item) => item.id === meetingId);
+      assert.equal(row.lat, null);
+      assert.equal(row.lon, null);
+      await write(a, 'memory_save', { meetingId, note: '로컬 기록', revisit: true });
+      try {
+        assert.equal((await read(b, 'overview', { groupId })).memoryMeetings.find((item) => item.id === meetingId).note, '로컬 기록');
+        await denied(rpc(b, 'group_experience_write', 'memory_save', { meetingId, note: '덮어쓰기', revisit: true }));
+        const before = await read(b, 'suggestion', { groupId });
+        await write(a, 'followup', { meetingId, answer: 'again' });
+        await write(a, 'followup', { meetingId, answer: 'later' });
+        assert.deepEqual(await read(b, 'suggestion', { groupId }), before);
+        assert.equal((await read(b, 'followup', { meetingId })).submitted, false);
+        assert.equal(database("select answer from app_private.meeting_followups where meeting_id=:'m' and user_id=:'u';",
+          { m: meetingId, u: aId }), 'again');
+      } finally {
+        await write(a, 'memory_delete', { meetingId });
+      }
+      const startsAt = await future(a, 2);
+      const endsAt = await future(a, 4);
+      await denied(rpc(a, 'group_experience_write', 'availability_set', { groupId, startsAt, endsAt: startsAt }));
+      try {
+        for (const [index, actor] of actors.entries()) {
+          await write(actor, 'availability_set', { groupId, startsAt, endsAt, budget: 20000 + index * 5000 });
+          const { windows } = await read(a, 'planner', { groupId });
+          if (index < 2) assert.deepEqual(windows, []);
+          else {
+            assert.equal(windows.length, 1);
+            assert.equal(windows[0].budget, 20000);
+            assert.deepEqual(Object.keys(windows[0]).sort(), ['budget', 'endsAt', 'startsAt']);
+          }
+        }
+        assert.equal((await read(a, 'available_friends')).some((item) => item.id === fixture(2)), false);
+        const [quest] = await read(a, 'quests', { groupId });
+        await write(a, 'quest_start', { groupId, quest: quest.id });
+        await write(a, 'quest_complete', { groupId, quest: quest.id, confirmed: true });
+        const done = (await read(a, 'quests', { groupId })).find((item) => item.id === quest.id).completedAt;
+        await write(a, 'quest_complete', { groupId, quest: quest.id, confirmed: true });
+        assert.ok(done);
+        assert.equal((await read(a, 'quests', { groupId })).find((item) => item.id === quest.id).completedAt, done);
+      } finally {
+        await Promise.all(actors.map((actor) => write(actor, 'availability_clear', { groupId })));
+      }
+      const originalClock = (await query(a, 'self')).now;
+      const second = await propose(a, groupId, await future(a, 2));
+      await fund(actors, second);
+      await Promise.all(actors.map((actor) => pay(actor, second)));
+      try {
+        await command(a, 'clock', { meetingId: second });
+        await Promise.all(actors.map((actor) => command(actor, 'mock_checkin', {
+          meetingId: second, lat: venue.lat, lon: venue.lon, accuracy: 8,
+        })));
+        const repeated = await read(b, 'overview', { groupId });
+        assert.equal(repeated.meetings, snapshot.meetings + 1);
+        assert.ok(repeated.milestones.includes('두 번째 만남'));
+      } finally {
+        database("update app_private.runtime set test_now=:'restore' where singleton;", { restore: originalClock });
+      }
+    });
+
+    await t.test('V4 추억 사진의 업로드, 비회원·차단 접근과 삭제', async () => {
+      const send = async (actor, search, bytes) => {
+        const { session } = await data(actor.auth.getSession());
+        return fetch(env.API_URL + '/functions/v1/memory-photos?' + new URLSearchParams(search), {
+          method: 'POST', body: bytes,
+          headers: { apikey: env.PUBLISHABLE_KEY, authorization: 'Bearer ' + session.access_token,
+            ...(bytes ? { 'content-type': 'image/jpeg' } : {}) },
+        });
+      };
+      const list = (actor) => send(actor, { action: 'list', meeting: meetingId });
+      const read = (actor, id) => send(actor, { action: 'read', photo: id });
+      const upload = (actor, bytes, consent = '1') => send(actor, { action: 'upload', meeting: meetingId, consent }, bytes);
+      assert.equal((await list(outsider)).status, 404);
+      assert.equal((await list(a)).status, 200);
+      await denied(a.rpc('manage_memory_photo', { actor: aId, mid: meetingId, photo: null, operation: 'list' }), '42501');
+      assert.equal((await upload(a, new Uint8Array([0]), '0')).status, 403);
+      assert.equal((await upload(a, new Uint8Array([0]))).status, 422);
+      const jpeg = await import('jpeg-js');
+      const input = jpeg.encode({ width: 1, height: 1, data: Buffer.from([220, 40, 50, 255]) }, 95).data;
+      const privateMetadata = Buffer.from([0xff, 0xe1, 0x00, 0x0f, ...Buffer.from('Exif\0\0TESTGPS')]);
+      const withMetadata = Buffer.concat([input.subarray(0, 2), privateMetadata, input.subarray(2)]);
+      assert.equal((await upload(a, withMetadata)).status, 200);
+      const mine = await (await list(a)).json();
+      assert.equal(mine.canUpload, false);
+      assert.equal(mine.photos.length, 1);
+      assert.equal(mine.photos[0].mine, true);
+      const id = mine.photos[0].id;
+      try {
+        assert.equal((await upload(a, input)).status, 403);
+        const response = await read(b, id);
+        assert.equal(response.status, 200);
+        assert.match(response.headers.get('cache-control'), /no-store/);
+        const result = Buffer.from(await response.arrayBuffer());
+        assert.ok(!result.includes('TESTGPS'));
+        const { data: [red, green, blue] } = jpeg.decode(result);
+        assert.equal(red, green);
+        assert.equal(green, blue);
+        assert.equal((await read(outsider, id)).status, 404);
+        assert.equal((await send(b, { action: 'delete', photo: id })).status, 404);
+        assert.equal((await send(b, { action: 'report', photo: id })).status, 200);
+        await command(b, 'block', { userId: aId });
+        assert.equal((await read(b, id)).status, 404);
+        assert.deepEqual((await (await list(b)).json()).photos, []);
+      } finally {
+        await command(b, 'unblock', { userId: aId });
+        assert.equal((await send(a, { action: 'delete', photo: id })).status, 200);
+      }
+      assert.equal((await read(b, id)).status, 404);
+    });
+
+    await t.test('V4 콘텐츠 수집 재시도, 검토와 만료', async () => {
+      const op = (actor, action, body) => data(rpc(actor, 'content_operation', action, body));
+      const write = (actor, action, body) => data(rpc(actor, 'content_operation_write', action, body));
+      assert.equal((await op(outsider, 'access')).allowed, false);
+      await denied(rpc(outsider, 'content_operation', 'queue'));
+      await denied(outsider.rpc('claim_content_jobs'), '42501');
+      assert.equal((await op(admin, 'access')).allowed, true);
+      const fixtureJob = (jobs) => jobs.find((job) => job.sourceId === 'local-fixture');
+      const nextJob = () => fixtureJob(JSON.parse(database('select public.claim_content_jobs();')));
+      database("delete from app_private.content_jobs where source_id='local-fixture';");
+      const first = nextJob();
+      assert.equal(first.attempt, 1);
+      assert.equal(nextJob(), undefined);
+      const finish = (job, candidates, failure = '') => database(
+        "select public.finish_content_job(:'id', :'attempt', :'data', nullif(:'fail',''));",
+        { id: job.id, attempt: job.attempt, data: JSON.stringify(candidates), fail: failure });
+      assert.equal(finish(first, [], 'FETCH'), 'f');
+      assert.equal(nextJob(), undefined);
+      database("update app_private.content_jobs set ready_at=now() where id=:'id';", { id: first.id });
+      const retry = nextJob();
+      assert.equal(retry.attempt, 2);
+      assert.equal(finish(first, []), 'f');
+      const clock = Date.now();
+      const row = { external_id: randomUUID(), title: '로컬 수집 행사', summary: '운영 테스트용 가상 행사입니다.',
+        category: 'culture', region: '마포구', place: '테스트 장소', hours: '가상 운영 시간',
+        starts_at: new Date(clock + hour).toISOString(), ends_at: new Date(clock + 96 * hour).toISOString(),
+        source_url: 'https://example.invalid/test', cost_min: 0, cost_max: 0, duration_min: 60 };
+      assert.equal(finish(retry, [row]), 't');
+      const [item] = (await op(admin, 'queue', { status: 'INGESTED' })).filter((item) => item.title === row.title);
+      assert.ok(item);
+      const id = item.id;
+      const cmd = { id, confirmed: true };
+      const detail = () => data(reference.rpc('experience_catalog', { action: 'detail', body: { id } }));
+      await denied(rpc(admin, 'content_operation_write', 'verify', cmd));
+      assert.equal(await detail(), null);
+      const { id: unsupported } = await write(admin, 'draft', {
+        activity: { ...item, sourceId: 'editorial', lat: 37.555, lon: 126.922, address: '서울 마포구 가상 장소' },
+      });
+      await denied(rpc(admin, 'content_operation_write', 'verify', { id: unsupported, confirmed: true }));
+      const { revision } = await data(admin.rpc('content_operation_item', { activity_id: id }));
+      const activity = { ...item, address: '서울 마포구 가상 장소', lat: 37.555, lon: 126.922 };
+      await write(admin, 'draft', { id, revision, activity });
+      await denied(rpc(admin, 'content_operation_write', 'draft', { id, revision, activity }));
+      await write(admin, 'verify', cmd);
+      await write(admin, 'publish', cmd);
+      assert.equal((await detail()).kind, 'EVENT');
+      const saved = { id };
+      await data(rpc(b, 'experience_catalog_write', 'save', saved));
+      database(`insert into app_private.experience_preferences(user_id,saved_events) values(:'u',true)
+          on conflict(user_id) do update set saved_events=true;
+        update app_private.activities set starts_at=app_private.clock(),ends_at=app_private.clock()+interval '2 hours' where id=:'id';
+        select app_private.experience_maintenance();
+        select app_private.experience_maintenance();`, { id, u: fixture(2) });
+      assert.equal((await query(b, 'notifications')).filter((notice) => notice.path === '/activity/' + id).length, 1);
+      await data(rpc(b, 'experience_catalog_write', 'unsave', saved));
+      database("update app_private.activities set starts_at=now()-interval '2 hours',ends_at=now()-interval '1 hour' where id=:'id'; select app_private.experience_maintenance();", { id });
+      assert.equal(await detail(), null);
+      assert.equal(database("select status from app_private.activities where id=:'id';", { id }), 'EXPIRED');
     });
 
     await t.test('운영 기본 Mock 격리와 비공개 함수 권한', () => {

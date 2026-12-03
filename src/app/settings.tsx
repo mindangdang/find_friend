@@ -1,3 +1,4 @@
+import { ExperiencePreferences } from '@/features/experiences/Preferences';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
 import { Badge, Busy, Button, Card, useColors, Empty, ErrorText, Heading, Row, Screen, T } from '@/components/ui';
@@ -73,7 +74,7 @@ export default function Settings() {
           onPress={() => update.mutate({ action: 'notifications_settings', body: { enabled: !data.notificationsEnabled } },
             { onSuccess: () => { if (data.notificationsEnabled) setPushEnabled(false); } })} />
         <ErrorText error={pushError} />
-      </Card></> :
+      </Card><ExperiencePreferences /></> :
       section === 'clock' && mockMode ? <><Heading title="테스트 서버 시간" subtitle="변경한 시간은 로컬 테스트 계정 전체에 적용돼요." />
         <Card>
           <T type="h3">{dateLabel(data.now)}</T>

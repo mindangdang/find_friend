@@ -2,8 +2,11 @@ import type { z } from 'zod';
 import { supabase } from './client';
 import type { RpcBody } from './contracts';
 
+export type JsonRpc = 'app_query' | 'app_command' | 'experience_catalog' | 'experience_catalog_write'
+  | 'group_experience_read' | 'group_experience_write' | 'content_operation' | 'content_operation_write';
+
 export async function rpcOutput<Schema extends z.ZodType>(
-  rpc: 'app_query' | 'app_command', action: string, body: RpcBody, schema: Schema,
+  rpc: JsonRpc, action: string, body: RpcBody, schema: Schema,
 ): Promise<z.output<Schema>> {
   const { data, error } = await supabase.rpc(rpc, { action, body });
   if (error) throw new Error(error.code === 'P0001' ? error.message : '연결 상태를 확인한 뒤 다시 시도해 주세요.');

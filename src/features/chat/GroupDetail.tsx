@@ -4,6 +4,7 @@ import { useQuery } from '@tanstack/react-query';
 import { FlatList, StyleSheet, TextInput, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Badge, Busy, Button, Card, useColors, Empty, ErrorText, Heading, Icon, NavRow, Row, Screen, T } from '@/components/ui';
+import { useActivity, useExperienceFlags } from '@/features/activities/api';
 import { layout } from '@/design/tokens';
 import { command, queryClient, supabase, useApp, useCommand, useData } from '@/lib/api';
 import { dateLabel, daysLeft, groupLabels, timeLabel } from '@/lib/format';
@@ -20,6 +21,7 @@ function GroupContent({ id, uid }: { id: string; uid: string | null }) {
   const colors = useColors();
   const insets = useSafeAreaInsets();
   const self = useData<Self>('self');
+  const flags = useExperienceFlags();
   const group = useData<Group | null>('group', { id }, Boolean(id), 15000);
   const meetings = useData<Meeting[]>('meetings', {}, Boolean(group.data?.id), 15000);
   const chat = useChat(id, Boolean(group.data?.activatedAt));
@@ -140,6 +142,8 @@ function GroupContent({ id, uid }: { id: string; uid: string | null }) {
     <T type="small" color={colors.textSecondary}>구성원 · {item.members.map((member) => member.nickname).join(', ')}</T>
     {next && <NavRow href={{ pathname: '/meeting/[id]', params: { id: next.id } }} title={next.title} subtitle={dateLabel(next.startsAt)} icon="calendar" />}
     <Row style={{ flexWrap: 'wrap' }}>
+      {activated && flags.data?.activities && <Button label="우리 그룹의 만남" variant="ghost" compact icon="map"
+        onPress={() => router.push({ pathname: '/group-experience', params: { groupId: id } })} />}
       {item.canChat && <Button label="약속 제안하기" variant="secondary" compact icon="calendar" onPress={() => router.push({ pathname: '/propose', params: { groupId: id } })} />}
       <Button variant="ghost" label={settings ? '채팅 보기' : '그룹 설정'} icon={settings ? 'message-circle' : 'settings'} compact onPress={() => setSettings(!settings)} />
     </Row>
@@ -221,6 +225,8 @@ function GroupContent({ id, uid }: { id: string; uid: string | null }) {
         <T type="caption" color={colors.textSecondary} style={{
           textAlign: 'center', borderWidth: StyleSheet.hairlineWidth, borderColor: colors.border, padding: 9, borderRadius: 11, marginBottom: 9,
         }}>{message.text}</T> :
+        message.activityId && flags.data?.activities ? <ActivityMessage id={message.activityId} title={message.text} groupId={id}
+          canPropose={item.canChat} /> :
         <View style={{ gap: 4, marginBottom: 8, alignSelf: message.author === uid ? 'flex-end' : 'flex-start', maxWidth: '91%' }}>
           <T type="caption" color={colors.textSecondary}>{message.author === uid ? '나' : (message.name ?? '이전 구성원')} · {timeLabel(message.createdAt)}</T>
           <View style={{
@@ -235,4 +241,18 @@ function GroupContent({ id, uid }: { id: string; uid: string | null }) {
           </Row>
         </View>} />
   </Screen>;
+}
+
+function ActivityMessage({ id, title, groupId, canPropose }: { id: string; title: string; groupId: string; canPropose: boolean }) {
+  const activity = useActivity(id);
+  const colors = useColors();
+  return <Card style={{ marginBottom: 9, padding: 12 }}>
+    <Badge icon="compass">공유한 놀거리</Badge>
+    <T type="h3">{title}</T>
+    {activity.data ? <Row style={{ flexWrap: 'wrap' }}>
+      <Button label="활동 자세히" variant="ghost" compact onPress={() => router.push({ pathname: '/activity/[id]', params: { id } })} />
+      {canPropose && activity.data.hasPublicPlace && <Button label="이 활동으로 약속 제안" variant="secondary" compact icon="calendar"
+        onPress={() => router.push({ pathname: '/propose', params: { groupId, activity: id } })} />}
+    </Row> : activity.isPending ? null : <T type="small" color={colors.textSecondary}>지금은 세부 정보를 열 수 없어요.</T>}
+  </Card>;
 }

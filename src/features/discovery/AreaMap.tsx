@@ -1,31 +1,18 @@
-import { memo, useCallback, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { PanResponder, Pressable, StyleSheet, View, type GestureResponderEvent, type PanResponderGestureState } from 'react-native';
-import Svg, { Circle, Line, Path, Text as SvgText } from 'react-native-svg';
 import { Avatar } from '@/components/photos';
 import { Icon, IconButton, Row, T, useColors } from '@/components/ui';
 import { GlassSurface } from '@/components/glass';
 import type { Person } from '@/lib/types';
-import { districts } from './seoul-boundaries';
+import { SeoulBase } from '@/features/maps/SeoulBase';
 import { mapCenter, markersFor } from './model';
 
-const outlines = Array.from({ length: 10 }, (_, i) => i * 100);
 const zooms = [1, 1.55, 2.3] as const;
 
-const BaseMap = memo(function BaseMap({ viewBox }: { viewBox: string }) {
-  const colors = useColors();
-  return <Svg aria-hidden pointerEvents="none" width="100%" height="100%" viewBox={viewBox}>
-    {outlines.map((coord) => <Line key={coord} x1={coord} y1={0} x2={coord} y2={740} stroke={colors.border} opacity={0.42} />)}
-    {outlines.map((coord) => <Line key={coord} x1={0} y1={coord} x2={960} y2={coord} stroke={colors.border} opacity={0.42} />)}
-    {districts.map(({ name, path }) => <Path key={name} d={path} stroke={colors.borderStrong} strokeWidth={1.9} fill={colors.surfaceElevated} />)}
-    {districts.map(({ name, x, y }) =>
-      <SvgText key={name} x={x} y={y} fill={colors.textSecondary} fontSize={18} textAnchor="middle">{name}</SvgText>)}
-    <Circle cx={365} cy={546} r={3} fill={colors.borderStrong} />
-  </Svg>;
-});
 
-type Props = { all: Person[]; people: Person[]; selected: Person[]; onMarker: (friends: Person[], name: string) => void };
+type Props = { people: Person[]; selected: Person[]; onMarker: (friends: Person[], name: string) => void };
 
-export function AreaMap({ all, people, selected, onMarker }: Props) {
+export function AreaMap({ people, selected, onMarker }: Props) {
   const colors = useColors();
   const [size, setSize] = useState({ width: 0, height: 0 });
   const [zoom, setZoom] = useState(0);
@@ -35,7 +22,7 @@ export function AreaMap({ all, people, selected, onMarker }: Props) {
   useLayoutEffect(() => { currentCenter.current = center; }, [center]);
   const scale = Math.min(size.width / 960, size.height / 730) * zooms[zoom];
   const viewBox = scale ? [center.x - size.width / scale / 2, center.y - size.height / scale / 2, size.width / scale, size.height / scale].join(' ') : '0 0 960 730';
-  const markers = useMemo(() => markersFor(all, people, scale), [all, people, scale]);
+  const markers = useMemo(() => markersFor(people, scale), [people, scale]);
   const startPan = useCallback(() => { origin.current = currentCenter.current; }, []);
   const movePan = useCallback((_event: GestureResponderEvent, gesture: PanResponderGestureState) => {
     setCenter({ x: Math.max(190, Math.min(700, origin.current.x - gesture.dx / scale)), y: Math.max(180, Math.min(555, origin.current.y - gesture.dy / scale)) });
@@ -51,7 +38,7 @@ export function AreaMap({ all, people, selected, onMarker }: Props) {
   return <View style={[styles.board, { borderColor: colors.border, backgroundColor: colors.surfaceSubtle }]}
     onLayout={({ nativeEvent }) => setSize({ width: nativeEvent.layout.width, height: nativeEvent.layout.height })}>
     <View style={StyleSheet.absoluteFill} {...pan.panHandlers}>
-      <BaseMap viewBox={viewBox} />
+      <SeoulBase viewBox={viewBox} />
       {scale > 0 && markers.map((marker) => {
         const x = size.width / 2 + (marker.x - center.x) * scale;
         const y = size.height / 2 + (marker.y - center.y) * scale;

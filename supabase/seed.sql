@@ -84,3 +84,20 @@ begin
     end if;
   end loop;
 end $$;
+
+-- Fixture event and private interest opt-ins are available only behind the local mock gate.
+insert into app_private.activities(id,source_id,external_id,kind,status,title,summary,category,region,place,address,public_point,
+  source_url,starts_at,ends_at,hours,cost_min,cost_max,duration_min,indoors,steps,safety,verified_at,published_at)
+values('40000000-0000-4000-8000-000000000010','local-fixture','winter-local-event','EVENT','PUBLISHED','동네 겨울 사진 모임 (가상)',
+  '가상의 사진 모임이에요. 개발 환경에서 그룹 초대와 약속 제안을 체험할 수 있어요.','photo','마포구','동네 커뮤니티 카페 (가상)',
+  '서울시 마포구 (개발 예시)',app_private.points(126.922,37.555),'https://example.invalid/event',now(),now()+interval '60 days',
+  '10:00~18:00 (가상)',0,0,60,true,array['공개 장소에서 만나 인사해요.','각자 찍고 싶은 풍경을 하나 이야기해요.'],
+  '개발용 가상 장소예요.',now(),now());
+insert into app_private.activity_saves(user_id,activity_id,public_interest)
+values('10000000-0000-4000-8000-000000000002','40000000-0000-4000-8000-000000000010',true),
+  ('10000000-0000-4000-8000-000000000003','40000000-0000-4000-8000-000000000010',true);
+insert into app_private.meeting_activities(meeting_id,activity_id,title,place,address,public_point)
+values('30000000-0000-4000-8000-000000000004','40000000-0000-4000-8000-000000000010','동네 겨울 사진 모임 (가상)',
+  '동네 커뮤니티 카페 (가상)','서울시 마포구 (개발 예시)',app_private.points(126.922,37.555));
+insert into app_private.group_memories(meeting_id,owner_id,note,revisit)
+values('30000000-0000-4000-8000-000000000004','10000000-0000-4000-8000-000000000001','전시를 보고 다음에 갈 골목을 함께 골랐어요.',true);

@@ -1,20 +1,30 @@
-import { router } from 'expo-router';
+import { router, useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
 import { View } from 'react-native';
 import { Avatar } from '@/components/photos';
 import { Badge, Button, Card, Empty, ErrorText, Field, Heading, Row, Screen, Skeleton, T, useColors } from '@/components/ui';
+import { useActivity, useExperienceWrite, type Activity } from '@/features/activities/api';
 import { feedback } from '@/design/theme';
 import { useApp, useCommand, useData } from '@/lib/api';
 import type { Self } from '@/lib/types';
 
 export default function CreateGroup() {
+  const { activity } = useLocalSearchParams<{ activity?: string }>();
+  const detail = useActivity(activity);
+  if (activity && detail.isFetching && !detail.data) return <Screen back><Skeleton /></Screen>;
+  if (activity && !detail.data) return <Screen back><Empty title="이 활동의 그룹을 만들 수 없어요" /><ErrorText error={detail.error} /></Screen>;
+  return <GroupForm key={activity || 'general'} activity={detail.data ?? undefined} />;
+}
+
+function GroupForm({ activity }: { activity?: Activity }) {
   const colors = useColors();
   const me = useData<Self>('self');
   const selected = useApp((state) => state.selected);
   const clear = useApp((state) => state.clear);
   const update = useCommand();
-  const [name, setName] = useState(() => `${me.data?.region ? me.data.region + ' ' : '동네 '}친구 모임`);
-  const [description, setDescription] = useState('');
+  const catalog = useExperienceWrite('experience_catalog_write');
+  const [name, setName] = useState(() => activity?.title.slice(0, 50) ?? `${me.data?.region ?? '동네'} 친구 모임`);
+  const [description, setDescription] = useState(activity?.summary.slice(0, 250) ?? '');
   const [sent, setSent] = useState<{ id: string; count: number }>();
 
   if (sent) return <Screen back pageWidth={565}>
@@ -30,20 +40,25 @@ export default function CreateGroup() {
     <Heading title="새 그룹 만들기" />
     <Empty title={me.data?.socialMode === 'E' ? '친구를 2명 이상 골라 주세요' : 'E 모드에서 그룹을 만들 수 있어요'} icon="users">
       <Button label={me.data?.socialMode === 'E' ? '친구 선택하기' : '친구 모드 설정'} onPress={() => me.data?.socialMode === 'E' ?
-        router.dismissTo('/') : router.replace('/settings?section=social')} />
+        router.dismissTo({ pathname: '/', params: { activity: activity?.id } }) : router.replace('/settings?section=social')} />
     </Empty>
   </Screen>;
 
-  return <Screen back pageWidth={565} dock={<Button label="그룹 초대 보내기" icon="send" busy={update.isPending}
-    disabled={!name.trim()} onPress={() => update.mutate({
-      action: 'create_group', body: { name, description, invitees: selected.map((person) => person.id) },
-    }, { onSuccess: ({ id }) => {
+  function submit() {
+    const body = { name, description, invitees: selected.map((person) => person.id) };
+    const onSuccess = ({ id }: { id?: string }) => {
       if (!id) return;
       setSent({ id, count: selected.length });
       clear();
       feedback('success');
-    } })} />}>
-    <Heading title="새 그룹 만들기" subtitle="친구들에게 어떤 모임인지 알려주세요." />
+    };
+    if (activity) catalog.mutate({ action: 'create_group', body: { ...body, id: activity.id } }, { onSuccess });
+    else update.mutate({ action: 'create_group', body }, { onSuccess });
+  }
+
+  return <Screen back pageWidth={565} dock={<Button label="그룹 초대 보내기" icon="send" busy={update.isPending || catalog.isPending}
+    disabled={!name.trim()} onPress={submit} />}>
+    <Heading title="새 그룹 만들기" subtitle={activity?.title ?? '친구들에게 어떤 모임인지 알려주세요.'} />
     <Card>
       <Row style={{ justifyContent: 'space-between' }}>
         <T type="h3">초대할 친구</T><Badge tone="strong">{selected.length}명</Badge>
@@ -59,6 +74,6 @@ export default function CreateGroup() {
     <Field label="그룹 이름" placeholder="예: 주말 카페 산책" value={name} maxLength={50} onChangeText={setName} />
     <Field label="그룹 소개 (선택)" placeholder="예: 연남동에서 한 시간 정도 함께 걸어요." value={description}
       onChangeText={setDescription} maxLength={250} multiline />
-    <ErrorText error={update.error} />
+    <ErrorText error={update.error ?? catalog.error} />
   </Screen>;
 }

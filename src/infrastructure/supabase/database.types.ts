@@ -675,6 +675,7 @@ export type Database = {
       };
       messages: {
         Row: {
+          activity_id: string | null;
           author: string | null;
           body: string;
           created_at: string;
@@ -685,6 +686,7 @@ export type Database = {
         };
         ComputedFields: never;
         Insert: {
+          activity_id?: string | null;
           author?: string | null;
           body: string;
           created_at: string;
@@ -694,6 +696,7 @@ export type Database = {
           reply_id?: string | null;
         };
         Update: {
+          activity_id?: string | null;
           author?: string | null;
           body?: string;
           created_at?: string;
@@ -731,6 +734,7 @@ export type Database = {
           body: string;
           chat_author: string | null;
           created_at: string;
+          experience_kind: string | null;
           id: string;
           path: string | null;
           push_attempts: number;
@@ -745,6 +749,7 @@ export type Database = {
           body: string;
           chat_author?: string | null;
           created_at: string;
+          experience_kind?: string | null;
           id?: string;
           path?: string | null;
           push_attempts?: number;
@@ -758,6 +763,7 @@ export type Database = {
           body?: string;
           chat_author?: string | null;
           created_at?: string;
+          experience_kind?: string | null;
           id?: string;
           path?: string | null;
           push_attempts?: number;
@@ -1114,11 +1120,29 @@ export type Database = {
       can_read_group_message: { Args: { gid: string; sender: string }; Returns: boolean };
       can_read_meeting_revision: { Args: { mid: string }; Returns: boolean };
       can_read_profile: { Args: { uid: string }; Returns: boolean };
+      claim_content_jobs: { Args: Record<PropertyKey, never>; Returns: Json };
       claim_push: { Args: Record<PropertyKey, never>; Returns: Json };
       claim_routes: { Args: { uid: string }; Returns: Json };
+      content_operation: { Args: { action: string; body?: Json }; Returns: Json };
+      content_operation_item: { Args: { activity_id: string }; Returns: Json };
+      content_operation_write: { Args: { action: string; body?: Json }; Returns: Json };
       dev_mock_enabled: { Args: Record<PropertyKey, never>; Returns: boolean };
       dev_seed_email: { Args: { slot: number }; Returns: string };
+      experience_catalog: { Args: { action: string; body?: Json }; Returns: Json };
+      experience_catalog_write: { Args: { action: string; body?: Json }; Returns: Json };
+      finish_content_job: {
+        Args: { candidates: Json; failure_code?: string; job_attempt: number; job_id: string };
+        Returns: boolean;
+      };
+      finish_memory_photo_cleanup: { Args: { photos: string[] }; Returns: undefined };
       finish_push: { Args: { batch: Json }; Returns: undefined };
+      group_experience_read: { Args: { action: string; body?: Json }; Returns: Json };
+      group_experience_write: { Args: { action: string; body?: Json }; Returns: Json };
+      manage_memory_photo: {
+        Args: { actor: string; consent?: boolean; mid: string; operation: string; photo: string };
+        Returns: Json;
+      };
+      pending_memory_photo_cleanup: { Args: Record<PropertyKey, never>; Returns: string[] };
       record_face: {
         Args: { photo: string; ref: string; source: string; uid: string };
         Returns: undefined;

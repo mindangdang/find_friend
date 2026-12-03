@@ -47,3 +47,9 @@ verify_jwt = false
 
 [functions.verification-webhook]
 verify_jwt = false
+
+[functions.content-ingest]
+verify_jwt = false
+
+[functions.memory-photos]
+verify_jwt = false

@@ -1,10 +1,11 @@
-import { router } from 'expo-router';
+import { router, useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 import { InviteCard } from '@/components/invite-card';
 import { InviteToggle, ModeOptions } from '@/components/social-mode';
 import { Badge, Button, Card, ErrorText, Heading, Icon, NavRow, Screen, Skeleton, T, useColors } from '@/components/ui';
 import { useCommand, useData } from '@/lib/api';
+import { useExperienceFlags } from '@/features/activities/api';
 import { brandCopy } from '@/lib/config';
 import { Explore } from '@/features/discovery/Explore';
 import { dateLabel } from '@/lib/format';
@@ -12,10 +13,12 @@ import type { Group, Invite, Meeting, Self, SocialMode } from '@/lib/types';
 
 export default function Home() {
   const self = useData<Self>('self');
+  const params = useLocalSearchParams<{ activity?: string; available?: string }>();
   const me = self.data;
   if (!me) return <Screen>{self.error ? <ErrorText error={self.error} retry={() => void self.refetch()} /> : <Skeleton />}</Screen>;
   if (!me.socialMode) return <ChooseMode me={me} />;
-  return me.socialMode === 'E' ? <Explore me={me} mode={<ModeLink mode="E" />} /> : <Inbox me={me} />;
+  return me.socialMode === 'E' ? <Explore key={params.activity ?? params.available ?? 'all'} me={me} activity={params.activity}
+    available={params.available === 'yes'} mode={<ModeLink mode="E" />} /> : <Inbox me={me} />;
 }
 
 function ChooseMode({ me }: { me: Self }) {
@@ -48,6 +51,7 @@ function Inbox({ me }: { me: Self }) {
   const groups = useData<Group[]>('groups');
   const meetings = useData<Meeting[]>('meetings');
   const update = useCommand();
+  const flags = useExperienceFlags();
   const upcoming = meetings.data?.find((item) => item.status === 'CONFIRMED' && item.startsAt);
   const joined = groups.data?.find((group) => !['EXPIRED', 'DISBANDED'].includes(group.status));
   return <Screen location={me.region}>
@@ -66,6 +70,7 @@ function Inbox({ me }: { me: Self }) {
       <InviteToggle value={me.acceptingInvites} disabled={update.isPending}
         onChange={(acceptingInvites) => update.mutate({ action: 'social_preferences', body: { acceptingInvites } })} />
       <ErrorText error={update.error} />
+      {flags.data?.availability && me.acceptingInvites && <NavRow href="/availability" title="나 지금 심심해요" subtitle="만날 수 있는 시간을 알려요" icon="clock" />}
       <NavRow href="/settings?section=profile" title="프로필 수정" icon="edit-2" />
       <NavRow href="/settings?section=social" title="직접 친구를 초대하고 싶어요" subtitle="E 모드로 전환할 수 있어요." icon="repeat" />
     </Card>
