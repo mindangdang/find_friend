@@ -1,0 +1,84 @@
+name: App checks
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: checks-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  quality:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version: '24'
+          cache: npm
+      - run: npm ci
+      - run: npm run lint
+      - run: npm run typecheck
+      - run: npm test
+      - run: npm run test:mono
+      - run: npm audit --omit=dev --audit-level=high
+      - name: Scan Git history for credentials
+        run: |
+          cd "$RUNNER_TEMP"
+          gitleaks_release=https://github.com/gitleaks/gitleaks/releases/download/v8.30.1
+          gitleaks_archive=gitleaks_8.30.1_linux_x64.tar.gz
+          curl --fail --silent --show-error --location --remote-name "$gitleaks_release/$gitleaks_archive"
+          curl --fail --silent --show-error --location --remote-name "$gitleaks_release/gitleaks_8.30.1_checksums.txt"
+          awk -v archive="$gitleaks_archive" '$2 == archive' gitleaks_8.30.1_checksums.txt | sha256sum --check
+          tar -xzf "$gitleaks_archive" gitleaks
+          "$RUNNER_TEMP/gitleaks" git --redact "$GITHUB_WORKSPACE"
+      - run: npx expo-doctor
+      - run: npx expo export --platform all
+  local-flows:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version: '24'
+          cache: npm
+      - run: npm ci
+      - name: Start disposable Supabase
+        run: |
+          if ! command -v psql > /dev/null; then
+            sudo apt-get update
+            sudo apt-get install -y postgresql-client
+          fi
+          npm exec --yes --package=supabase@3.5.0 -- supabase stack install --runtime native > "$RUNNER_TEMP/supabase-install.log" 2>&1
+          npm exec --yes --package=supabase@3.5.0 -- supabase stack start --runtime native > "$RUNNER_TEMP/supabase-start.log" 2>&1
+          npm run setup:local
+      - run: npm run test:db
+      - name: Test Expo in Chromium
+        run: |
+          npm exec --yes --package=playwright@1.65.2 -- playwright install --with-deps chromium
+          npm run web > "$RUNNER_TEMP/expo-web.log" 2>&1 &
+          for attempt in {1..40}; do
+            if curl --silent --fail http://localhost:8081 > /dev/null; then break; fi
+            sleep 2
+          done
+          curl --silent --fail http://localhost:8081 > /dev/null
+          npm run test:e2e
+          DONGNE_E2E_EXPERIENCE=1 npm run test:e2e
+        env:
+          CI: 'true'
+          DONGNE_E2E_CHANNEL: chromium
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: local-mock-browser-screenshots
+          path: screenshots/local/
+          if-no-files-found: ignore

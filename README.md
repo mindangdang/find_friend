@@ -1,6 +1,6 @@
 # 동네친구
 
-먼저 다가가는 E 모드는 인증된 동네 친구를 초대하고, I 모드는 받은 그룹 초대에 응답합니다. 세 명이 합류하면 단체 채팅에서 첫 약속을 잡을 수 있는 Expo 앱입니다. E/I 모드는 내 정보에서 무료로 바꿀 수 있으며 기존 그룹, 약속, 보증금 기록은 계속 이용할 수 있습니다. 로컬에서는 가상 계정으로 가입부터 테스트 보증금 환불까지 진행할 수 있습니다.
+하고 싶은 활동을 저장하고, 함께할 사람을 찾고, 인증한 만남을 그룹에 기록하는 Expo 앱입니다. 먼저 다가가는 E 모드는 인증된 동네 친구를 초대하고, I 모드는 받은 그룹 초대에 응답합니다. 세 명이 합류하면 단체 채팅에서 첫 약속을 잡을 수 있습니다. E/I 모드는 내 정보에서 무료로 바꿀 수 있으며 기존 그룹, 약속, 보증금 기록은 계속 이용할 수 있습니다. 로컬에서는 가상 계정으로 가입부터 테스트 보증금 환불까지 진행할 수 있습니다.
 
 ## 준비
 
@@ -23,14 +23,14 @@ npm run web
 
 터미널에 표시되는 주소를 엽니다. 기본 Expo 웹 포트는 8081입니다. 최초 Supabase 시작 시 마이그레이션과 가상 사용자 30명이 로드됩니다. `setup:local`은 로컬 API URL, 공개용 키, Mock 모드만 Git에서 제외된 `.env.local`에 씁니다. 기존 설정은 그대로 사용하므로 다른 프로젝트의 설정이 있으면 `.env.example`과 비교해 해당 값을 조정합니다.
 
-V2에서 업그레이드하는 로컬 개발자는 `npm exec --yes --package=supabase@3.5.0 -- supabase migration up`으로 007~009를 순서대로 적용합니다. 기존 시드가 있는 로컬에서 Mock 기능을 계속 쓰려면 `npm run setup:local-fixtures`로 개발용 DB 표시를 등록합니다. 공개용 환경 변수에 추가 항목은 없습니다.
+V3 로컬 DB는 `npm exec --yes --package=supabase@3.5.0 -- supabase migration up`으로 010~015를 적용합니다. 기존 개발 데이터를 유지하며 실제 에디터 레시피가 마이그레이션에서 추가됩니다. 새 가상 행사와 그룹 예시까지 필요하면 빈 개발 DB에서 Seed를 실행합니다. 기존 시드 기반 로컬 DB의 Mock 등록은 `npm run setup:local-fixtures`를 사용합니다.
 
 iOS 시뮬레이터에서는 `npm run ios`로 같은 로컬 주소를 사용합니다. Android 에뮬레이터의 경우 `.env.local`에서 호스트를 `10.0.2.2`로 조정한 뒤 `npm run android`를 실행합니다. 기기와 개발 PC 사이의 LAN 주소는 Mock 로그인 허용 범위에 포함되지 않습니다. 네이티브 빌드와 배포는 EAS 개발 빌드 또는 플랫폼 도구가 필요합니다.
 
 테스트 데이터를 초기화하려면 다음을 **이 프로젝트의 폐기 가능한 로컬 DB**에서만 실행합니다. 새로 작성한 로컬 데이터도 함께 삭제됩니다.
 
 ```bash
-npm exec --yes --package=supabase@3.5.0 -- supabase db reset --local
+npm exec --yes --package=supabase@3.5.0 -- supabase db reset
 ```
 
 ## 세 계정으로 체험하기
@@ -40,6 +40,8 @@ npm exec --yes --package=supabase@3.5.0 -- supabase db reset --local
 3. 그룹에서 일정 후보 하나를 제안하고 세 계정에서 같은 일정에 투표합니다. 세 번째 투표로 일정이 정해지면 각자 **참석하고 보증금 예치하기**에서 반환 조건에 동의하고 테스트 예치를 진행합니다. 후보가 여러 개이거나 그룹이 4~6명이면 제안자가 결정합니다.
 4. 약속 상세의 **개발용 · 약속 시간으로 이동**을 선택합니다. 세 계정에서 위치 확인에 동의하고 **개발용 · 약속 장소에서 체크인**을 진행하면 각자 본인의 테스트 환불 상태를 확인할 수 있습니다.
 5. 내 정보의 개발용 시계로 기간 경계를 확인할 수 있습니다. 가상 시간 이동은 로컬 DB 전체에 적용됩니다.
+
+**활동 기반 그룹**은 놀거리 탭에서 가상 사진 모임을 열어 체험할 수 있습니다. I는 활동을 저장하고 관심 공개에 동의합니다. E는 같은 활동에서 참여 의사를 공개한 친구를 선택해 그룹을 만듭니다. 인증을 마친 뒤 그룹의 **우리 그룹의 만남**에서 다음 활동, 퀘스트, 추억 지도 및 모임 준비를 엽니다. 운영자 가상 계정은 웹의 `/content-admin`에서 검토 큐를 확인합니다.
 
 Mock 본인인증, 가상 사진, 경로, 결제 및 위치는 개발 기능입니다. 공개용 환경 변수와 로컬 테스트 계정은 [환경 변수 예시](.env.example) 및 [운영 체크리스트](PRODUCTION_CHECKLIST.md)를 참조합니다.
 
@@ -52,11 +54,12 @@ npm test
 npm run test:db
 npm run test:mono
 npm run test:e2e
+DONGNE_E2E_EXPERIENCE=1 npm run test:e2e
 npx expo-doctor
 npx expo export --platform all
 ```
 
-`test:db`와 `test:e2e`는 그룹과 테스트 거래를 생성하므로 폐기 가능한 로컬 DB에서 실행합니다. `test:db`는 실행 중인 Seed와 `psql`을 사용하고 가상 시계를 복구합니다. 격리된 스택은 `DONGNE_TEST_STACK_DIR`, `DONGNE_TEST_API_PORT`, `DONGNE_TEST_DB_PORT`로 지정할 수 있습니다. `test:e2e`는 Chrome과 실행 중인 Expo 웹 앱이 필요합니다. `DONGNE_E2E_URL`로 Expo 주소를, `DONGNE_E2E_API_PORT`로 Supabase 포트를 지정할 수 있습니다. 기본 Supabase 포트는 54321이며 결과 화면은 `screenshots/local/v3/`에 저장됩니다.
+`test:db`와 `test:e2e`는 그룹과 테스트 거래를 생성하므로 폐기 가능한 로컬 DB에서 실행합니다. `test:db`는 실행 중인 Seed와 `psql`을 사용하고 가상 시계를 복구합니다. 격리된 스택은 `DONGNE_TEST_STACK_DIR`, `DONGNE_TEST_API_PORT`, `DONGNE_TEST_DB_PORT`로 지정할 수 있습니다. `test:e2e`는 Chrome과 실행 중인 Expo 웹 앱이 필요합니다. `DONGNE_E2E_URL`로 Expo 주소를, `DONGNE_E2E_API_PORT`로 Supabase 포트를 지정할 수 있습니다. 기본 Supabase 포트는 54321이며 결과 화면은 각각 `screenshots/local/v3/`, `screenshots/local/v4/`에 저장됩니다.
 
 `npm test`는 Jest, 웹훅과 React Native의 JSX 텍스트 규칙을 검증합니다. UI 색상은 `test:mono`로 검사합니다. [시스템 구조](ARCHITECTURE.md) · [디자인 시스템](DESIGN_SYSTEM.md) · [구현 및 검증 현황](IMPLEMENTATION_STATUS.md)
 
@@ -66,3 +69,5 @@ DB 스키마를 바꾼 뒤 로컬 스택에서 TypeScript 계약을 다시 생�
 npm exec --yes --package=supabase@3.5.0 -- supabase gen types typescript --schema public > src/infrastructure/supabase/database.types.ts
 npm exec --yes --package=oxfmt -- oxfmt src/infrastructure/supabase/database.types.ts
 ```
+
+V4의 구현 범위, 단계별 결과와 출시 전 검증 항목은 [V4 검증 보고서](V4_REPORT.md)에 정리했습니다.
