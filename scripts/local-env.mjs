@@ -3,8 +3,8 @@ import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { databaseTarget, projectRoot, runDatabase } from './local-db.mjs';
 
-export function stackEnvironment({ workdir, apiPort = '54321', dbPort = '54322' } = {}) {
-  const { env } = runDatabase('status', databaseTarget(workdir));
+export function stackConnection({ workdir, target = databaseTarget(workdir), apiPort = '54321', dbPort = '54322' } = {}) {
+  const { env, identity } = runDatabase('status', target);
   if (!env?.API_URL || !env.DB_URL || !env.PUBLISHABLE_KEY) throw new Error('로컬 Supabase를 먼저 실행해 주세요.');
   const address = new URL(env.API_URL);
   const database = new URL(env.DB_URL);
@@ -12,7 +12,11 @@ export function stackEnvironment({ workdir, apiPort = '54321', dbPort = '54322' 
   if (!loopback(address) || address.port !== apiPort || !loopback(database) || database.port !== dbPort) {
     throw new Error('프로젝트의 로컬 Supabase 주소를 확인해 주세요.');
   }
-  return env;
+  return { env, target: { ...target, id: identity.id } };
+}
+
+export function stackEnvironment(options) {
+  return stackConnection(options).env;
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {

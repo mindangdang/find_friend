@@ -6,10 +6,10 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 export const projectRoot = realpathSync(fileURLToPath(new URL('..', import.meta.url)));
 const infrastructure = join(projectRoot, 'infrastructure');
 
-function stackCommand(args, workdir) {
+function supabaseCommand(args, { workdir, id }) {
   return execFileSync('npm', [
     'exec', '--yes', '--package=supabase@3.5.0', '--',
-    'supabase', 'stack', ...args, '--workdir', workdir, '--output-format', 'json',
+    'supabase', ...args, ...(id ? ['--stack', id] : []), '--workdir', workdir, '--output-format', 'json',
   ], {
     cwd: projectRoot, env: { ...process.env, SUPABASE_EXPERIMENTAL_STACK: '1' },
     encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'],
@@ -25,7 +25,7 @@ function legacyStack(registered) {
 
 export function databaseTarget(workdir) {
   if (workdir) return { workdir };
-  const list = JSON.parse(stackCommand(['list'], infrastructure));
+  const list = JSON.parse(supabaseCommand(['stack', 'list'], { workdir: infrastructure }));
   const stacks = Array.isArray(list) ? list : list.stacks;
   const chosen = process.env.DONGNE_DB_STACK;
   const existing = chosen ? stacks.find((stack) => stack.id === chosen &&
@@ -44,18 +44,23 @@ function linkLegacyConfig() {
 }
 
 export function runDatabase(command, target = databaseTarget()) {
-  const selected = target.id ? ['--stack', target.id] : [];
-  let args = [command, ...selected];
-  if (command === 'install') args = ['install', '--runtime', 'native', '--frozen'];
-  if (command === 'start') {
-    if (target.legacy) linkLegacyConfig();
-    args.push('--runtime', 'native', '--frozen');
-  }
+  const args = ['stack', command];
+  if (command === 'start' || command === 'install') args.push('--runtime', 'native', '--frozen');
+  if (command === 'start' && target.legacy) linkLegacyConfig();
   try {
-    const output = stackCommand(args, target.workdir);
+    const output = supabaseCommand(args, command === 'install' ? { workdir: target.workdir } : target);
     return command === 'status' ? JSON.parse(output) : undefined;
   } catch {
     throw new Error(`로컬 Supabase ${command} 단계에 실패했습니다. 포트, 스택 상태와 잠금 파일을 확인해 주세요.`);
+  }
+}
+
+export function applyLocalMigrations(target) {
+  try {
+    const { applied } = JSON.parse(supabaseCommand(['migration', 'up'], target));
+    return applied.length;
+  } catch {
+    throw new Error('로컬 Supabase 마이그레이션에 실패했습니다. SQL 파일과 로컬 적용 이력을 확인해 주세요.');
   }
 }
 

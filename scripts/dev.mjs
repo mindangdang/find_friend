@@ -2,8 +2,8 @@ import { spawn } from 'node:child_process';
 import { join } from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { loadBackendEnvironment, modelApiKey, requireAvailablePort, startModel, stopModel } from '../backend/scripts/model.mjs';
-import { databaseTarget, projectRoot, runDatabase } from './local-db.mjs';
-import { stackEnvironment } from './local-env.mjs';
+import { applyLocalMigrations, databaseTarget, projectRoot, runDatabase } from './local-db.mjs';
+import { stackConnection } from './local-env.mjs';
 
 const mode = process.argv[2];
 const args = process.argv.slice(3);
@@ -124,18 +124,25 @@ try {
     await requireAvailablePort(webPort);
     startWeb(webPort, backendPort);
   } else if (mode === 'backend' || mode === 'dev') {
-    const workdir = process.env.DONGNE_DEV_STACK_DIR;
-    const target = databaseTarget(workdir);
-    const stack = () => stackEnvironment({ workdir, apiPort: process.env.DONGNE_DEV_API_PORT, dbPort: process.env.DONGNE_DEV_DB_PORT });
-    let supabase;
-    try { supabase = stack(); }
+    const target = databaseTarget(process.env.DONGNE_DEV_STACK_DIR);
+    const stack = () => stackConnection({
+      target, apiPort: process.env.DONGNE_DEV_API_PORT, dbPort: process.env.DONGNE_DEV_DB_PORT,
+    });
+    let database;
+    try { database = stack(); }
     catch (error) {
       if (mode !== 'dev') throw error;
       runDatabase('start', target);
       ownedDatabase = target;
-      supabase = stack();
+      database = stack();
+      ownedDatabase = database.target;
     }
-    if (mode === 'dev') model = await startModel({ signal: controller.signal });
+    if (mode === 'dev') {
+      const applied = applyLocalMigrations(database.target);
+      console.log(applied ? `로컬 Supabase 마이그레이션 ${applied}개를 적용했습니다.` : '로컬 Supabase 마이그레이션이 최신 상태입니다.');
+      model = await startModel({ signal: controller.signal });
+    }
+    const supabase = database.env;
     if (!controller.signal.aborted && !(await probe(`${backendUrl}/health`, matchesBackend))) {
       await requireAvailablePort(backendPort);
       startBackend(backendPort, supabase, webPort, mode === 'dev');
