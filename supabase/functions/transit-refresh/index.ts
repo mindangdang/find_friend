@@ -1,8 +1,7 @@
 import { cors, json, serviceClient } from '../_shared/http.ts';
 import { kakaoTransit } from '../_shared/kakao-transit.ts';
 
-type Coordinates = { lat: number; lon: number };
-type Task = { fromId: string; toId: string; fromRevision: string; toRevision: string; from: Coordinates; to: Coordinates };
+import { processTransitBatch } from '../_shared/transit-worker.ts';
 
 Deno.serve(async (request) => {
   if (request.method === 'OPTIONS') return new Response(null, { headers: cors });
@@ -20,26 +19,24 @@ Deno.serve(async (request) => {
     }
     const key = Deno.env.get('KAKAO_MAP_REST_API_KEY');
     if (Deno.env.get('KAKAO_TRANSIT_ENABLED') !== 'true' || !key) return json({ updated: 0, enabled: false });
-    const { data, error } = await client.rpc('claim_kakao_routes', { uid });
-    if (error || !Array.isArray(data)) return json({ error: 'Route refresh unavailable' }, 429);
-    const tasks = data as Task[];
-    let updated = 0;
-    for (let start = 0; start < tasks.length; start += 3) {
-      const stored = await Promise.all(tasks.slice(start, start + 3).map(async (route) => {
-        const args = { a: route.fromId, b: route.toId, ar: route.fromRevision, br: route.toRevision };
-        const current = await client.rpc('kakao_route_current', args);
-        if (current.error || current.data !== true) return false;
-        const result = await kakaoTransit(key, route.from, route.to);
-        if (result.status === 'UNAVAILABLE') return false;
-        const { error: storeError } = await client.rpc('store_kakao_route', {
-          ...args,
-          travel_minutes: result.status === 'OK' ? result.minutes : null, outcome: result.status,
-        });
-        return !storeError;
-      }));
-      updated += stored.filter(Boolean).length;
-    }
-    return json({ updated, enabled: true, hasMore: tasks.length === 12 });
+    const signal = AbortSignal.timeout(12500);
+    const { data, error } = await client.rpc('claim_kakao_routes', { uid }).abortSignal(signal);
+    if (error) return json({ error: 'Route refresh unavailable' }, 429);
+    const args = (route: { fromId: string; toId: string; fromRevision: string; toRevision: string; leaseId: string }) => ({
+      a: route.fromId, b: route.toId, ar: route.fromRevision, br: route.toRevision, lease_id: route.leaseId,
+    });
+    const summary = await processTransitBatch(data, (from, to, deadline) => kakaoTransit(key, from, to, fetch, deadline), signal,
+      async (route) => {
+        const current = await client.rpc('kakao_route_current', args(route)).abortSignal(signal);
+        return !current.error && current.data === true;
+      },
+      async (route, result) => {
+        const stored = await client.rpc('store_kakao_route', {
+          ...args(route), travel_minutes: result.status === 'OK' ? result.minutes : null, outcome: result.status,
+        }).abortSignal(signal);
+        return !stored.error && stored.data === true;
+      });
+    return json({ ...summary, enabled: true });
   } catch {
     return json({ error: 'Route refresh unavailable' }, 503);
   }
