@@ -1,0 +1,28 @@
+# 개발 기준
+
+## Expo
+
+- Expo와 React Native 화면은 모바일, 성능, iOS·Android·웹 호환성을 우선합니다. Expo, EAS, React Native API를 바꾸기 전에 `package.json`에서 Expo 메이저 버전을 보고 같은 버전 문서를 읽습니다. 추가 API는 공식 문서 색인에서 찾습니다. [프로젝트 SDK 58](https://docs.expo.dev/versions/v58.0.0/) · [Expo 문서 색인](https://docs.expo.dev/llms.txt)
+- 패키지는 Expo 권장 모듈과 설치된 스킬을 먼저 확인하고, `npx expo install <package>`으로 추가합니다. 버전 불일치는 `npx expo-doctor`와 `npx expo install --fix`로 확인·해결합니다. `bun.lock`이 있는 환경에서는 `npx` 대신 `bunx`를 씁니다.
+- 화면 진입은 Expo Router의 `src/app`과 `_layout.tsx`에 둡니다. `Link`, `router`, `useLocalSearchParams`는 `expo-router`에서 가져옵니다. 화면 상태, API 계약과 도메인 로직은 `src/features`에 둡니다. [Expo Router](https://docs.expo.dev/router/introduction.md)
+- `ios/`, `android/`는 Continuous Native Generation을 따릅니다. 네이티브 설정은 `app.json`과 설정 플러그인에서 관리합니다. Expo Go에 없는 모듈은 `npx expo run:ios`, `npx expo run:android` 또는 EAS 개발 빌드에서 실행합니다.
+- 클라우드 빌드·서명·출시는 `npx eas-cli@latest build`, `npx eas-cli@latest submit`, 무선 업데이트는 `npx eas-cli@latest update`를 사용합니다. Bun 환경에서는 `bunx eas-cli`를 사용합니다. [EAS 안내](https://docs.expo.dev/eas/index.md)
+
+## 코드와 데이터
+
+- TypeScript strict를 유지합니다. DB 변경은 Supabase 마이그레이션으로 추가합니다. 새 RPC의 요청·응답 타입을 구체적으로 정의하고 외부 응답을 화면에 전달하기 전에 검증합니다. 공개 RPC 타입은 로컬 마이그레이션 적용 후 다시 생성합니다. [DB 타입 생성](ARCHITECTURE.md#db-타입-갱신)
+- 비공개 정보, 외부 제공자 연결, 권한과 상태 변경 규칙은 서버에 둡니다. 추천·초대·약속·보증금·활동의 판정은 [서버 규칙](ARCHITECTURE.md#서버-규칙)을 따릅니다. 공개 범위와 운영 Mock 차단을 먼저 검사하고, 외부 연동은 승인된 스테이징에서 검증합니다.
+- 화면에는 공통 무채색 토큰을 씁니다. 사진은 표시할 때 무채색으로 처리합니다. 상태는 명도, 윤곽선, 아이콘과 문구로 전달합니다. Liquid Glass는 기존 탭과 조작부에 적용합니다. 화면을 바꿀 때 설치된 디자인 지침과 공식 기술 문서를 확인합니다. [디자인 기준](DESIGN_SYSTEM.md)
+
+## 변경 후 확인
+
+| 변경 | 실행 |
+| --- | --- |
+| 공통 | `npm run lint`, `npm run typecheck`, `npm test` |
+| 코드 경계·가져오기 | `npm run test:structure` |
+| 서버 규칙 | 로컬 Seed에서 `npm run test:db` |
+| UI·이미지 등 앱 디자인 | `npm run test:mono`, 화면 렌더링 |
+| 지도·약속 흐름 | 세 계정으로 `npm run test:e2e` |
+| 활동·반복 만남 기능 | 로컬 DB와 활동 브라우저 테스트 갱신 및 실행 |
+
+새 기능에는 관련 있는 정상, 경계값, 권한, 동시성 테스트를 추가합니다. [테스트 실행과 결과 확인](TESTING.md)

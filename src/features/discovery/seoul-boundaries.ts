@@ -1,5 +1,5 @@
 // Seoul district outlines projected and rounded from geoBoundaries gbOpen KOR ADM2.
-// Source: geoBoundaries and City Population, CC BY 3.0. See DESIGN_SYSTEM.md.
+// Source: geoBoundaries and City Population, CC BY 3.0. See docs/DESIGN_SYSTEM.md.
 
 export const districts = [
   { name: '강남구', x: 643, y: 561, path: 'M768,620 734,598 714,556 689,560 672,559 648,541 641,526 642,490 629,475 623,472 607,464 565,454 560,463 543,493 548,544 559,581 583,584 593,617 600,623 615,627 642,612 654,607 665,610 703,652 745,640Z' },

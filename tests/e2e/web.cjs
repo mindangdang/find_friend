@@ -10,6 +10,7 @@ assert.ok(['localhost', '127.0.0.1'].includes(base.hostname), 'Browser tests use
 const apiPort = process.env.DONGNE_E2E_API_PORT || '54321';
 const lightning = process.env.DONGNE_E2E_LIGHTNING === '1';
 const experience = lightning || process.env.DONGNE_E2E_EXPERIENCE === '1';
+const captureScreenshots = process.env.DONGNE_E2E_SCREENSHOTS === '1';
 const screenshots = resolve('screenshots/local', lightning ? 'v5' : experience ? 'v4' : 'v3');
 const meetingPosition = { latitude: 37.555, longitude: 126.922, accuracy: 8 };
 const button = (page, name) => page.getByRole('button', { name, exact: typeof name === 'string' }).first();
@@ -24,7 +25,9 @@ const open = async (page, route, target) => {
 async function shot(page, name) {
   await page.evaluate(() => document.fonts.ready);
   assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1), name);
-  await page.screenshot({ path: resolve(screenshots, name + '.png'), animations: 'disabled' });
+  if (captureScreenshots) {
+    await page.screenshot({ path: resolve(screenshots, name + '.png'), animations: 'disabled' });
+  }
 }
 
 async function photosReady(page, people) {
