@@ -43,6 +43,10 @@ npm exec --yes --package=supabase@3.5.0 -- supabase db reset
 
 **활동 기반 그룹**은 놀거리 탭에서 가상 사진 모임을 열어 체험할 수 있습니다. I는 활동을 저장하고 관심 공개에 동의합니다. E는 같은 활동에서 참여 의사를 공개한 친구를 선택해 그룹을 만듭니다. 인증을 마친 뒤 그룹의 **우리 그룹의 만남**에서 다음 활동, 퀘스트, 추억 지도 및 모임 준비를 엽니다. 운영자 가상 계정은 웹의 `/content-admin`에서 검토 큐를 확인합니다.
 
+**V5 만남 의사와 번개약속**은 I 홈의 **오늘 뭐 하고 싶어요?**에서 시작합니다. 활동, 강도, 가능 시간과 공개 대상을 저장하면 해당 후보를 볼 수 있는 E의 지도와 목록에 반영됩니다. E 탐색에서 **만났던 친구**를 열거나 인증을 마친 그룹에서 **번개약속 제안**을 선택합니다. 함께 인증한 친구와 공개 장소를 고르고 초대를 보냅니다. 상대는 약속 탭의 **번개약속**에서 응답할 수 있습니다.
+
+V4 DB는 `npm exec --yes --package=supabase@3.5.0 -- supabase migration up`으로 016~020을 추가합니다. 기존 데이터가 있는 환경에는 마이그레이션을 적용하고, 폐기 가능한 개발 DB에서만 Seed로 초기화합니다.
+
 Mock 본인인증, 가상 사진, 경로, 결제 및 위치는 개발 기능입니다. 공개용 환경 변수와 로컬 테스트 계정은 [환경 변수 예시](.env.example) 및 [운영 체크리스트](PRODUCTION_CHECKLIST.md)를 참조합니다.
 
 ## 테스트
@@ -55,11 +59,12 @@ npm run test:db
 npm run test:mono
 npm run test:e2e
 DONGNE_E2E_EXPERIENCE=1 npm run test:e2e
+DONGNE_E2E_LIGHTNING=1 npm run test:e2e
 npx expo-doctor
 npx expo export --platform all
 ```
 
-`test:db`와 `test:e2e`는 그룹과 테스트 거래를 생성하므로 폐기 가능한 로컬 DB에서 실행합니다. `test:db`는 실행 중인 Seed와 `psql`을 사용하고 가상 시계를 복구합니다. 격리된 스택은 `DONGNE_TEST_STACK_DIR`, `DONGNE_TEST_API_PORT`, `DONGNE_TEST_DB_PORT`로 지정할 수 있습니다. `test:e2e`는 Chrome과 실행 중인 Expo 웹 앱이 필요합니다. `DONGNE_E2E_URL`로 Expo 주소를, `DONGNE_E2E_API_PORT`로 Supabase 포트를 지정할 수 있습니다. 기본 Supabase 포트는 54321이며 결과 화면은 각각 `screenshots/local/v3/`, `screenshots/local/v4/`에 저장됩니다.
+`test:db`와 `test:e2e`는 그룹과 테스트 거래를 생성하므로 폐기 가능한 로컬 DB에서 실행합니다. `test:db`는 실행 중인 Seed와 `psql`을 사용하고 가상 시계를 복구합니다. 격리된 스택은 `DONGNE_TEST_STACK_DIR`, `DONGNE_TEST_API_PORT`, `DONGNE_TEST_DB_PORT`로 지정할 수 있습니다. `test:e2e`는 Chrome과 실행 중인 Expo 웹 앱이 필요합니다. `DONGNE_E2E_URL`로 Expo 주소를, `DONGNE_E2E_API_PORT`로 Supabase 포트를 지정할 수 있습니다. 기본 Supabase 포트는 54321이며 결과 화면은 `screenshots/local/v3/`, `screenshots/local/v4/`, `screenshots/local/v5/`에 저장됩니다.
 
 `npm test`는 Jest, 웹훅과 React Native의 JSX 텍스트 규칙을 검증합니다. UI 색상은 `test:mono`로 검사합니다. [시스템 구조](ARCHITECTURE.md) · [디자인 시스템](DESIGN_SYSTEM.md) · [구현 및 검증 현황](IMPLEMENTATION_STATUS.md)
 
@@ -71,3 +76,5 @@ npm exec --yes --package=oxfmt -- oxfmt src/infrastructure/supabase/database.typ
 ```
 
 V4의 구현 범위, 단계별 결과와 출시 전 검증 항목은 [V4 검증 보고서](V4_REPORT.md)에 정리했습니다.
+
+V5의 추천 및 번개 정책, 카카오 설정과 검증 결과는 [V5 검증 보고서](V5_REPORT.md)에서 확인할 수 있습니다.
