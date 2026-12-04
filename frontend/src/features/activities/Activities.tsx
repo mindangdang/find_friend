@@ -3,12 +3,15 @@ import { Image } from 'expo-image';
 import { useState } from 'react';
 import { FlatList, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { cafePhoto } from '@/components/photos';
-import { Badge, Button, Choice, Empty, ErrorText, Heading, Icon, Row, Screen, Skeleton, T, useColors } from '@/components/ui';
+import { Badge, Button, Card, Choice, Empty, ErrorText, Heading, Icon, NavRow, Row, Screen, Skeleton, T, useColors } from '@/components/ui';
 import { layout } from '@/design/tokens';
 import { activityBudget, sections, useActivities, useExperienceFlags, type Activity, type ActivitySection } from '@/features/activities/api';
+import { getLocalAiOrigin } from '@/features/ai/config';
+import { useApp } from '@/lib/api';
 
 export default function Activities() {
   const [section, setSection] = useState<ActivitySection>('all');
+  const uid = useApp((state) => state.uid);
   const flags = useExperienceFlags();
   const feed = useActivities(section, Boolean(flags.data?.activities));
   const items = [...new Map(feed.data?.pages.flat().map((item) => [item.id, item])).values()];
@@ -16,6 +19,9 @@ export default function Activities() {
   const error = flags.error ?? feed.error;
   const header = <View style={styles.header}>
     <Heading title="같이 가볼까요?" subtitle="이번 주에 함께할 행사와 가볍게 시작할 활동을 골라 보세요." />
+    {Boolean(uid && getLocalAiOrigin()) && <Card style={styles.aiEntry}>
+      <NavRow href="/ai" title="동네친구 AI" subtitle="이 컴퓨터에서 Gemma와 대화해요." icon="message-circle" />
+    </Card>}
     <ScrollView horizontal showsHorizontalScrollIndicator={false} accessibilityLabel="놀거리 모아보기" contentContainerStyle={styles.filters}>
       {sections.map(([id, label]) => <Choice key={id} label={label} active={section === id} onPress={() => setSection(id)} />)}
     </ScrollView>
@@ -60,6 +66,7 @@ const styles = StyleSheet.create({
   list: { width: '100%', maxWidth: layout.maxWidth + 160, alignSelf: 'center', paddingHorizontal: layout.gutter,
     paddingTop: 5, paddingBottom: layout.tabsHeight + 48, gap: 12 },
   header: { gap: 14, paddingBottom: 3 }, filters: { gap: 6 },
+  aiEntry: { paddingVertical: 3 },
   tile: { borderWidth: 1, borderRadius: 20, overflow: 'hidden' }, photo: { height: 205, width: '100%' },
   copy: { padding: 16, gap: 8 },
 });

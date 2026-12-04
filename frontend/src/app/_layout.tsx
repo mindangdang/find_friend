@@ -7,6 +7,7 @@ import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { observeSession, queryClient, supabase, useApp, useData } from '@/lib/api';
 import { ThemeProvider, useColors } from '@/design/theme';
 import { useDiscoveryRevisions } from '@/features/discovery/api';
+import { getLocalAiOrigin } from '@/features/ai/config';
 
 export default function Layout() {
   useEffect(observeSession, []);
@@ -41,6 +42,9 @@ function Routes() {
     <Stack.Screen name="onboarding" options={{ presentation: 'modal' }} />
     <Stack.Protected guard={checkingSession || Boolean(self.data?.active)} redirectTo="/onboarding">
       <Stack.Screen name="activity/[id]" />
+      <Stack.Protected guard={Boolean(getLocalAiOrigin())} redirectTo="/activities">
+        <Stack.Screen name="ai" />
+      </Stack.Protected>
       <Stack.Screen name="availability" />
       <Stack.Screen name="group-experience" />
       <Stack.Screen name="content-admin" />
