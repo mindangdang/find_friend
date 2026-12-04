@@ -1,66 +1,68 @@
 # 동네친구
 
-E모드 : 친해지고 싶은 다른 유저를 간택해 여러가지 활동 진행
+**E 모드** · 친해지고 싶은 친구를 초대해 함께 할 일을 정합니다.
 
-I모드 : 하고 싶은 것, 현재 상태 등을 통해 적극적으로 간택당하기
+**I 모드** · 하고 싶은 활동과 만남 의사를 보여 주고 초대를 받습니다.
 
-친구 : 대중교통으로 양쪽 모두 3시간 이내, 위아래 3살 차이까지 추천 가능.
+**동네친구 AI** · 로컬 개발 웹의 놀거리 탭에서 이 컴퓨터의 Gemma와 대화합니다.
 
 ## 준비
 
 - Node.js 24 이상, npm, Git
-- macOS 또는 Linux에서 실행할 로컬 Supabase CLI 3.5.0
-- DB 통합 테스트를 실행할 때 PostgreSQL 클라이언트 `psql`
-- 모바일 미리보기는 iOS 시뮬레이터 또는 Android 에뮬레이터. 웹은 브라우저만 필요합니다.
+- macOS Apple Silicon 또는 지원되는 Linux에서 실행하는 Supabase CLI 3.5.0. 루트 명령이 CLI와 로컬 런타임을 준비합니다.
+- AI를 쓰려면 `uv`, Python 3.12 이상, `llama-server`가 필요합니다. 이 프로젝트는 llama.cpp 빌드 `b1b770d90`으로 검증했습니다.
+- 기존 모델을 `backend/models/gemma/gemma-4-12B-it-qat-UD-Q4_K_XL.gguf`에 둡니다. 다른 파일을 사용하면 `backend/.env`의 `LLM_MODEL_PATH`를 바꿉니다. 상대 경로의 기준은 `backend/`입니다.
+- DB 통합 테스트를 실행할 때 PostgreSQL 클라이언트 `psql`이 필요합니다.
 
 ## 설치와 실행
 
-프로젝트 폴더에서 실행합니다.
+프로젝트 루트에서 실행합니다.
 
 ```bash
-npm ci
-npm exec --yes --package=supabase@3.5.0 -- supabase stack install --runtime native --workdir infrastructure # 최초 실행 시
-npm run db:start
-npm run setup:local # 로컬 환경 설정
-npm run web -- --clear # 앱 실행
+npm run setup
+npm run dev
 ```
-iOS 시뮬레이터 : `npm run ios`
 
-Android 에뮬레이터 : `frontend/.env.local`에서 호스트를 `10.0.2.2`로 조정한 뒤 `npm run android`
+**웹 주소는 http://localhost:8081**입니다. 처음이라면 가상 계정으로 로그인합니다. **놀거리 → 동네친구 AI**에서 모델 연결을 확인하고 질문을 보냅니다. 대화는 열린 화면에만 유지됩니다. `Ctrl+C`를 누르면 이번 `dev`가 시작한 서비스가 종료됩니다. 이전에 시작한 서비스는 계속 실행됩니다.
 
-기본 Expo 웹 포트: 8081
+| 따로 실행할 때 | 명령 |
+| --- | --- |
+| Supabase 시작·상태·종료 | `npm run db:start` · `npm run db:status` · `npm run db:stop` |
+| Gemma 시작·상태·종료 | `npm run ai:start` · `npm run ai:status` · `npm run ai:stop` |
+| FastAPI | Supabase 실행 후 `npm run backend` |
+| Expo 웹만 실행 | `npm run setup:local` 후 `npm run web` |
+| AI 없이 앱만 처음 실행 | `npm ci`, `npm run db:start`, `npm run setup:local`, `npm run web` |
+| 네이티브 미리보기 | `npm run ios` 또는 `npm run android`. Android 에뮬레이터는 Expo 설정의 Supabase 호스트를 `10.0.2.2`로 지정합니다. |
 
-최초 Supabase 시작 시 마이그레이션과 가상 사용자 30명이 로드됩니다.
-`setup:local`은 로컬 API URL, 공개용 키, Mock 모드만 Git에서 제외된 `frontend/.env.local`에 씁니다.
-기존 설정은 그대로 사용하므로 다른 프로젝트의 설정이 있으면 `.env.example`과 비교해 해당 값을 조정합니다.
+새 DB에는 마이그레이션과 가상 사용자 30명이 자동으로 로드됩니다. 업그레이드한 개발 DB에 가상 사용자 로그인을 열려면 해당 DB에서만 `npm run setup:local-fixtures`를 실행합니다. V5.1의 기본 로컬 DB가 있는 경우 기존 스택을 사용합니다. 이전 루트의 `.env.local`은 보존되며, Expo에서 별도 지정했던 값은 `frontend/.env.local`에 다시 설정합니다. `npm run setup:local`은 기존 프론트엔드 설정 파일을 덮어쓰지 않습니다.
 
-기존 개발 데이터를 유지하며 실제 에디터 레시피가 마이그레이션에서 추가됩니다.
-새 가상 행사와 그룹 예시까지 필요하면 빈 개발 DB에서 Seed를 실행합니다.
-기존 시드 기반 로컬 DB의 Mock 등록은 `npm run setup:local-fixtures`를 사용합니다.
-기기와 개발 PC 사이의 LAN 주소는 Mock 로그인 허용 범위에 포함되지 않습니다. 네이티브 빌드와 배포는 EAS 개발 빌드 또는 플랫폼 도구가 필요합니다.
+### 주소와 설정
 
+| 서비스 | 기본 주소 | 바꿀 때 |
+| --- | --- | --- |
+| Expo 웹 | `http://localhost:8081` | `DONGNE_WEB_PORT` |
+| FastAPI | `http://127.0.0.1:8000` | `BACKEND_PORT` |
+| llama.cpp | `http://127.0.0.1:8080/v1` | `LLM_BASE_URL` |
+| Supabase API | `http://127.0.0.1:54321` | [별도 로컬 스택](docs/TESTING.md#로컬-db와-브라우저에서-확인) |
 
-테스트 데이터 초기화는 **이 프로젝트의 폐기 가능한 로컬 DB**에서만 실행합니다. 새로 작성한 로컬 데이터도 함께 삭제됩니다.
-
-```bash
-npm exec --yes --package=supabase@3.5.0 -- supabase db reset --workdir infrastructure
-```
+[루트 실행 설정 예시](.env.example) · [Expo 환경 변수 예시](frontend/.env.example) · [FastAPI와 모델 환경 변수 예시](backend/.env.example)
 
 ## 체험과 테스트
 
-- [세 계정으로 체험하기](docs/SCENARIOS.md) · 지도에서 친구를 고르고 그룹 만들기, 활동으로 다시 만나기, 번개약속 보내기를 직접 해봅니다.
-- [테스트 실행과 결과 확인](docs/TESTING.md) · 각 테스트가 확인하는 기능과 실행 순서, 성공·실패를 확인하는 방법입니다.
-
-빠르게 확인할 때는 아래 명령을 실행합니다.
+- [세 계정으로 체험하기](docs/SCENARIOS.md) · 지도에서 친구 고르기, 그룹 만들기, 번개약속·놀거리와 로컬 AI를 직접 써 봅니다.
+- [테스트 실행과 결과 확인](docs/TESTING.md) · 기존 앱 회귀, 챗봇 모의 검사, 실제 Gemma 검사와 벤치마크의 실행 순서와 통과 기준을 확인합니다.
+- [V6.0 완료 보고서](docs/V6.0_REPORT.md) · 데이터 보존, 하드웨어, 실행 설정과 실제 측정 결과를 확인합니다.
 
 ```bash
 npm run lint
 npm run typecheck
 npm test
+npm run test:backend
 ```
 
-## 더 보기
+## 저장소 구성
 
-[개발 기준](docs/DEVELOPMENT.md) · [앱과 서버 구조](docs/ARCHITECTURE.md) · [디자인 기준](docs/DESIGN_SYSTEM.md) · [버전별 변경 기록](docs/RELEASES.md) · [출시 체크리스트](docs/PRODUCTION_CHECKLIST.md)
-
-개발용 환경 설정은 [Expo 환경 변수 예시](frontend/.env.example)를 참고합니다.
+- `frontend/` · Expo 화면, 디자인, API 통신과 브라우저 테스트
+- `backend/` · FastAPI, 모델 실행 스크립트와 로컬 Gemma 모델 위치
+- `infrastructure/` · Supabase 설정·마이그레이션·Edge Functions, 지도 페이지
+- `docs/` · [개발 기준](docs/DEVELOPMENT.md) · [앱과 서버 구조](docs/ARCHITECTURE.md) · [디자인 기준](docs/DESIGN_SYSTEM.md) · [버전별 변경](docs/RELEASES.md) · [출시 체크리스트](docs/PRODUCTION_CHECKLIST.md)

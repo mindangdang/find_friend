@@ -7,6 +7,8 @@ import { stackEnvironment } from './local-env.mjs';
 
 const mode = process.argv[2];
 const args = process.argv.slice(3);
+const webPortOption = args.find((argument) => argument.startsWith('--port='))?.slice('--port='.length)
+  ?? (args.includes('--port') ? (args[args.indexOf('--port') + 1] ?? '') : undefined);
 const expoEnvironment = { ...process.env };
 const controller = new AbortController();
 const children = [];
@@ -14,8 +16,8 @@ const interrupt = () => controller.abort();
 process.on('SIGINT', interrupt);
 process.on('SIGTERM', interrupt);
 
-function devPort(variable, fallback) {
-  const port = Number(process.env[variable] ?? fallback);
+function devPort(variable, fallback, option) {
+  const port = Number(option ?? process.env[variable] ?? fallback);
   if (!Number.isInteger(port) || port < 1024 || port > 65535) throw new Error(`${variable} 포트를 확인해 주세요.`);
   return port;
 }
@@ -61,14 +63,16 @@ function startBackend(port, supabase, webPort, managed) {
 }
 
 function startWeb(port, backendPort, supabase) {
-  const local = supabase ? {
-    EXPO_PUBLIC_SUPABASE_URL: supabase.API_URL,
-    EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY: supabase.PUBLISHABLE_KEY,
-    EXPO_PUBLIC_APP_MODE: 'mock',
-  } : {};
-  start('npm', ['run', 'web', '--workspace', '@dongne-friend/frontend', '--', '--host', 'localhost', '--port', String(port), ...args], {
-    ...expoEnvironment, CI: expoEnvironment.CI ?? '1', ...local,
-    EXPO_PUBLIC_AI_API_URL: expoEnvironment.EXPO_PUBLIC_AI_API_URL ?? `http://127.0.0.1:${backendPort}`,
+  const portArgs = webPortOption === undefined ? ['--port', String(port)] : [];
+  start('npm', ['run', 'web', '--workspace', '@dongne-friend/frontend', '--', '--host', 'localhost', ...portArgs, ...args], {
+    ...expoEnvironment,
+    // Metro's development env merges dotenv over shell values. Keep explicit stack selection separate.
+    EXPO_PUBLIC_DONGNE_DEV_SUPABASE_URL: supabase?.API_URL ?? expoEnvironment.EXPO_PUBLIC_SUPABASE_URL,
+    EXPO_PUBLIC_DONGNE_DEV_SUPABASE_KEY: supabase?.PUBLISHABLE_KEY ?? expoEnvironment.EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY,
+    EXPO_PUBLIC_DONGNE_DEV_APP_MODE: supabase ? 'mock' : expoEnvironment.EXPO_PUBLIC_APP_MODE,
+    EXPO_PUBLIC_DONGNE_DEV_AI_URL: supabase || process.env.BACKEND_PORT || expoEnvironment.EXPO_PUBLIC_AI_API_URL
+      ? (expoEnvironment.EXPO_PUBLIC_AI_API_URL ?? `http://127.0.0.1:${backendPort}`)
+      : undefined,
   }, 'Expo');
 }
 
@@ -107,7 +111,7 @@ try {
     throw new Error('BACKEND_HOST는 127.0.0.1을 사용해 주세요.');
   }
   const backendPort = devPort('BACKEND_PORT', 8000);
-  const webPort = devPort('DONGNE_WEB_PORT', 8081);
+  const webPort = devPort('DONGNE_WEB_PORT', 8081, webPortOption);
   const webUrl = `http://127.0.0.1:${webPort}`;
   const backendUrl = `http://127.0.0.1:${backendPort}`;
   const matchesWeb = (response) => response.headers.get('x-react-native-project-root') === join(projectRoot, 'frontend');

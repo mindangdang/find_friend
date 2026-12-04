@@ -25,7 +25,7 @@ function Copy({ text, assistant }: { text: string; assistant: boolean }) {
 
 function Markdown({ text }: { text: string }) {
   const colors = useColors();
-  return <View style={styles.blocks}>{markdownBlocks(text).map((block, index) => block.kind === 'code' ?
+  return <View style={styles.blocks} testID="ai-answer-text">{markdownBlocks(text).map((block, index) => block.kind === 'code' ?
     <View key={index} style={[styles.codeBlock, { backgroundColor: colors.surfaceSubtle, borderColor: colors.border }]}>
       {Boolean(block.language) && <T type="caption" color={colors.textSecondary} style={styles.codeLanguage}>{block.language}</T>}
       <ScrollView horizontal keyboardShouldPersistTaps="handled">

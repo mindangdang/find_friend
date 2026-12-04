@@ -45,3 +45,12 @@
 npm exec --yes --package=supabase@3.5.0 -- supabase gen types typescript --workdir infrastructure --schema public > frontend/src/infrastructure/supabase/database.types.ts
 npm exec --yes --package=oxfmt -- oxfmt frontend/src/infrastructure/supabase/database.types.ts
 ```
+
+## 로컬 AI
+
+1. 개발 웹의 놀거리에서 동네친구 AI를 엽니다. 기존 Supabase 세션 토큰으로 FastAPI를 호출합니다.
+2. FastAPI가 개발 웹 Origin과 Supabase 세션을 확인합니다. 토큰 예산, 요청 크기, 시간, 동시 처리 수를 제한합니다.
+3. llama.cpp가 이 컴퓨터의 GGUF 모델을 추론합니다. FastAPI가 답변 텍스트를 SSE로 전달하며, 사용자가 중지하거나 연결을 닫으면 모델 연결을 닫습니다.
+4. 화면이 완료된 질문·답변만 다음 요청에 담습니다. 새 대화, 화면 종료, 로그아웃, 계정 변경 시 대화를 지웁니다. 토큰 한도를 넘으면 새 대화나 짧은 질문을 안내합니다.
+
+`frontend/src/features/ai`의 `protocol.ts`와 `backend/app`의 API가 JSON·SSE 계약을 정의합니다. Supabase는 기존 데이터와 앱 권한을 계속 관리합니다. FastAPI의 공개 상태 경로는 자체 상태와 모델 준비 여부만 반환합니다.

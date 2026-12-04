@@ -7,9 +7,9 @@ export const brandCopy = {
   welcomeDescription: '동네에서 함께 만날 친구를 찾아요. 나에게 편한 시작 방식을 골라 주세요.',
 };
 
-export const mockBuild = __DEV__ && process.env.EXPO_PUBLIC_APP_MODE === 'mock';
-export const apiUrl = process.env.EXPO_PUBLIC_SUPABASE_URL ?? '';
-export const apiKey = process.env.EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY ?? '';
+export const mockBuild = __DEV__ && (process.env.EXPO_PUBLIC_DONGNE_DEV_APP_MODE ?? process.env.EXPO_PUBLIC_APP_MODE) === 'mock';
+export const apiUrl = (__DEV__ ? process.env.EXPO_PUBLIC_DONGNE_DEV_SUPABASE_URL : undefined) ?? process.env.EXPO_PUBLIC_SUPABASE_URL ?? '';
+export const apiKey = (__DEV__ ? process.env.EXPO_PUBLIC_DONGNE_DEV_SUPABASE_KEY : undefined) ?? process.env.EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY ?? '';
 const localUrl = /^http:\/\/(localhost|127\.0\.0\.1|10\.0\.2\.2)(:[0-9]+)?$/.test(apiUrl);
 export const mockMode = mockBuild && localUrl;
 export const configured = Boolean(apiUrl && apiKey && (mockMode || apiUrl.startsWith('https://')));

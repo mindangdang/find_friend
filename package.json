@@ -30,6 +30,8 @@
     "dev": "node scripts/dev.mjs dev",
     "setup": "npm ci && uv sync --locked --project backend --python 3.12 && node scripts/local-db.mjs install",
     "test:backend": "uv run --locked --project backend pytest backend/tests",
-    "test:ai:live": "DONGNE_AI_LIVE=1 uv run --locked --project backend pytest backend/tests -m live"
+    "test:ai:live": "node backend/scripts/live-tests.mjs",
+    "ai:bench": "node backend/scripts/benchmark.mjs",
+    "test:e2e:ai": "npm exec --yes --package=playwright@1.65.2 -- sh -c 'PLAYWRIGHT_BIN=$(command -v playwright) node frontend/tests/e2e/ai.cjs'"
   }
 }
