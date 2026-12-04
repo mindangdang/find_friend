@@ -27,6 +27,11 @@ async function shot(page, name) {
   await page.screenshot({ path: resolve(screenshots, name + '.png'), animations: 'disabled' });
 }
 
+async function photosReady(page, people) {
+  await page.waitForFunction((names) => names.every((name) => [...document.images].some((image) =>
+    image.alt === name + ' 프로필 사진' && image.complete && image.naturalWidth > 0)), people);
+}
+
 async function login(page, name, welcome) {
   await open(page, '/onboarding?accounts=1', button(page, name));
   await button(page, name).click();
@@ -340,11 +345,13 @@ async function main() {
         await visible(button(b, '번개약속 수락'));
         await visible(heading(b, '개설자 · 수락한 친구 없음'));
         await visible(heading(b, '함께 초대된 친구'));
+        await photosReady(b, ['지우', '김서윤']);
         await shot(b, '21-lightning-received');
         await button(b, '번개약속 수락').click();
         await visible(text(b, '성립'));
         await visible(text(a, '성립'));
         await visible(heading(b, '확정 참석자 2명'));
+        await photosReady(a, ['지우', '김서윤']);
         await shot(a, '22-lightning-confirmed');
         assert.equal(await button(b, 'GPS 체크인').count(), 0);
         await button(a, '번개약속 취소').click();

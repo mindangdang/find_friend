@@ -130,6 +130,10 @@ test('로컬 Supabase 정책과 가입부터 환불까지의 흐름', { timeout:
     database(readFileSync(new URL('./group-preflight.sql', import.meta.url), 'utf8'));
   });
 
+  await t.test('V5.1 반복 노출과 성별 편중을 조정하면서 추천 자격을 유지한다', () => {
+    database(readFileSync(new URL('./discovery-ranking.sql', import.meta.url), 'utf8'));
+  });
+
   await t.test('V5 양방향 경계, 성별 및 만남 의사 공개 범위', async () => {
     const lookup = async (body = {}, relationship = 'new') => (await data(rpc(reference, 'friend_discovery', relationship, body))).people;
     const pick = (people, slot) => people.find(({ id }) => id === fixture(slot));
