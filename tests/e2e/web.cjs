@@ -96,11 +96,17 @@ async function main() {
       await button(b, '새로운 친구').click();
       await button(b, '만남 의사 저장').click();
       await visible(text(b, '만남 의사를 저장했어요.'));
+      await text(b, '프로필 미리보기').scrollIntoViewIfNeeded();
       await shot(b, '18-i-meeting-intent');
       await a.reload();
       await visible(heading(a, home));
       await visible(a.getByText('러닝 할래요', { exact: true }).first());
       await shot(a, '19-e-map-intent');
+      await button(a, '동성 친구').click();
+      await visible(a.getByRole('link', { name: '내 프로필에서 성별 설정' }));
+      await visible(text(a, '이 조건에 맞는 친구가 없어요'));
+      await shot(a, '23-same-gender-filter');
+      await button(a, '모든 성별').click();
       await button(b, '공개 안 함').click();
       await button(b, '공개 끄기').click();
       await visible(text(b, '만남 의사를 숨겼어요.'));
@@ -156,8 +162,11 @@ async function main() {
         await button(a, filter).click();
         assert.equal(await button(a, filter).getAttribute('aria-pressed'), 'true');
       }
-      await button(a, '러닝').click();
-      await button(a, '모든 관심사').click();
+      const interests = a.getByLabel('관심사', { exact: true });
+      const running = button(interests, '러닝');
+      await running.click();
+      assert.equal(await running.getAttribute('aria-pressed'), 'true');
+      await button(interests, '모든 관심사').click();
       await pickFromMap(a, '김서윤');
       assert.equal(await button(a, '그룹 만들기').isDisabled(), true);
       await button(a, '목록 보기').click();
@@ -303,10 +312,16 @@ async function main() {
       if (lightning) {
         await open(a, '/', heading(a, home));
         await button(a, '만났던 친구').click();
+        await visible(heading(a, '만났던 친구'));
+        const pastMarkers = a.getByRole('button', { name: /, .*보기$/ });
+        await visible(pastMarkers.first());
+        await pastMarkers.first().scrollIntoViewIfNeeded();
+        await shot(a, '24-met-friends-map');
         await button(a, '목록 보기').click();
         const person = a.getByRole('button', { name: '김서윤 프로필 보기' });
         await person.click();
         await visible(heading(a, '친구 프로필'));
+        await shot(a, '25-met-friend-profile');
         await button(a, '번개약속 제안').click();
         await visible(heading(a, '번개약속 제안'));
         await button(a, groupName).click();
@@ -319,7 +334,7 @@ async function main() {
         await open(c, lightningRoute, text(c, '열 수 없는 번개약속이에요'));
         await open(b, '/meetings?section=lightning', heading(b, '약속'));
         await visible(text(b, '받은 번개약속'));
-        await b.getByRole('link', { name: /커피.*망원한강공원/ }).click();
+        await b.getByRole('link', { name: /커피.*망원한강공원/ }).and(b.locator(`a[href="${lightningRoute}"]`)).click();
         await visible(button(b, '번개약속 수락'));
         await shot(b, '21-lightning-received');
         await button(b, '번개약속 수락').click();
