@@ -351,8 +351,8 @@ async function main() {
         await photosReady(b, ['지우', '김서윤']);
         await shot(b, '21-lightning-received');
         await button(b, '번개약속 수락').click();
-        await visible(text(b, '성립'));
-        await visible(text(a, '성립'));
+        await visible(b.getByText('성립', { exact: true }).filter({ visible: true }).first());
+        await visible(a.getByText('성립', { exact: true }).filter({ visible: true }).first());
         await visible(heading(b, '확정 참석자 2명'));
         await photosReady(a, ['지우', '김서윤']);
         await shot(a, '22-lightning-confirmed');
