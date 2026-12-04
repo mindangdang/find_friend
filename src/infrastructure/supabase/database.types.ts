@@ -973,27 +973,36 @@ export type Database = {
       };
       transit_time_cache: {
         Row: {
+          checked_at: string;
           expires_at: string;
           from_id: string;
           from_revision: string;
-          minutes: number;
+          minutes: number | null;
+          provider: string;
+          route_status: string;
           to_id: string;
           to_revision: string;
         };
         ComputedFields: never;
         Insert: {
+          checked_at?: string;
           expires_at: string;
           from_id: string;
           from_revision: string;
-          minutes: number;
+          minutes?: number | null;
+          provider?: string;
+          route_status?: string;
           to_id: string;
           to_revision: string;
         };
         Update: {
+          checked_at?: string;
           expires_at?: string;
           from_id?: string;
           from_revision?: string;
-          minutes?: number;
+          minutes?: number | null;
+          provider?: string;
+          route_status?: string;
           to_id?: string;
           to_revision?: string;
         };
@@ -1121,6 +1130,7 @@ export type Database = {
       can_read_meeting_revision: { Args: { mid: string }; Returns: boolean };
       can_read_profile: { Args: { uid: string }; Returns: boolean };
       claim_content_jobs: { Args: Record<PropertyKey, never>; Returns: Json };
+      claim_kakao_routes: { Args: { uid?: string }; Returns: Json };
       claim_push: { Args: Record<PropertyKey, never>; Returns: Json };
       claim_routes: { Args: { uid: string }; Returns: Json };
       content_operation: { Args: { action: string; body?: Json }; Returns: Json };
@@ -1136,12 +1146,20 @@ export type Database = {
       };
       finish_memory_photo_cleanup: { Args: { photos: string[] }; Returns: undefined };
       finish_push: { Args: { batch: Json }; Returns: undefined };
+      friend_discovery: { Args: { action: string; body?: Json }; Returns: Json };
       group_experience_read: { Args: { action: string; body?: Json }; Returns: Json };
       group_experience_write: { Args: { action: string; body?: Json }; Returns: Json };
+      kakao_route_current: {
+        Args: { a: string; ar: string; b: string; br: string };
+        Returns: boolean;
+      };
+      lightning_read: { Args: { action: string; body?: Json }; Returns: Json };
+      lightning_write: { Args: { action: string; body?: Json }; Returns: Json };
       manage_memory_photo: {
         Args: { actor: string; consent?: boolean; mid: string; operation: string; photo: string };
         Returns: Json;
       };
+      meeting_intent: { Args: { action: string; body?: Json }; Returns: Json };
       pending_memory_photo_cleanup: { Args: Record<PropertyKey, never>; Returns: string[] };
       record_face: {
         Args: { photo: string; ref: string; source: string; uid: string };
@@ -1151,10 +1169,23 @@ export type Database = {
         Args: { birthday: string; provider: string; ref: string; uid: string };
         Returns: undefined;
       };
+      store_kakao_route: {
+        Args: {
+          a: string;
+          ar: string;
+          b: string;
+          br: string;
+          outcome: string;
+          travel_minutes: number;
+        };
+        Returns: undefined;
+      };
       store_route: {
         Args: { a: string; ar: string; b: string; br: string; travel_minutes: number };
         Returns: undefined;
       };
+      transit_consent: { Args: { action: string; body?: Json }; Returns: Json };
+      v5_product_metrics: { Args: { month_start: string }; Returns: Json };
     };
     Enums: {
       [_ in never]: never;

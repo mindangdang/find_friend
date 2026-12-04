@@ -1,6 +1,7 @@
 import { cors, json, serviceClient } from '../_shared/http.ts';
-import { ODsayTransitRoutingProvider, type Coordinates } from '../_shared/providers.ts';
+import { kakaoTransit } from '../_shared/kakao-transit.ts';
 
+type Coordinates = { lat: number; lon: number };
 type Task = { fromId: string; toId: string; fromRevision: string; toRevision: string; from: Coordinates; to: Coordinates };
 
 Deno.serve(async (request) => {
@@ -10,24 +11,33 @@ Deno.serve(async (request) => {
     const client = serviceClient();
     const token = request.headers.get('Authorization')?.match(/^Bearer (.+)$/i)?.[1];
     if (!token) return json({ error: 'Unauthorized' }, 401);
-    const { data: { user }, error } = await client.auth.getUser(token);
-    if (error || !user) return json({ error: 'Unauthorized' }, 401);
-    const key = Deno.env.get('ODSAY_API_KEY');
-    if (!key) return json({ updated: 0, enabled: false });
-    const routing = new ODsayTransitRoutingProvider(key);
-    const { data, error: claimError } = await client.rpc('claim_routes', { uid: user.id });
-    if (claimError) return json({ error: 'Route refresh unavailable' }, 429);
-    let updated = 0;
+    const workerSecret = Deno.env.get('TRANSIT_WORKER_SECRET');
+    let uid: string | null = null;
+    if (!workerSecret || token !== workerSecret) {
+      const { data: { user }, error } = await client.auth.getUser(token);
+      if (error || !user) return json({ error: 'Unauthorized' }, 401);
+      uid = user.id;
+    }
+    const key = Deno.env.get('KAKAO_MAP_REST_API_KEY');
+    if (Deno.env.get('KAKAO_TRANSIT_ENABLED') !== 'true' || !key) return json({ updated: 0, enabled: false });
+    const { data, error } = await client.rpc('claim_kakao_routes', { uid });
+    if (error || !Array.isArray(data)) return json({ error: 'Route refresh unavailable' }, 429);
     const tasks = data as Task[];
+    let updated = 0;
     for (let start = 0; start < tasks.length; start += 3) {
-      await Promise.allSettled(tasks.slice(start, start + 3).map(async (route) => {
-        const minutes = await routing.minutes(route.from, route.to);
-        if (minutes === null) return;
-        const result = await client.rpc('store_route', {
-          a: route.fromId, b: route.toId, ar: route.fromRevision, br: route.toRevision, travel_minutes: minutes,
+      const stored = await Promise.all(tasks.slice(start, start + 3).map(async (route) => {
+        const args = { a: route.fromId, b: route.toId, ar: route.fromRevision, br: route.toRevision };
+        const current = await client.rpc('kakao_route_current', args);
+        if (current.error || current.data !== true) return false;
+        const result = await kakaoTransit(key, route.from, route.to);
+        if (result.status === 'UNAVAILABLE') return false;
+        const { error: storeError } = await client.rpc('store_kakao_route', {
+          ...args,
+          travel_minutes: result.status === 'OK' ? result.minutes : null, outcome: result.status,
         });
-        if (!result.error) updated += 1;
+        return !storeError;
       }));
+      updated += stored.filter(Boolean).length;
     }
     return json({ updated, enabled: true, hasMore: tasks.length === 12 });
   } catch {

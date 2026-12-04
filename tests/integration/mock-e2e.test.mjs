@@ -101,7 +101,7 @@ test('로컬 Supabase 정책과 가입부터 환불까지의 흐름', { timeout:
     assert.deepEqual(map.people.map(({ id }) => id), rows.map(({ id }) => id));
     assert.equal(map.checkingRoutes, false);
     for (const person of map.people) {
-      assert.ok([30, 60, 90].includes(person.minutes));
+      assert.ok([30, 60, 90, 120, 180].includes(person.minutes));
       for (const field of ['coordinates', 'lat', 'lon', 'point', 'address', 'gender']) assert.ok(!(field in person));
     }
     const runners = (await query(reference, 'discovery_map', { tag: 'run' })).people;
@@ -111,7 +111,8 @@ test('로컬 Supabase 정책과 가입부터 환불까지의 흐름', { timeout:
     const match = (n) => rows.find((row) => row.id === fixture(n));
     assert.equal(match(5)?.age - self.age, 3);
     assert.equal(match(7)?.minutes, 90);
-    for (const n of [6, 8, 9, 10, 11]) {
+    assert.equal(match(8)?.minutes, 120);
+    for (const n of [6, 9, 10, 11]) {
       assert.equal(match(n), undefined, 'Unexpected recommendation ' + n);
       assert.equal(await query(reference, 'profile', { id: fixture(n) }), null);
       assert.deepEqual(await data(reference.from('profiles').select('user_id').eq('user_id', fixture(n))), []);
@@ -122,6 +123,83 @@ test('로컬 Supabase 정책과 가입부터 환불까지의 흐름', { timeout:
     await denied(reference.from('private_user_data').update({ status: 'ACTIVE' }).eq('user_id', fixture(1)), '42501');
     await denied(reference.from('meeting_checkins').select('checked_at'), '42501');
     await denied(reference.rpc('record_identity', { uid: fixture(1), provider: 'test', ref: 'no', birthday: '2000-01-01' }), '42501');
+  });
+
+  await t.test('V5 양방향 경계, 성별 및 만남 의사 공개 범위', async () => {
+    const lookup = async (body = {}, relationship = 'new') => (await data(rpc(reference, 'friend_discovery', relationship, body))).people;
+    const pick = (people, slot) => people.find(({ id }) => id === fixture(slot));
+    const setRoute = (minutes) => database(
+      "update public.transit_time_cache set minutes=:'minutes' where from_id=:'from' and to_id=:'to';",
+      { minutes, from: fixture(8), to: fixture(1) });
+    try {
+      assert.equal(pick(await lookup({ minutes: 90 }), 8), undefined);
+      assert.equal(pick(await lookup({ minutes: 120 }), 8)?.minutes, 120);
+      setRoute(180);
+      assert.equal(pick(await lookup({ minutes: 180 }), 8)?.minutes, 180);
+      setRoute(181);
+      assert.equal(pick(await lookup(), 8), undefined);
+      assert.deepEqual(await lookup({ sameGender: true }), []);
+      assert.deepEqual(await data(rpc(b, 'meeting_intent', 'get')).then(({ intent }) => intent), null);
+      await denied(rpc(reference, 'meeting_intent', 'set', { preset: 'now', intensity: 3, activity: 'coffee', scope: 'all' }));
+      await data(rpc(b, 'meeting_intent', 'set', { preset: 'now', intensity: 3, activity: 'run', scope: 'met' }));
+      assert.equal(pick(await lookup(), 2)?.intent, null);
+      assert.equal(pick(await lookup({}, 'met'), 2)?.intent?.intensity, 3);
+      assert.equal(pick(await lookup({}, 'met'), 3), undefined, 'Only valid co-attendance counts');
+      await data(rpc(b, 'meeting_intent', 'set', { preset: 'now', intensity: 2, activity: 'coffee', scope: 'new' }));
+      const listed = pick(await lookup({ intentActivity: 'coffee' }), 2);
+      assert.equal(listed?.intent?.intensity, 2);
+      assert.ok(!('scope' in listed.intent) && !('gender' in listed) && !('point' in listed));
+      assert.ok(!('gender' in await query(reference, 'profile', { id: fixture(2) })));
+      assert.equal(pick(await lookup({}, 'met'), 2)?.intent, null);
+      await command(reference, 'clock', { minutes: 121 });
+      assert.equal(pick(await lookup(), 2)?.intent, null);
+    } finally {
+      setRoute(91);
+      await data(rpc(b, 'meeting_intent', 'clear'));
+      await command(reference, 'clock', { reset: true });
+    }
+  });
+
+  await t.test('V5 지목 초대 E→E, 비공개 응답, 변경 후 재수락, 완료와 만료', async () => {
+    const read = (actor, action, body) => data(rpc(actor, 'lightning_read', action, body));
+    const write = (actor, action, body) => data(rpc(actor, 'lightning_write', action, body));
+    const verified = '20000000-0000-4000-8000-000000000004';
+    const forming = '20000000-0000-4000-8000-000000000002';
+    const places = await read(reference, 'venues');
+    assert.ok(places.length > 0);
+    const body = { groupId: verified, recipients: [fixture(2)], venueId: places[0].id, requestId: randomUUID(),
+      activity: 'coffee', preset: '30min', note: '공원 입구에서 만나요' };
+    await denied(rpc(b, 'lightning_write', 'create', body));
+    await rejectCommand(b, 'propose_meeting', { groupId: verified, candidates: [await future(b, 1)], title: '테스트', ...venue });
+    await denied(rpc(reference, 'lightning_write', 'create', { ...body, groupId: forming }));
+    await denied(rpc(reference, 'lightning_write', 'create', { ...body, recipients: [fixture(2), fixture(3)] }));
+    try {
+      await command(b, 'social_preferences', { mode: 'E' });
+      const made = await write(reference, 'create', body);
+      assert.equal(made.status, 'PENDING');
+      assert.equal((await write(reference, 'create', body)).id, made.id);
+      assert.equal(await read(outsider, 'detail', { id: made.id }), null);
+      assert.deepEqual((await read(b, 'detail', { id: made.id })).invitees, []);
+      await denied(rpc(c, 'lightning_write', 'accept', { id: made.id, version: 1 }));
+      const accepted = await Promise.all([0, 1].map(() => write(b, 'accept', { id: made.id, version: 1 })));
+      assert.ok(accepted.every(({ status }) => status === 'CONFIRMED'));
+      const revised = await write(reference, 'revise', { ...body, id: made.id, version: 1, preset: 'hour' });
+      assert.equal(revised.status, 'PENDING');
+      assert.equal(revised.version, 2);
+      await denied(rpc(b, 'lightning_write', 'accept', { id: made.id, version: 1 }));
+      await command(b, 'social_preferences', { mode: 'I' });
+      assert.equal((await write(b, 'accept', { id: made.id, version: 2 })).status, 'CONFIRMED');
+      await command(reference, 'clock', { minutes: 65 });
+      assert.equal((await write(reference, 'complete', { id: made.id, version: 2 })).status, 'CONFIRMED');
+      assert.equal((await write(b, 'complete', { id: made.id, version: 2 })).status, 'COMPLETED');
+      const later = await write(reference, 'create', { ...body, requestId: randomUUID() });
+      await command(reference, 'clock', { minutes: 26 });
+      assert.equal((await read(b, 'detail', { id: later.id })).status, 'EXPIRED');
+      await denied(rpc(b, 'lightning_write', 'accept', { id: later.id, version: 1 }));
+    } finally {
+      await command(b, 'social_preferences', { mode: 'I' });
+      await command(reference, 'clock', { reset: true });
+    }
   });
 
   await t.test('새 계정에서 인증 및 프로필 등록', async () => {
@@ -415,7 +493,9 @@ test('로컬 Supabase 정책과 가입부터 환불까지의 흐름', { timeout:
 
     await t.test('다른 그룹의 채팅·투표·예치는 그룹 잠금 해제를 기다리지 않는다', async () => {
       const other = await openGroup(reference, [b, c], '그룹 간 독립 요청');
-      const independentMeeting = await propose(b, other, await future(b, 5));
+      await command(b, 'social_preferences', { mode: 'E' });
+      const independentMeeting = await propose(b, other, await future(b, 5)).finally(() =>
+        command(b, 'social_preferences', { mode: 'I' }));
       const { candidates: [{ id: candidateId }] } = await meeting(b, independentMeeting);
       const { args, options } = databaseProcess({ group: groupId });
       const holder = spawn('psql', args, options);
@@ -779,6 +859,20 @@ test('로컬 Supabase 정책과 가입부터 환불까지의 흐름', { timeout:
         select has_function_privilege('authenticated','app_private.checkin_request(uuid,text,jsonb)','execute') ||
           ':' || has_function_privilege('authenticated','public.claim_routes(uuid)','execute');
         rollback;`), 'false:true\nfalse:false');
+    });
+
+    await t.test('V5 경로 작업과 월간 분석의 권한 및 소표본 비공개', () => {
+      const output = database(`
+        begin;
+        select has_function_privilege('authenticated','public.kakao_route_current(uuid,uuid,uuid,uuid)','execute')
+          or has_function_privilege('authenticated','public.v5_product_metrics(date)','execute');
+        select public.v5_product_metrics((date_trunc('month',now())-interval '1 month')::date)='{}'::jsonb;
+        delete from app_private.local_fixture_authorization;
+        select app_private.v5_rate(19,70) is null and app_private.v5_rate(22,50)=45;
+        select coalesce((public.v5_product_metrics((date_trunc('month',now())-interval '1 month')::date)
+          ->'sameGenderFilterPct')='null'::jsonb,false);
+        rollback;`);
+      assert.equal(output, 'f\nt\nt\nt');
     });
 
     await t.test('지도와 기존 추천의 여러 페이지가 같은 요청 한도를 사용한다', () => {

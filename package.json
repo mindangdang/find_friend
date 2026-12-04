@@ -54,7 +54,7 @@
     "web": "expo start --web",
     "lint": "eslint src tests",
     "typecheck": "tsc --noEmit",
-    "test": "npm run test:unit && node --test tests/integration/webhook.test.mjs tests/integration/native-text.test.mjs && node scripts/check-native-text.mjs",
+    "test": "npm run test:unit && node --test tests/integration/webhook.test.mjs tests/integration/native-text.test.mjs tests/integration/kakao-transit.test.mjs && node scripts/check-native-text.mjs",
     "test:unit": "jest --runInBand",
     "test:e2e": "npm exec --yes --package=playwright@1.65.2 -- sh -c 'PLAYWRIGHT_BIN=$(command -v playwright) node tests/e2e/web.cjs'",
     "test:db": "node --test --test-force-exit tests/integration/mock-e2e.test.mjs",
