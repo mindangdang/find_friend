@@ -25,6 +25,7 @@ jobs:
       - run: npm ci
       - run: npm run lint
       - run: npm run typecheck
+      - run: npm run test:structure
       - run: npm test
       - run: npm run test:mono
       - run: npm audit --omit=dev --audit-level=high
@@ -71,8 +72,14 @@ jobs:
             sleep 2
           done
           curl --silent --fail http://localhost:8081 > /dev/null
-          npm run test:e2e
-          DONGNE_E2E_LIGHTNING=1 npm run test:e2e
+          for mode in base experience lightning; do
+            npm exec --yes --package=supabase@3.5.0 -- supabase db reset > "$RUNNER_TEMP/reset-${mode}.log" 2>&1
+            case "$mode" in
+              base) npm run test:e2e ;;
+              experience) DONGNE_E2E_EXPERIENCE=1 npm run test:e2e ;;
+              lightning) DONGNE_E2E_LIGHTNING=1 npm run test:e2e ;;
+            esac
+          done
         env:
           CI: 'true'
           DONGNE_E2E_CHANNEL: chromium
