@@ -17,8 +17,8 @@ export async function enablePush() {
   if (permissions.status !== 'granted') permissions = await notifications.requestPermissionsAsync();
   if (permissions.status !== 'granted') throw new Error('기기 설정에서 알림 권한을 허용해 주세요.');
   const token = (await notifications.getExpoPushTokenAsync({ projectId })).data;
-  await command('notifications_settings', { enabled: true });
-  await command('register_push', { token });
+  await command({ action: 'notifications_settings', body: { enabled: true } });
+  await command({ action: 'register_push', body: { token } });
   await AsyncStorage.setItem(tokenKey, token);
 }
 
@@ -26,6 +26,6 @@ export async function detachPush() {
   if (Platform.OS === 'web') return;
   const token = await AsyncStorage.getItem(tokenKey);
   if (!token) return;
-  await command('unregister_push', { token });
+  await command({ action: 'unregister_push', body: { token } });
   await AsyncStorage.removeItem(tokenKey);
 }

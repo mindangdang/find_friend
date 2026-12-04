@@ -4,14 +4,14 @@ import { InviteCard } from '@/components/invite-card';
 import { Badge, Button, Choice, Empty, ErrorText, Heading, Icon, Row, Screen, Skeleton, T, useColors } from '@/components/ui';
 import { useData } from '@/lib/api';
 import { daysLeft, groupLabels, timeLabel } from '@/lib/format';
-import type { Group, Invite, Self } from '@/lib/types';
+import type { Group } from '@/lib/types';
 
 export default function Groups() {
   const params = useLocalSearchParams<{ view?: string }>();
   const viewingInvites = params.view === 'invites';
-  const groups = useData<Group[]>('groups', {}, true, 15000);
-  const invites = useData<Invite[]>('invites', {}, true, 15000);
-  const self = useData<Self>('self');
+  const groups = useData('groups', {}, true, 15000);
+  const invites = useData('invites', {}, true, 15000);
+  const self = useData('self');
   const response = viewingInvites ? invites : groups;
   const ordered = [...(groups.data ?? [])].sort((a, b) => (b.latestAt ?? '').localeCompare(a.latestAt ?? ''));
   return <Screen location={self.data?.region}>

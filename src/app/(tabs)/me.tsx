@@ -6,11 +6,10 @@ import { Badge, Busy, Button, Card, useColors, ErrorText, Heading, NavRow, Row, 
 import { supabase, useData } from '@/lib/api';
 import { interests, mockMode } from '@/lib/config';
 import { detachPush } from '@/lib/push';
-import type { Self } from '@/lib/types';
 
 export default function Me() {
   const colors = useColors();
-  const result = useData<Self>('self');
+  const result = useData('self');
   const [error, setError] = useState<unknown>();
   const [busy, setBusy] = useState(false);
   if (result.isPending) return <Screen><Busy /></Screen>;

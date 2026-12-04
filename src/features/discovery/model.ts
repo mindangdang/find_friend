@@ -36,12 +36,47 @@ export function markersFor(visible: Person[], pixelsPerUnit: number, publicPoint
   }
 
   const markers: Marker[] = [];
-  for (const area of areas.values()) {
-    const nearby = markers.find((marker) => Math.hypot(marker.x - area.x, marker.y - area.y) * pixelsPerUnit < 84);
+  for (const zone of positioned) {
+    const area = areas.get(zone.name);
+    if (!area) continue;
+    const nearby = markers.find((marker) => Math.hypot(marker.x - area.x, marker.y - area.y) * pixelsPerUnit < 112);
     if (nearby) {
       nearby.name = nearby.name + ' 주변';
       nearby.people.push(...area.people);
     } else markers.push(area);
   }
   return markers;
+}
+
+
+export function clusterFaces(people: Person[]) {
+  const byIntensity = [...people].sort((a, b) => (b.intent?.intensity ?? 0) - (a.intent?.intensity ?? 0));
+  return byIntensity.slice(0, 3);
+}
+
+export const intentBubbleWidth = 108;
+export const intentBubbleHeight = 28;
+type MarkerPlacement = { x: number; y: number; width: number; height: number; intensity: number };
+type Box = { left: number; top: number; right: number; bottom: number };
+
+function intersects(a: Box, b: Box) {
+  return a.left < b.right && a.right > b.left && a.top < b.bottom && a.bottom > b.top;
+}
+
+export function placeIntentBubbles(markers: MarkerPlacement[], { width }: { width: number }) {
+  const occupied = markers.map((marker) => ({
+    left: marker.x - marker.width / 2 - 8, right: marker.x + marker.width / 2 + 8,
+    top: marker.y - marker.height / 2 - 3, bottom: marker.y + marker.height / 2 + 4,
+  }));
+  const placed = new Set<MarkerPlacement>();
+  for (const marker of [...markers].sort((a, b) => b.intensity - a.intensity)) {
+    if (marker.intensity < 2) break;
+    const bottom = marker.y - marker.height * .56;
+    const box = { left: marker.x - intentBubbleWidth / 2, right: marker.x + intentBubbleWidth / 2,
+      top: bottom - intentBubbleHeight, bottom };
+    if (box.top < 52 || box.left < 2 || box.right > width - 2 || occupied.some((other) => intersects(box, other))) continue;
+    placed.add(marker);
+    occupied.push(box);
+  }
+  return placed;
 }

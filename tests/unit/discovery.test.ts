@@ -1,5 +1,5 @@
 import { expect, test } from '@jest/globals';
-import { filterPeople, hasMapCoverage, markersFor } from '@/features/discovery/model';
+import { clusterFaces, filterPeople, hasMapCoverage, markersFor, placeIntentBubbles } from '@/features/discovery/model';
 import type { Person } from '@/lib/types';
 
 function person(id: string, region: string, minutes: number): Person {
@@ -33,4 +33,25 @@ test('멀리서 겹치는 생활권 마커를 합치고 확대 시 분리한다'
   const zoomed = markersFor(people, 2);
   expect(zoomed).toHaveLength(2);
   expect(zoomed.flatMap((marker) => marker.people)).toEqual(people);
+});
+
+test('클러스터에 희망 강도가 높은 얼굴부터 표시하고 동점에서는 추천 순서를 따른다', () => {
+  const base = person('D', '서울 서북 생활권', 30);
+  const intent = { activity: 'coffee' as const, startsAt: '2026-12-04T03:00:00Z', endsAt: '2026-12-04T04:00:00Z' };
+  const visible: Person[] = [
+    base, { ...base, id: 'A', intent: { ...intent, intensity: 2 } },
+    { ...base, id: 'B', intent: { ...intent, intensity: 3 } },
+    { ...base, id: 'C', intent: { ...intent, intensity: 3 } },
+  ];
+  expect(clusterFaces(visible).map(({ id }) => id)).toEqual(['B', 'C', 'A']);
+  expect(visible.map(({ id }) => id)).toEqual(['D', 'A', 'B', 'C']);
+});
+
+test('말풍선은 작은 화면에서 옆 마커와 화면 경계를 피한다', () => {
+  const running = { x: 115, y: 170, width: 106, height: 66, intensity: 2 };
+  const neighbor = { x: 132, y: 93, width: 106, height: 56, intensity: 0 };
+  const walking = { x: 249, y: 178, width: 76, height: 76, intensity: 3 };
+  expect([...placeIntentBubbles([running, walking], { width: 320 })]).toEqual([walking, running]);
+  expect([...placeIntentBubbles([running, neighbor, walking], { width: 320 })]).toEqual([walking]);
+  expect(placeIntentBubbles([{ ...running, x: 22 }, { ...walking, y: 85 }], { width: 320 }).size).toBe(0);
 });

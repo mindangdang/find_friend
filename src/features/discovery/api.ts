@@ -1,27 +1,61 @@
-import { useInfiniteQuery } from '@tanstack/react-query';
+import { useInfiniteQuery, useQueryClient, type InfiniteData } from '@tanstack/react-query';
+import { useEffect } from 'react';
 import { z } from 'zod';
 import { intentCard } from '@/features/meeting-intents/api';
-import { idSchema } from '@/infrastructure/supabase/contracts';
+import { personCard } from '@/lib/app-contract';
+import { timeSchema } from '@/infrastructure/supabase/contracts';
 import { rpcOutput } from '@/infrastructure/supabase/rpc';
+import { supabase } from '@/infrastructure/supabase/client';
 
-const personSchema = z.object({
-  id: idSchema, nickname: z.string(), age: z.int().min(19), region: z.string(), photo: z.string(),
-  bio: z.string(), verified: z.literal(true), minutes: z.int().min(0).max(180).nullable(),
-  interests: z.array(z.string()), commonInterests: z.array(z.string()),
+const personSchema = personCard.extend({
   commonActivities: z.array(z.string()), intent: intentCard.nullable(),
 });
 const pageSchema = z.object({
-  people: z.array(personSchema).max(24), nextOffset: z.int().nullable(), checkingRoutes: z.boolean(),
+  now: timeSchema, people: z.array(personSchema).max(24), nextOffset: z.int().nullable(), checkingRoutes: z.boolean(),
 });
+type Page = z.infer<typeof pageSchema> & { receivedAt: number };
+
 type Filters = {
   relationship: 'new' | 'met'; tag: string | null; activity?: string; available?: boolean;
   minutes: number; sameGender: boolean; intentActivity: string | null;
 };
 
+let subscriptionNumber = 0;
+
+export function useDiscoveryRevisions(uid: string | null, active: boolean | undefined) {
+  const cache = useQueryClient();
+  useEffect(() => {
+    if (!uid || !active) return;
+    const key = [uid, 'discovery_map'];
+    const refresh = () => {
+      void cache.cancelQueries({ queryKey: key }).then(() => {
+        cache.setQueriesData<InfiniteData<Page>>({ queryKey: key }, (previous) => previous && ({
+          ...previous, pages: previous.pages.map((page) => ({
+            ...page, people: page.people.map((person) => ({ ...person, intent: null })),
+          })),
+        }));
+        void cache.invalidateQueries({ queryKey: key });
+      });
+    };
+    // A previous channel can still be disconnecting after an account change.
+    const channel = supabase.channel(`discovery:${uid}:${++subscriptionNumber}`)
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'discovery_revisions', filter: `viewer=eq.${uid}` }, refresh)
+      .on('system', {}, ({ extension, status }) => {
+        // Changes written before the database subscription is ready are not replayed.
+        if (extension === 'postgres_changes' && status === 'ok') refresh();
+      })
+      .subscribe();
+    return () => { void supabase.removeChannel(channel); };
+  }, [active, cache, uid]);
+}
+
 export function useDiscovery(uid: string, { relationship, ...filters }: Filters) {
   return useInfiniteQuery({
-    queryKey: [uid, 'discovery_map', relationship, filters], initialPageParam: 0, refetchInterval: 30000,
-    queryFn: ({ pageParam }) => rpcOutput('friend_discovery', relationship, { ...filters, offset: pageParam }, pageSchema),
+    queryKey: [uid, 'discovery_map', relationship, filters], initialPageParam: 0, refetchInterval: 45000,
+    queryFn: async ({ pageParam }): Promise<Page> => ({
+      ...await rpcOutput('friend_discovery', relationship, { ...filters, offset: pageParam }, pageSchema),
+      receivedAt: Date.now(),
+    }),
     getNextPageParam: (last) => last.nextOffset ?? undefined,
   });
 }

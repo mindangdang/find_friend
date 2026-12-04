@@ -89,6 +89,7 @@ async function main() {
     await Promise.all([login(a, '지우로 시작하기', home), login(b, '김서윤', invites), login(c, '이준호', invites)]);
     assert.equal(await button(b, '목록 보기').count(), 0);
     if (lightning) {
+      await visible(a.getByRole('button', { name: /, .*보기$/ }).first());
       await b.getByRole('link', { name: '오늘 뭐 하고 싶어요?' }).click();
       await visible(heading(b, '만남 의사 표현'));
       await button(b, '지금도 만날 수 있어요').click();
@@ -98,8 +99,6 @@ async function main() {
       await visible(text(b, '만남 의사를 저장했어요.'));
       await text(b, '프로필 미리보기').scrollIntoViewIfNeeded();
       await shot(b, '18-i-meeting-intent');
-      await a.reload();
-      await visible(heading(a, home));
       await visible(a.getByText('러닝 할래요', { exact: true }).first());
       await shot(a, '19-e-map-intent');
       await button(a, '동성 친구').click();
@@ -107,9 +106,11 @@ async function main() {
       await visible(text(a, '이 조건에 맞는 친구가 없어요'));
       await shot(a, '23-same-gender-filter');
       await button(a, '모든 성별').click();
+      await visible(a.getByText('러닝 할래요', { exact: true }).first());
       await button(b, '공개 안 함').click();
       await button(b, '공개 끄기').click();
       await visible(text(b, '만남 의사를 숨겼어요.'));
+      await a.getByText('러닝 할래요', { exact: true }).first().waitFor({ state: 'hidden' });
       await open(b, '/', heading(b, invites));
     }
     if (experience) {
@@ -194,6 +195,7 @@ async function main() {
     }
     await button(a, '그룹 만들기').click();
     await a.getByRole('textbox', { name: '그룹 이름' }).fill(groupName);
+    await visible(text(a, '모든 친구의 이동 조건이 확인됐어요.'));
     await button(a, '그룹 초대 보내기').click();
     await visible(heading(a, '친구 2명에게 초대를 보냈어요.'));
     await button(a, '초대 현황 보기').click();
@@ -336,10 +338,13 @@ async function main() {
         await visible(text(b, '받은 번개약속'));
         await b.getByRole('link', { name: /커피.*망원한강공원/ }).and(b.locator(`a[href="${lightningRoute}"]`)).click();
         await visible(button(b, '번개약속 수락'));
+        await visible(heading(b, '개설자 · 수락한 친구 없음'));
+        await visible(heading(b, '함께 초대된 친구'));
         await shot(b, '21-lightning-received');
         await button(b, '번개약속 수락').click();
         await visible(text(b, '성립'));
         await visible(text(a, '성립'));
+        await visible(heading(b, '확정 참석자 2명'));
         await shot(a, '22-lightning-confirmed');
         assert.equal(await button(b, 'GPS 체크인').count(), 0);
         await button(a, '번개약속 취소').click();

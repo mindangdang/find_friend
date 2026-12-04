@@ -3,11 +3,10 @@ import type { Href } from 'expo-router';
 import { Badge, Busy, Button, Card, useColors, Empty, ErrorText, Heading, Row, Screen, T } from '@/components/ui';
 import { useCommand, useData } from '@/lib/api';
 import { dateLabel } from '@/lib/format';
-import type { Notice } from '@/lib/types';
 
 export default function Notifications() {
   const colors = useColors();
-  const notices = useData<Notice[]>('notifications', {}, true, 15000);
+  const notices = useData('notifications', {}, true, 15000);
   const update = useCommand();
   return <Screen back>
     <Heading title="알림" />
@@ -18,7 +17,7 @@ export default function Notifications() {
         <T>{item.body}</T><T type="caption" color={colors.textSecondary}>{dateLabel(item.created_at)}</T>
         <Button label={item.path ? '내용 보기' : '읽음 표시'} variant="ghost" compact
           disabled={update.isPending} onPress={() => update.mutate({ action: 'read_notification', body: { id: item.id } },
-            { onSuccess: () => { if (item.path?.match(/^\/(groups|group\/[a-f0-9-]+|meeting\/[a-f0-9-]+)$/)) router.push(item.path as Href); } })} />
+            { onSuccess: () => { if (item.path?.match(/^\/(groups|(?:group|meeting|lightning)\/[a-f0-9-]+)$/)) router.push(item.path as Href); } })} />
       </Card>)}
   </Screen>;
 }

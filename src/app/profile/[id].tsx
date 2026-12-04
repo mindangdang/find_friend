@@ -3,11 +3,10 @@ import { feedback } from '@/design/theme';
 import { Avatar } from '@/components/photos';
 import { Badge, Busy, Button, Card, Empty, ErrorText, Heading, Row, Screen, T } from '@/components/ui';
 import { useApp, useCommand, useData } from '@/lib/api';
-import type { Profile } from '@/lib/types';
 
 export default function ProfileDetail() {
   const { id } = useLocalSearchParams<{ id: string }>();
-  const person = useData<Profile | null>('profile', { id }, Boolean(id));
+  const person = useData('profile', { id }, Boolean(id));
   const selected = useApp((state) => state.selected);
   const toggle = useApp((state) => state.toggle);
   const update = useCommand();

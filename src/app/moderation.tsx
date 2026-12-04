@@ -1,11 +1,11 @@
 import { Badge, Busy, Button, Card, Empty, ErrorText, Heading, Row, Screen, T } from '@/components/ui';
 import { useCommand, useData } from '@/lib/api';
-import type { Review } from '@/lib/types';
 
 export default function Moderation() {
-  const result = useData<Review>('moderation');
+  const result = useData('moderation');
   const update = useCommand();
-  const review = (action: string, id: string, decision?: string) => update.mutate({ action, body: { id, decision } });
+  const review = (action: 'review_report' | 'review_dispute' | 'review_no_show', id: string, decision?: string) =>
+    update.mutate({ action, body: { id, decision } });
   return <Screen back>
     <Heading title="관리자 검토" subtitle="신고, 보증금 이의제기, 미인증 참석 기록을 검토해요." />
     <ErrorText error={update.error} />

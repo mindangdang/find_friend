@@ -4,15 +4,14 @@ import { Badge, Busy, Button, Card, Choice, useColors, Empty, ErrorText, Heading
 import { LightningList } from '@/features/lightning-meetings/LightningList';
 import { useData } from '@/lib/api';
 import { dateLabel, meetingLabels } from '@/lib/format';
-import type { Meeting, Self } from '@/lib/types';
 
 export default function Meetings() {
   const colors = useColors();
   const [history, setHistory] = useState(false);
   const { section } = useLocalSearchParams<{ section?: string }>();
   const lightning = section === 'lightning';
-  const result = useData<Meeting[]>('meetings', {}, !lightning, 15000);
-  const self = useData<Self>('self');
+  const result = useData('meetings', {}, !lightning, 15000);
+  const self = useData('self');
   const items = result.data?.filter((item) => history === ['VERIFIED','CLOSED','CANCELLED'].includes(item.status)) ?? [];
   return <Screen location={self.data?.region}>
     <Heading title="약속" />

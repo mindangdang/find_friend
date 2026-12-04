@@ -11,7 +11,7 @@ export function InviteCard({ invite }: { invite: Invite }) {
   const colors = useColors();
   const update = useCommand();
   const sender = invite.senderProfile;
-  const tags = sender.commonInterests.length ? sender.commonInterests : sender.interests;
+  const tags = sender ? (sender.commonInterests.length ? sender.commonInterests : sender.interests) : [];
   const accepting = update.variables?.action === 'accept_invite';
   async function accept() {
     const uid = useApp.getState().uid;
@@ -34,7 +34,7 @@ export function InviteCard({ invite }: { invite: Invite }) {
       <T type="h2" accessibilityRole="header">{invite.name}</T>
       {Boolean(invite.description) && <T color={colors.textSecondary}>{invite.description}</T>}
     </View>
-    <Pressable accessibilityRole="button" accessibilityLabel={`${sender.nickname} 프로필 보기`} onPress={() => router.push({
+    {sender ? <Pressable accessibilityRole="button" accessibilityLabel={`${sender.nickname} 프로필 보기`} onPress={() => router.push({
       pathname: '/profile/[id]', params: { id: sender.id },
     })} style={({ pressed }) => ({ opacity: pressed ? 0.7 : 1 })}>
       <Row style={{ borderTopWidth: 1, borderTopColor: colors.border, paddingTop: 12, gap: 10, minHeight: 58 }}>
@@ -45,9 +45,9 @@ export function InviteCard({ invite }: { invite: Invite }) {
         </View>
         <Icon name="chevron-right" size={20} />
       </Row>
-    </Pressable>
+    </Pressable> : <T type="small">{invite.sender ?? '모임 친구'}님이 초대했어요</T>}
     {tags.length > 0 && <Row style={{ flexWrap: 'wrap', gap: 5 }}>
-      {tags.slice(0, 4).map((tag) => <Badge key={tag} icon={sender.commonInterests.includes(tag) ? 'check' : undefined}>{tag}</Badge>)}
+      {tags.slice(0, 4).map((tag) => <Badge key={tag} icon={sender?.commonInterests.includes(tag) ? 'check' : undefined}>{tag}</Badge>)}
     </Row>}
     {invite.members.length > 0 && <T type="small" color={colors.textSecondary}>함께하는 친구 · {invite.members.map((member) => member.nickname).join(', ')}</T>}
     <ErrorText error={update.error} />

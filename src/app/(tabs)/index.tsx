@@ -9,10 +9,10 @@ import { useExperienceFlags } from '@/features/activities/api';
 import { brandCopy } from '@/lib/config';
 import { Explore } from '@/features/discovery/Explore';
 import { dateLabel } from '@/lib/format';
-import type { Group, Invite, Meeting, Self, SocialMode } from '@/lib/types';
+import type { Self, SocialMode } from '@/lib/types';
 
 export default function Home() {
-  const self = useData<Self>('self');
+  const self = useData('self');
   const params = useLocalSearchParams<{ activity?: string; available?: string }>();
   const me = self.data;
   if (!me) return <Screen>{self.error ? <ErrorText error={self.error} retry={() => void self.refetch()} /> : <Skeleton />}</Screen>;
@@ -28,7 +28,7 @@ function ChooseMode({ me }: { me: Self }) {
     <Heading title={brandCopy.welcomeTitle} subtitle="지금 더 편한 시작 방식을 골라 주세요. 내 정보에서 언제든 바꿀 수 있어요." />
     <ModeOptions value={mode} onChange={setMode} />
     <Button label="이 방식으로 시작" icon="arrow-right" disabled={!mode} busy={save.isPending}
-      onPress={() => save.mutate({ action: 'social_preferences', body: { mode } })} />
+      onPress={() => { if (mode) save.mutate({ action: 'social_preferences', body: { mode } }); }} />
     <ErrorText error={save.error} />
     <NavRow href="/groups" title="가입한 그룹 확인" icon="users" />
   </Screen>;
@@ -47,9 +47,9 @@ function ModeLink({ mode }: { mode: SocialMode }) {
 
 function Inbox({ me }: { me: Self }) {
   const colors = useColors();
-  const invites = useData<Invite[]>('invites', {}, true, 15000);
-  const groups = useData<Group[]>('groups');
-  const meetings = useData<Meeting[]>('meetings');
+  const invites = useData('invites', {}, true, 15000);
+  const groups = useData('groups');
+  const meetings = useData('meetings');
   const update = useCommand();
   const flags = useExperienceFlags();
   const upcoming = meetings.data?.find((item) => item.status === 'CONFIRMED' && item.startsAt);

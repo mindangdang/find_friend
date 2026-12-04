@@ -6,13 +6,13 @@ import { useActivity, useExperienceWrite, type Activity } from '@/features/activ
 import { useApp, useCommand, useData } from '@/lib/api';
 import { mockMode } from '@/lib/config';
 import { parseSeoul, seoulInput } from '@/lib/format';
-import type { Meeting, Self } from '@/lib/types';
+import type { Meeting } from '@/lib/types';
 
 export default function Propose() {
   const { groupId, meetingId, activity, suggestedAt } = useLocalSearchParams<{ groupId: string; meetingId?: string; activity?: string; suggestedAt?: string }>();
   const detail = useActivity(meetingId ? undefined : activity);
-  const self = useData<Self>('self');
-  const existing = useData<Meeting | null>('meeting', { id: meetingId }, Boolean(meetingId));
+  const self = useData('self');
+  const existing = useData('meeting', { id: meetingId }, Boolean(meetingId));
   if (self.isPending || (meetingId && existing.isPending) || (activity && !meetingId && detail.isFetching && !detail.data)) return <Screen back><Busy /></Screen>;
   if (self.error || existing.error) return <Screen back><ErrorText error={self.error ?? existing.error} retry={() => void (self.error ? self.refetch() : existing.refetch())} /></Screen>;
   if (!meetingId && self.data?.socialMode !== 'E') return <Screen back><Empty title="새 약속은 E 모드에서 제안할 수 있어요" /></Screen>;
@@ -41,8 +41,8 @@ function ProposalForm({ groupId, existing, now, activity, suggestedAt }: {
   const [nextKey, setNextKey] = useState(1);
   const [error, setError] = useState<string>();
   async function submit() {
-    const valid = candidates.map(({ text }) => parseSeoul(text));
-    if (valid.some((item) => !item) || new Set(valid).size !== valid.length) { setError('서울 시간 기준으로 서로 다른 날짜와 시간을 입력해 주세요.'); return; }
+    const valid = candidates.map(({ text }) => parseSeoul(text)).filter((item) => item !== null);
+    if (valid.length !== candidates.length || new Set(valid).size !== valid.length) { setError('서울 시간 기준으로 서로 다른 날짜와 시간을 입력해 주세요.'); return; }
     if (activity) {
       setError(undefined);
       const uid = useApp.getState().uid;
@@ -55,9 +55,10 @@ function ProposalForm({ groupId, existing, now, activity, suggestedAt }: {
       setError('공개 장소의 GPS 위도와 경도를 확인해 주세요.'); return;
     }
     setError(undefined);
-    update.mutate({ action: existing ? 'revise_meeting' : 'propose_meeting', body: {
-      groupId, meetingId: existing?.id, title, place, address, lat: Number(lat), lon: Number(lon), candidates: valid,
-    } }, { onSuccess: ({ id }) => { if (id) router.replace({ pathname: '/meeting/[id]', params: { id } }); } });
+    const plan = { title, place, address, lat: Number(lat), lon: Number(lon), candidates: valid };
+    update.mutate(existing ? { action: 'revise_meeting', body: { ...plan, groupId, meetingId: existing.id } }
+      : { action: 'propose_meeting', body: { ...plan, groupId } },
+    { onSuccess: ({ id }) => { if (id) router.replace({ pathname: '/meeting/[id]', params: { id } }); } });
   }
   return <Screen back>
     <Heading title={existing ? '약속 변경' : '새 약속 제안'} subtitle="카페나 음식점처럼 여러 사람이 드나드는 공개 장소를 골라요." />

@@ -5,15 +5,14 @@ import { Badge, Button, Card, Empty, ErrorText, Field, Heading, Row, Screen, Ske
 import { activityBudget, useActivity, useExperienceFlags, useExperienceWrite } from '@/features/activities/api';
 import { useApp, useData } from '@/lib/api';
 import { dateLabel } from '@/lib/format';
-import type { Group, Self } from '@/lib/types';
 
 export default function ActivityDetail() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const detail = useActivity(id);
   const activity = detail.data;
   const flags = useExperienceFlags();
-  const self = useData<Self>('self');
-  const groups = useData<Group[]>('groups', {}, Boolean(activity));
+  const self = useData('self');
+  const groups = useData('groups', {}, Boolean(activity));
   const write = useExperienceWrite('experience_catalog_write');
   const markViewed = write.mutate;
   const viewed = useRef<string>(undefined);

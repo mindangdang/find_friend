@@ -7,7 +7,7 @@ import { activityLabels } from '@/features/meeting-intents/api';
 import type { Person } from '@/lib/types';
 import { KakaoBase, type MapControl, type MapPoint } from '@/features/maps/KakaoBase';
 import { SeoulBase } from '@/features/maps/SeoulBase';
-import { mapCenter, markersFor } from './model';
+import { clusterFaces, intentBubbleHeight, intentBubbleWidth, mapCenter, markersFor, placeIntentBubbles } from './model';
 
 const zooms = [1, 1.55, 2.3] as const;
 
@@ -27,6 +27,16 @@ export function AreaMap({ people, selected, onMarker }: Props) {
   const scale = Math.min(size.width / 960, size.height / 730) * zooms[zoom];
   const viewBox = scale ? [center.x - size.width / scale / 2, center.y - size.height / scale / 2, size.width / scale, size.height / scale].join(' ') : '0 0 960 730';
   const markers = useMemo(() => markersFor(people, publicPoints ? 1 : scale, publicPoints), [people, scale, publicPoints]);
+  const visibleMarkers = markers.map((marker) => {
+    const x = publicPoints ? marker.x : size.width / 2 + (marker.x - center.x) * scale;
+    const y = publicPoints ? marker.y : size.height / 2 + (marker.y - center.y) * scale;
+    const faces = clusterFaces(marker.people);
+    const single = marker.people.length === 1;
+    const intensity = faces[0].intent?.intensity ?? 0;
+    const height = [56, 60, 66, 76][intensity];
+    return { marker, x, y, width: single ? height : 106, height, faces, single, intensity };
+  }).filter(({ x, y, width, height }) => x >= width / 2 && y >= height / 2 && x <= size.width - width / 2 && y <= size.height - height / 2);
+  const bubbles = placeIntentBubbles(visibleMarkers, size);
   const startPan = useCallback(() => { origin.current = currentCenter.current; }, []);
   const movePan = useCallback((_event: GestureResponderEvent, gesture: PanResponderGestureState) => {
     setCenter({ x: Math.max(190, Math.min(700, origin.current.x - gesture.dx / scale)), y: Math.max(180, Math.min(555, origin.current.y - gesture.dy / scale)) });
@@ -45,30 +55,30 @@ export function AreaMap({ people, selected, onMarker }: Props) {
       {!publicPoints && <SeoulBase viewBox={viewBox} />}
       <KakaoBase onPositions={setPublicPoints} control={control} />
       <View pointerEvents="box-none" style={StyleSheet.absoluteFill}>
-      {scale > 0 && markers.map((marker) => {
-        const x = publicPoints ? marker.x : size.width / 2 + (marker.x - center.x) * scale;
-        const y = publicPoints ? marker.y : size.height / 2 + (marker.y - center.y) * scale;
-        const single = marker.people.length === 1;
+      {scale > 0 && visibleMarkers.map((placement) => {
+        const { marker, x, y, width, height: diameter, faces, single, intensity } = placement;
         const active = marker.people.some(({ id }) => selected.some((person) => person.id === id));
-        const face = marker.people.reduce((lead, person) =>
-          (person.intent?.intensity ?? 0) > (lead.intent?.intensity ?? 0) ? person : lead);
-        const intensity = face.intent?.intensity ?? 0;
-        const diameter = [56, 60, 66, 76][intensity];
-        const bubble = face.intent && intensity >= 2 && y > 118 && x > 56 && x < size.width - 56;
-        if (x < diameter / 2 || y < diameter / 2 || x > size.width - diameter / 2 || y > size.height - diameter / 2) return null;
+        const [face, ...otherFaces] = faces;
         return <Pressable key={marker.x + ':' + marker.y} accessibilityRole="button"
           accessibilityLabel={single ? `${face.nickname}, ${marker.name}에서 보기` : `${marker.name}, 친구 ${marker.people.length}명 보기`}
           accessibilityHint={face.intent ? `${face.nickname} · ${activityLabels[face.intent.activity]}` : undefined}
           accessibilityState={{ selected: active }} onPress={() => onMarker(marker.people, marker.name)}
-          style={[styles.marker, { left: x - diameter / 2, top: y - diameter / 2, width: diameter, height: diameter, borderRadius: diameter / 2,
+          style={[styles.marker, { left: x - width / 2, top: y - diameter / 2, width, height: diameter, borderRadius: diameter / 2,
             borderColor: active || intensity >= 2 ? colors.actionPrimary : colors.borderStrong,
             borderWidth: active ? 3 : intensity >= 2 ? 2 : 1, backgroundColor: colors.surface }]}>
-          <Avatar name={face.nickname} path={face.photo} size={diameter - 8} />
-          {bubble && face.intent && <View pointerEvents="none" style={[styles.bubble, { backgroundColor: colors.surface, borderColor: colors.border }]}>
+          {otherFaces.map((person, index) =>
+            <View key={person.id} style={[styles.clusterFace, {
+              left: index === 0 ? 3 : undefined, right: index === 1 ? 3 : undefined,
+              backgroundColor: colors.surface, borderColor: colors.borderStrong,
+            }]}>
+              <Avatar name={person.nickname} path={person.photo} size={33 + (person.intent?.intensity ?? 0) * 3} />
+            </View>)}
+          <Avatar name={face.nickname} path={face.photo} size={diameter - (single ? 8 : 16)} />
+          {bubbles.has(placement) && face.intent && <View pointerEvents="none" style={[styles.bubble, { backgroundColor: colors.surface, borderColor: colors.border }]}>
             <T type="caption" numberOfLines={1}>{activityLabels[face.intent.activity]} 할래요</T>
           </View>}
           {!single && <View pointerEvents="none" style={[styles.count, { backgroundColor: colors.surface, borderColor: colors.borderStrong }]}>
-            <T type="caption" style={{ fontWeight: '800' }}>+{marker.people.length - 1}</T>
+            <T type="caption" style={{ fontWeight: '800' }}>{marker.people.length}명</T>
           </View>}
           {active && <View style={[styles.check, { backgroundColor: colors.actionPrimary, borderColor: colors.surface }]}>
             <Icon name="check" size={11} color={colors.actionForeground} />
@@ -79,7 +89,7 @@ export function AreaMap({ people, selected, onMarker }: Props) {
     </View>
     <View pointerEvents="none" style={[styles.label, { backgroundColor: colors.surface, borderColor: colors.border }]}>
       <T type="caption" style={{ fontWeight: '800' }}>서울 생활권 지도</T>
-      <T type="caption" color={colors.textSecondary}>{publicPoints ? '공개 생활권' : '행정구역 경계 · 개략도'}</T>
+      <T type="caption" color={colors.textSecondary}>{publicPoints ? '공개 생활권' : '공개 생활권 · 개략도'}</T>
     </View>
     <GlassSurface radius={16} style={styles.controls}>
       <IconButton name="plus" label="지도 확대" onPress={() => publicPoints ? setControl({ action: 'in' }) : setZoom(Math.min(zoom + 1, zooms.length - 1))} />
@@ -99,8 +109,9 @@ const styles = StyleSheet.create({
   controls: { position: 'absolute', right: 10, bottom: 38, padding: 2 },
   marker: { position: 'absolute', justifyContent: 'center', alignItems: 'center',
     boxShadow: '0 3px 12px rgba(0,0,0,0.20)' },
-  bubble: { position: 'absolute', bottom: '106%', width: 108, alignItems: 'center', borderWidth: 1,
-    borderRadius: 11, paddingHorizontal: 6, paddingVertical: 3 },
+  clusterFace: { position: 'absolute', borderWidth: 1, padding: 1, borderRadius: 40 },
+  bubble: { position: 'absolute', bottom: '106%', width: intentBubbleWidth, height: intentBubbleHeight,
+    alignItems: 'center', justifyContent: 'center', borderWidth: 1, borderRadius: 11, paddingHorizontal: 6 },
   count: { position: 'absolute', right: -8, top: -3, paddingHorizontal: 5, borderRadius: 8, borderWidth: 1 },
   check: { position: 'absolute', bottom: -4, right: -5, borderRadius: 10, height: 18, width: 18, borderWidth: 1,
     alignItems: 'center', justifyContent: 'center' },

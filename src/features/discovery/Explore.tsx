@@ -1,5 +1,5 @@
 import { router, useFocusEffect } from 'expo-router';
-import { useCallback, useMemo, useState, type ReactNode } from 'react';
+import { useCallback, useState, type ReactNode } from 'react';
 import { FlatList, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Avatar } from '@/components/photos';
@@ -14,6 +14,7 @@ import type { Person, Self } from '@/lib/types';
 import { AreaMap } from './AreaMap';
 import { FriendSheet } from './FriendSheet';
 import { useDiscovery } from './api';
+import { useCurrentPeople } from './useCurrentPeople';
 import { hasMapCoverage, timeFilters } from './model';
 import { activityLabels } from '@/features/meeting-intents/api';
 
@@ -34,7 +35,7 @@ export function Explore({ me, mode, activity, available }: { me: Self; mode: Rea
   const flags = useExperienceFlags();
   const recs = useDiscovery(me.id, { relationship, tag, activity, available, minutes, sameGender, intentActivity });
   const scoped = Boolean(activity || available);
-  const people = useMemo(() => [...new Map(recs.data?.pages.flatMap((page) => page.people).map((person) => [person.id, person])).values()], [recs.data]);
+  const people = useCurrentPeople(recs.data?.pages).filter((person) => !intentActivity || person.intent?.activity === intentActivity);
   const pendingRoutes = Boolean(recs.data?.pages[0]?.checkingRoutes);
 
   useFocusEffect(useCallback(() => {

@@ -7,7 +7,6 @@ import type { IconName } from '@/components/ui';
 import { useExperienceFlags } from '@/features/activities/api';
 import { layout } from '@/design/tokens';
 import { useApp, useData } from '@/lib/api';
-import type { Self } from '@/lib/types';
 
 const tabs: { name: string; label: string; icon: IconName }[] = [
   { name: 'index', label: '홈', icon: 'home' }, { name: 'activities', label: '놀거리', icon: 'compass' }, { name: 'groups', label: '그룹', icon: 'users' },
@@ -19,7 +18,7 @@ export default function TabLayout() {
   const inset = useSafeAreaInsets();
   const ready = useApp((state) => state.ready);
   const uid = useApp((state) => state.uid);
-  const self = useData<Self>('self');
+  const self = useData('self');
   const flags = useExperienceFlags(Boolean(self.data?.active));
   if (!ready || (uid && self.isPending)) return <View style={{ flex: 1, backgroundColor: colors.background }}><Busy /></View>;
   if (!uid) return <Redirect href="/onboarding" />;

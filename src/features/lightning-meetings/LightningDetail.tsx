@@ -1,5 +1,6 @@
 import { useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
+import { Avatar } from '@/components/photos';
 import { Badge, Button, Card, Empty, ErrorText, Heading, Icon, Row, Screen, Skeleton, T, useColors } from '@/components/ui';
 import { activityLabels } from '@/features/meeting-intents/api';
 import { useData } from '@/lib/api';
@@ -17,14 +18,21 @@ function Detail({ item, me }: { item: Lightning; me: Self }) {
   const ongoing = item.status === 'PENDING' || item.status === 'CONFIRMED';
   const beforeStart = Date.parse(item.now) < Date.parse(item.startsAt);
   const responding = ongoing && item.myStatus === 'INVITED' && Date.parse(item.now) < Date.parse(item.respondBy);
+  const status = lightningLabels[item.status];
+  const response = item.myStatus && invitationLabels[item.myStatus];
+  const confirmed = item.participants.filter(({ role }) => role !== 'CANDIDATE');
+  const candidates = item.participants.filter(({ role }) => role === 'CANDIDATE');
+  const roster = (people: Lightning['participants']) => people.map(({ id, nickname, photo, role }) =>
+    <Row key={id}><Avatar name={nickname} path={photo} size={44} /><T>{nickname}</T>
+      {role === 'HOST' && <Badge>개설자</Badge>}</Row>);
   if (editing) return <>
     <Heading title="번개약속 변경" subtitle="시간이나 장소가 바뀌면 친구들에게 다시 응답을 받아요." />
     <LightningForm me={me} meeting={item} onSaved={() => setEditing(false)} />
     <Button label="편집 닫기" variant="ghost" onPress={() => setEditing(false)} />
   </>;
   return <>
-    <Row style={{ flexWrap: 'wrap' }}><Badge icon="zap">{lightningLabels[item.status]}</Badge>
-      {item.myStatus && <Badge>{invitationLabels[item.myStatus]}</Badge>}</Row>
+    <Row style={{ flexWrap: 'wrap' }}><Badge icon="zap">{status}</Badge>
+      {response && response !== status && <Badge>{response}</Badge>}</Row>
     <Heading title={activityLabels[item.activity]} subtitle={item.host ? '내가 보낸 번개약속' : `${item.hostName}님의 번개약속 초대`} />
     <Card>
       <Row><Icon name="calendar" /><T>{dateLabel(item.startsAt)}</T></Row>
@@ -34,10 +42,14 @@ function Detail({ item, me }: { item: Lightning; me: Self }) {
       {item.note ? <T>{item.note}</T> : null}
       <T type="caption" color={colors.textSecondary}>함께할 친구 한 명이 수락하면 성립해요. 보증금과 위치 체크인은 없어요.</T>
     </Card>
-    {item.host && item.invitees.length > 0 && <Card>
-      <T type="h3">초대 응답</T>
-      {item.invitees.map(({ id, nickname, status }) => <Row key={id} style={{ justifyContent: 'space-between' }}><T>{nickname}</T><Badge>{invitationLabels[status]}</Badge></Row>)}
-    </Card>}
+    <Card>
+      <T type="h3" accessibilityRole="header">{confirmed.length > 1 ? `확정 참석자 ${confirmed.length}명` : '개설자 · 수락한 친구 없음'}</T>
+      {roster(confirmed)}
+      {candidates.length > 0 && <>
+        <T type="h3" accessibilityRole="header">함께 초대된 친구</T>
+        {roster(candidates)}
+      </>}
+    </Card>
     {responding && <>
       <Button label="번개약속 수락" busy={write.isPending} onPress={() => act('accept')} />
       <Button label="초대 거절" variant="secondary" disabled={write.isPending} onPress={() => act('decline')} />
@@ -50,7 +62,7 @@ function Detail({ item, me }: { item: Lightning; me: Self }) {
         <Button label="약속 유지" variant="ghost" onPress={() => setConfirmCancel(false)} />
       </Card> : <Button label="번개약속 취소" variant="ghost" onPress={() => setConfirmCancel(true)} />}
     </>}
-    {item.status === 'CONFIRMED' && !beforeStart && (item.host || item.myStatus === 'ACCEPTED') && (item.affirmed
+    {['CONFIRMED', 'COMPLETED'].includes(item.status) && !beforeStart && (item.host || item.myStatus === 'ACCEPTED') && (item.affirmed
       ? <T>내 만남 확인이 저장됐어요.</T>
       : <Button label="만났어요" busy={write.isPending} onPress={() => act('complete')} />)}
     <ErrorText error={write.error} />
@@ -59,7 +71,7 @@ function Detail({ item, me }: { item: Lightning; me: Self }) {
 
 export function LightningDetail() {
   const { id } = useLocalSearchParams<{ id: string }>();
-  const self = useData<Self>('self');
+  const self = useData('self');
   const detail = useLightningDetail(self.data?.id, id);
   return <Screen back pageWidth={620}>
     {self.error || detail.error ? <ErrorText error={self.error || detail.error} retry={() => void (self.error ? self.refetch() : detail.refetch())} />

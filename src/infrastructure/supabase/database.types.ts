@@ -188,6 +188,19 @@ export type Database = {
           },
         ];
       };
+      discovery_revisions: {
+        Row: { viewer: string; revision: number };
+        ComputedFields: never;
+        Insert: { viewer: string; revision?: number };
+        Update: { viewer?: string; revision?: number };
+        Relationships: [{
+          foreignKeyName: 'discovery_revisions_viewer_fkey';
+          columns: ['viewer'];
+          isOneToOne: true;
+          referencedRelation: 'profiles';
+          referencedColumns: ['user_id'];
+        }];
+      };
       disputes: {
         Row: {
           created_at: string;
@@ -1149,10 +1162,10 @@ export type Database = {
       friend_discovery: { Args: { action: string; body?: Json }; Returns: Json };
       group_experience_read: { Args: { action: string; body?: Json }; Returns: Json };
       group_experience_write: { Args: { action: string; body?: Json }; Returns: Json };
-      kakao_route_current: {
-        Args: { a: string; ar: string; b: string; br: string };
-        Returns: boolean;
-      };
+      group_preflight: { Args: { body: Json }; Returns: Json };
+      kakao_route_current:
+        | { Args: { a: string; ar: string; b: string; br: string }; Returns: boolean }
+        | { Args: { a: string; ar: string; b: string; br: string; lease_id: string }; Returns: boolean };
       lightning_read: { Args: { action: string; body?: Json }; Returns: Json };
       lightning_write: { Args: { action: string; body?: Json }; Returns: Json };
       manage_memory_photo: {
@@ -1169,17 +1182,9 @@ export type Database = {
         Args: { birthday: string; provider: string; ref: string; uid: string };
         Returns: undefined;
       };
-      store_kakao_route: {
-        Args: {
-          a: string;
-          ar: string;
-          b: string;
-          br: string;
-          outcome: string;
-          travel_minutes: number;
-        };
-        Returns: undefined;
-      };
+      store_kakao_route:
+        | { Args: { a: string; ar: string; b: string; br: string; outcome: string; travel_minutes: number }; Returns: undefined }
+        | { Args: { a: string; ar: string; b: string; br: string; lease_id: string; outcome: string; travel_minutes: number }; Returns: boolean };
       store_route: {
         Args: { a: string; ar: string; b: string; br: string; travel_minutes: number };
         Returns: undefined;

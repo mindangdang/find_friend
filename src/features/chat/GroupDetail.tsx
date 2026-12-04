@@ -5,10 +5,11 @@ import { FlatList, StyleSheet, TextInput, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Badge, Busy, Button, Card, useColors, Empty, ErrorText, Heading, Icon, NavRow, Row, Screen, T } from '@/components/ui';
 import { useActivity, useExperienceFlags } from '@/features/activities/api';
+import { GroupPreflight, useGroupPreflight } from '@/features/groups/preflight';
 import { layout } from '@/design/tokens';
 import { command, queryClient, supabase, useApp, useCommand, useData } from '@/lib/api';
 import { dateLabel, daysLeft, groupLabels, timeLabel } from '@/lib/format';
-import type { Group, Meeting, Message, Person, Self } from '@/lib/types';
+import type { Message, Person } from '@/lib/types';
 import { loadMessages, useChat } from './api';
 
 export default function GroupDetail() {
@@ -20,10 +21,10 @@ export default function GroupDetail() {
 function GroupContent({ id, uid }: { id: string; uid: string | null }) {
   const colors = useColors();
   const insets = useSafeAreaInsets();
-  const self = useData<Self>('self');
+  const self = useData('self');
   const flags = useExperienceFlags();
-  const group = useData<Group | null>('group', { id }, Boolean(id), 15000);
-  const meetings = useData<Meeting[]>('meetings', {}, Boolean(group.data?.id), 15000);
+  const group = useData('group', { id }, Boolean(id), 15000);
+  const meetings = useData('meetings', {}, Boolean(group.data?.id), 15000);
   const chat = useChat(id, Boolean(group.data?.activatedAt));
   const update = useCommand();
   const [text, setText] = useState('');
@@ -35,13 +36,15 @@ function GroupContent({ id, uid }: { id: string; uid: string | null }) {
   const [settings, setSettings] = useState(false);
   const [leave, setLeave] = useState(false);
   const [candidateOffset, setCandidateOffset] = useState(0);
+  const [invitee, setInvitee] = useState<Person>();
   const list = useRef<FlatList<Message>>(null);
   const historyGeneration = useRef(0);
   const revisionSeen = useRef<number | undefined>(undefined);
   const hasRoom = Boolean(group.data && !['EXPIRED', 'DISBANDED'].includes(group.data.status)
     && group.data.memberCount + group.data.pendingCount < 6);
   const canInvite = hasRoom && self.data?.socialMode === 'E';
-  const candidates = useData<Person[]>('group_candidates', { id, offset: candidateOffset }, settings && canInvite);
+  const candidates = useData('group_candidates', { id, offset: candidateOffset }, settings && canInvite);
+  const preflight = useGroupPreflight(invitee ? [invitee.id] : [], settings && canInvite && Boolean(invitee), id);
   const activated = Boolean(group.data?.activatedAt);
   const member = Boolean(group.data?.id);
   const revision = useQuery({
@@ -105,7 +108,7 @@ function GroupContent({ id, uid }: { id: string; uid: string | null }) {
 
   useEffect(() => {
     if (!latestMessageId || !uid) return;
-    void command('mark_read', { groupId: id }).then(() => {
+    void command({ action: 'mark_read', body: { groupId: id } }).then(() => {
       void queryClient.invalidateQueries({ queryKey: [uid, 'groups'] });
     }).catch(() => undefined);
   }, [latestMessageId, uid, id]);
@@ -173,8 +176,17 @@ function GroupContent({ id, uid }: { id: string; uid: string | null }) {
         {candidates.data?.map((person) =>
           <Row key={person.id} style={{ justifyContent: 'space-between', flexWrap: 'wrap' }}>
             <T>{person.nickname} · {person.region}</T>
-            <Button label="초대" compact variant="secondary" disabled={update.isPending} onPress={() => update.mutate({ action: 'invite', body: { groupId: id, userId: person.id } })} />
+            <Button label={invitee?.id === person.id ? '선택됨' : '이동 시간 확인'} compact variant="secondary" disabled={update.isPending || invitee?.id === person.id} onPress={() => setInvitee(person)} />
           </Row>)}
+        {invitee && <>
+          <T type="small">{invitee.nickname}님 초대</T>
+          <GroupPreflight check={preflight} />
+          <Button label="추가 초대 보내기" icon="send" busy={update.isPending}
+            disabled={Boolean(preflight.error) || preflight.data?.state !== 'ready'}
+            onPress={() => update.mutate({ action: 'invite', body: { groupId: id, userId: invitee.id } }, {
+              onSuccess: () => setInvitee(undefined), onError: () => void preflight.refetch(),
+            })} />
+        </>}
         <Row>
           {candidateOffset > 0 && <Button label="이전 후보" variant="ghost" compact onPress={() => setCandidateOffset(candidateOffset - 24)} />}
           {candidates.data?.length === 24 && <Button label="다음 후보" variant="ghost" compact onPress={() => setCandidateOffset(candidateOffset + 24)} />}

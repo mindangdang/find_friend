@@ -6,7 +6,7 @@ import { useEffect } from 'react';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { observeSession, queryClient, supabase, useApp, useData } from '@/lib/api';
 import { ThemeProvider, useColors } from '@/design/theme';
-import type { Self } from '@/lib/types';
+import { useDiscoveryRevisions } from '@/features/discovery/api';
 
 export default function Layout() {
   useEffect(observeSession, []);
@@ -19,8 +19,9 @@ function Routes() {
   const colors = useColors();
   const ready = useApp((state) => state.ready);
   const uid = useApp((state) => state.uid);
-  const self = useData<Self>('self');
+  const self = useData('self');
   const active = self.data?.active;
+  useDiscoveryRevisions(uid, active);
   useEffect(() => {
     if (!uid || !active) return;
     const channel = supabase.channel(`privacy:${uid}`).on('postgres_changes', {

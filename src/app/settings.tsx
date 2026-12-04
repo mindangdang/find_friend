@@ -9,15 +9,15 @@ import { useCommand, useData } from '@/lib/api';
 import { mockMode, supportsPush } from '@/lib/config';
 import { dateLabel, depositLabels, won } from '@/lib/format';
 import { enablePush } from '@/lib/push';
-import type { Block, Deposit, Self, SocialMode } from '@/lib/types';
+import type { SocialMode } from '@/lib/types';
 
 export default function Settings() {
   const colors = useColors();
   const { section } = useLocalSearchParams<{ section: string }>();
-  const self = useData<Self>('self');
+  const self = useData('self');
   const update = useCommand();
-  const deposits = useData<Deposit[]>('deposits', {}, section === 'deposits');
-  const blocks = useData<Block[]>('blocks', {}, section === 'blocks');
+  const deposits = useData('deposits', {}, section === 'deposits');
+  const blocks = useData('blocks', {}, section === 'blocks');
   const [chosenMode, chooseMode] = useState<SocialMode>();
   const [confirm, setConfirm] = useState(false);
   const [pushBusy, setPushBusy] = useState(false);

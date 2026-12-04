@@ -5,7 +5,7 @@ import { idSchema, timeSchema, type RpcBody } from '@/infrastructure/supabase/co
 import { rpcOutput } from '@/infrastructure/supabase/rpc';
 import { queryClient } from '@/lib/api';
 
-export const lightningActivities = ['food', 'coffee', 'fitness', 'run', 'pc', 'walk', 'movie', 'study', 'other'] as const;
+export const lightningActivities = ['food', 'coffee', 'fitness', 'run', 'pc', 'walk', 'movie', 'study', 'popup', 'other'] as const;
 const invitationLabels = { INVITED: '응답 대기', ACCEPTED: '수락', DECLINED: '거절', WITHDRAWN: '참석 취소', EXPIRED: '응답 만료' } as const;
 export const lightningLabels = { PENDING: '응답 대기', CONFIRMED: '성립', COMPLETED: '만남 완료', CANCELLED: '취소됨', EXPIRED: '기간 만료' } as const;
 export { invitationLabels };
@@ -15,6 +15,9 @@ const card = z.object({
   activity: z.enum(lightningActivities), venueId: idSchema, venue: z.string(), address: z.string(), note: z.string().nullable(),
   cost: z.int().nonnegative().nullable(), startsAt: timeSchema, respondBy: timeSchema, now: timeSchema,
   myStatus: status.nullable(), affirmed: z.boolean(),
+  participants: z.array(z.object({
+    id: idSchema, nickname: z.string(), photo: z.string(), role: z.enum(['HOST', 'CONFIRMED', 'CANDIDATE']),
+  })).min(1).max(6),
   invitees: z.array(z.object({ id: idSchema, nickname: z.string(), status })).max(5),
 });
 const groups = z.array(z.object({ id: idSchema, name: z.string() }));

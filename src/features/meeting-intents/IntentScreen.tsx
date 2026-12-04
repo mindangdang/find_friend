@@ -73,7 +73,7 @@ function Editor({ me, state }: { me: Self; state: z.infer<typeof intentState> })
 }
 
 export function IntentScreen() {
-  const self = useData<Self>('self');
+  const self = useData('self');
   const intent = useIntent(self.data?.id);
   return <Screen back pageWidth={580}>
     <Heading title="만남 의사 표현" subtitle="만나고 싶은 활동과 시간을 알려 주세요." />

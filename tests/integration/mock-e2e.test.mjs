@@ -3,6 +3,7 @@ import { Buffer } from 'node:buffer';
 import { execFileSync, spawn } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { once } from 'node:events';
+import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import { createClient } from '@supabase/supabase-js';
 import { stackEnvironment } from '../../scripts/local-env.mjs';
@@ -125,6 +126,10 @@ test('로컬 Supabase 정책과 가입부터 환불까지의 흐름', { timeout:
     await denied(reference.rpc('record_identity', { uid: fixture(1), provider: 'test', ref: 'no', birthday: '2000-01-01' }), '42501');
   });
 
+  await t.test('V5.1 선택한 친구의 양방향 경로, 초대 발송과 오래된 작업 무효화', () => {
+    database(readFileSync(new URL('./group-preflight.sql', import.meta.url), 'utf8'));
+  });
+
   await t.test('V5 양방향 경계, 성별 및 만남 의사 공개 범위', async () => {
     const lookup = async (body = {}, relationship = 'new') => (await data(rpc(reference, 'friend_discovery', relationship, body))).people;
     const pick = (people, slot) => people.find(({ id }) => id === fixture(slot));
@@ -147,6 +152,9 @@ test('로컬 Supabase 정책과 가입부터 환불까지의 흐름', { timeout:
       assert.equal(pick(await lookup({}, 'met'), 3), undefined, 'Only valid co-attendance counts');
       await data(rpc(b, 'meeting_intent', 'set', { preset: 'now', intensity: 2, activity: 'coffee', scope: 'new' }));
       const listed = pick(await lookup({ intentActivity: 'coffee' }), 2);
+      const revisions = await data(reference.from('discovery_revisions').select('viewer,revision'));
+      assert.ok(revisions.length > 0 && revisions.every(({ viewer }) => viewer === fixture(1)));
+      assert.deepEqual(await data(b.from('discovery_revisions').select('viewer').eq('viewer', fixture(1))), []);
       assert.equal(listed?.intent?.intensity, 2);
       assert.ok(!('scope' in listed.intent) && !('gender' in listed) && !('point' in listed));
       assert.ok(!('gender' in await query(reference, 'profile', { id: fixture(2) })));
@@ -175,23 +183,37 @@ test('로컬 Supabase 정책과 가입부터 환불까지의 흐름', { timeout:
     await denied(rpc(reference, 'lightning_write', 'create', { ...body, recipients: [fixture(2), fixture(3)] }));
     try {
       await command(b, 'social_preferences', { mode: 'E' });
-      const made = await write(reference, 'create', body);
+      const multi = { ...body, recipients: [fixture(2), fixture(4)] };
+      const made = await write(reference, 'create', multi);
       assert.equal(made.status, 'PENDING');
-      assert.equal((await write(reference, 'create', body)).id, made.id);
+      assert.equal((await write(reference, 'create', multi)).id, made.id);
       assert.equal(await read(outsider, 'detail', { id: made.id }), null);
-      assert.deepEqual((await read(b, 'detail', { id: made.id })).invitees, []);
+      const invited = await read(b, 'detail', { id: made.id });
+      assert.deepEqual(invited.invitees, []);
+      assert.deepEqual(invited.participants.map(({ role }) => role), ['HOST', 'CANDIDATE', 'CANDIDATE']);
+      assert.ok(invited.participants.every((person) => Object.keys(person).sort().join(',') === 'id,nickname,photo,role'));
       await denied(rpc(c, 'lightning_write', 'accept', { id: made.id, version: 1 }));
       const accepted = await Promise.all([0, 1].map(() => write(b, 'accept', { id: made.id, version: 1 })));
       assert.ok(accepted.every(({ status }) => status === 'CONFIRMED'));
-      const revised = await write(reference, 'revise', { ...body, id: made.id, version: 1, preset: 'hour' });
+      assert.deepEqual((await read(extra, 'detail', { id: made.id })).participants.map(({ role }) => role),
+        ['HOST', 'CONFIRMED', 'CANDIDATE']);
+      await write(extra, 'accept', { id: made.id, version: 1 });
+      assert.equal((await query(b, 'notifications')).filter(({ title, path }) =>
+        title === '번개약속 · 새 참석자가 합류했어요' && path === '/lightning/' + made.id).length, 1);
+      const revised = await write(reference, 'revise', { ...multi, id: made.id, version: 1, preset: 'hour' });
       assert.equal(revised.status, 'PENDING');
       assert.equal(revised.version, 2);
       await denied(rpc(b, 'lightning_write', 'accept', { id: made.id, version: 1 }));
       await command(b, 'social_preferences', { mode: 'I' });
       assert.equal((await write(b, 'accept', { id: made.id, version: 2 })).status, 'CONFIRMED');
+      await write(extra, 'accept', { id: made.id, version: 2 });
       await command(reference, 'clock', { minutes: 65 });
+      await denied(rpc(reference, 'lightning_write', 'cancel', { id: made.id, version: 2 }));
       assert.equal((await write(reference, 'complete', { id: made.id, version: 2 })).status, 'CONFIRMED');
       assert.equal((await write(b, 'complete', { id: made.id, version: 2 })).status, 'COMPLETED');
+      const third = await write(extra, 'complete', { id: made.id, version: 2 });
+      assert.equal(third.status, 'COMPLETED');
+      assert.equal(third.affirmed, true);
       const later = await write(reference, 'create', { ...body, requestId: randomUUID() });
       await command(reference, 'clock', { minutes: 26 });
       assert.equal((await read(b, 'detail', { id: later.id })).status, 'EXPIRED');

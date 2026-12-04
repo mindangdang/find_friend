@@ -8,14 +8,14 @@ import { ModeOptions } from '@/components/social-mode';
 import { DemoFaceForm, LocationForm, ProfileForm } from '@/components/profile-form';
 import { command, createMockAccount, queryClient, signInSeedAccount, supabase, useApp, useCommand, useData } from '@/lib/api';
 import { appName, brandCopy, configured, mockAccounts, mockMode } from '@/lib/config';
-import type { Self, SocialMode } from '@/lib/types';
+import type { SocialMode } from '@/lib/types';
 
 export default function Onboarding() {
   const colors = useColors();
   const { accounts } = useLocalSearchParams<{ accounts?: string }>();
   const uid = useApp((state) => state.uid);
   const ready = useApp((state) => state.ready);
-  const self = useData<Self>('self');
+  const self = useData('self');
   const request = useCommand();
   const [mode, setMode] = useState<SocialMode | null>(null);
   const [started, setStarted] = useState(false);
@@ -59,7 +59,7 @@ export default function Onboarding() {
       if (uid) await supabase.auth.signOut({ scope: 'local' });
       await createMockAccount();
       if (mode) {
-        await command('social_preferences', { mode });
+        await command({ action: 'social_preferences', body: { mode } });
         await queryClient.invalidateQueries({ queryKey: [useApp.getState().uid, 'self'] });
       }
       setDemoMode(false); setAccountChanged(false); setConsent(false); setPosition(undefined);
@@ -136,8 +136,9 @@ export default function Onboarding() {
         chooseMode ? <View style={{ gap: 12 }}>
           <Heading title={brandCopy.welcomeTitle} />
           <ModeOptions value={mode} onChange={setMode} />
-          <Button label="이 방식으로 계속" icon="arrow-right" disabled={!mode} busy={request.isPending} onPress={() =>
-            request.mutate({ action: 'social_preferences', body: { mode } }, { onSuccess: () => setEditMode(false) })} />
+          <Button label="이 방식으로 계속" icon="arrow-right" disabled={!mode} busy={request.isPending} onPress={() => {
+            if (mode) request.mutate({ action: 'social_preferences', body: { mode } }, { onSuccess: () => setEditMode(false) });
+          }} />
         </View> : !state.terms ? <Card>
           <T type="h3">이용 조건 및 개인정보 안내</T>
           <T color={colors.textSecondary}>만 19세 이상부터 이용할 수 있어요. 본인 및 얼굴 인증이 필요하며 집 주소와 정확한 거주지 위치는 상대방에게 공개되지 않아요.</T>
@@ -154,7 +155,7 @@ export default function Onboarding() {
         </Card> : !state.region ? <>
           <LocationForm onChoose={setPosition} />
           <Button label="거주지 저장" icon="map-pin" disabled={!position} busy={request.isPending}
-            onPress={() => request.mutate({ action: 'set_location', body: position })} />
+            onPress={() => { if (position) request.mutate({ action: 'set_location', body: position }); }} />
         </> : <ProfileForm self={state} onSaved={() => router.replace('/')} />}
       <ErrorText error={error ?? request.error} />
       <Button label={mockMode ? '나가기 · 계정 전환' : '로그아웃'} variant="ghost" onPress={() => void run(async () => {

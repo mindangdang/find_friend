@@ -14,10 +14,10 @@ type Props = { friends: Person[]; name: string; selected: Person[]; onToggle: (f
 export function FriendSheet({ friends, name, selected, onToggle, onLightning, onClose }: Props) {
   const colors = useColors();
   const insets = useSafeAreaInsets();
-  const [visibleFriend, setVisibleFriend] = useState(friends.length === 1 ? friends[0] : undefined);
+  const [visibleFriend, setVisibleFriend] = useState(friends.length === 1 ? friends[0].id : undefined);
   const [confirmBlock, setConfirmBlock] = useState(false);
   const block = useCommand();
-  const friend = friends.find((item) => item.id === visibleFriend?.id);
+  const friend = friends.find((item) => item.id === visibleFriend);
   const active = Boolean(friend && selected.some(({ id }) => id === friend.id));
   return <Modal transparent animationType="none" visible onRequestClose={onClose}>
     <View style={styles.modal}>
@@ -27,6 +27,16 @@ export function FriendSheet({ friends, name, selected, onToggle, onLightning, on
           <T type="h3" accessibilityRole="header">{friend ? '친구 프로필' : name}</T>
           <IconButton label="닫기" name="x" onPress={onClose} />
         </Row>
+        {friends.length > 1 && <ScrollView horizontal snapToInterval={84} decelerationRate="fast"
+          accessibilityLabel="생활권 친구 사진" style={{ flexGrow: 0 }} contentContainerStyle={{ gap: 6, paddingVertical: 5 }}>
+          {friends.map((item) => <Pressable key={item.id} accessibilityRole="button"
+            accessibilityLabel={`${item.nickname} 살펴보기`} accessibilityState={{ selected: item.id === friend?.id }}
+            onPress={() => { setVisibleFriend(item.id); setConfirmBlock(false); block.reset(); }}
+            style={[styles.item, { borderColor: item.id === friend?.id ? colors.borderStrong : colors.border }]}>
+            <Avatar name={item.nickname} path={item.photo} size={48 + (item.intent?.intensity ?? 0) * 3} />
+            <T type="small" numberOfLines={1}>{item.nickname}</T>
+          </Pressable>)}
+        </ScrollView>}
         <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ gap: 12, paddingBottom: 8 }}>
           {friend ? <>
             <Row style={{ alignItems: 'flex-start' }}>
@@ -65,20 +75,12 @@ export function FriendSheet({ friends, name, selected, onToggle, onLightning, on
               }} />
             </Row>}
             {block.error ? <T type="caption">차단을 저장하지 못했어요. 다시 시도해 주세요.</T> : null}
-          </> : friends.map((item) =>
-            <Pressable key={item.id} accessibilityRole="button" accessibilityLabel={`${item.nickname} 살펴보기`}
-              onPress={() => { setVisibleFriend(item); setConfirmBlock(false); block.reset(); }} style={[styles.item, { borderColor: colors.border }]}>
-              <Avatar name={item.nickname} path={item.photo} size={40} />
-              <View style={{ flex: 1 }}>
-                <T style={{ fontWeight: '700' }}>{item.nickname}</T>
-                <T color={colors.textSecondary} type="small">{item.region}{item.minutes === null ? '' : ` · 대중교통 ${item.minutes}분 이내`}</T>
-              </View>
-            </Pressable>)}
+          </> : <T type="small" color={colors.textSecondary}>사진을 눌러 친구 프로필을 살펴보세요.</T>}
         </ScrollView>
         {friend && <>
           {onLightning ? <Button label="번개약속 제안" icon="zap" onPress={() => onLightning(friend)} /> : <Button label={active ? '친구 선택 해제' : '그룹에 초대할 친구로 선택'} icon={active ? 'x' : 'check'}
             disabled={!active && selected.length >= 5} onPress={() => onToggle(friend)} />}
-          {friends.length > 1 && <Button label="이 생활권 친구 더 보기" variant="ghost" compact onPress={() => setVisibleFriend(undefined)} />}
+
         </>}
       </View>
     </View>
@@ -88,5 +90,5 @@ export function FriendSheet({ friends, name, selected, onToggle, onLightning, on
 const styles = StyleSheet.create({
   modal: { flex: 1, justifyContent: 'flex-end', alignItems: 'center' },
   sheet: { width: '100%', maxWidth: 590, maxHeight: '86%', borderWidth: 1, borderTopLeftRadius: 25, borderTopRightRadius: 25, padding: 17, gap: 8 },
-  item: { flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 58, borderBottomWidth: StyleSheet.hairlineWidth, paddingVertical: 7 },
+  item: { width: 78, alignItems: 'center', justifyContent: 'flex-end', gap: 5, minHeight: 90, borderWidth: 1, borderRadius: 13, padding: 6 },
 });

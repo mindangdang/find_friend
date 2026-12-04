@@ -1,7 +1,9 @@
 import { useMutation, useQuery, QueryClient } from '@tanstack/react-query';
 import { create } from 'zustand';
+import { z } from 'zod';
 import { supabase } from '@/infrastructure/supabase/client';
-import type { RpcBody } from '@/infrastructure/supabase/contracts';
+import { rpcOutput } from '@/infrastructure/supabase/rpc';
+import { commandResponse, queryResponse, type AppCommand, type AppQuery, type AppQueryBody } from './app-contract';
 import type { Person } from './types';
 import { apiKey, apiUrl, configured, mockMode } from './config';
 
@@ -33,30 +35,21 @@ export function observeSession() {
   return () => subscription.unsubscribe();
 }
 
-export type Body = RpcBody;
-export async function query<T>(action: string, body: Body = {}) {
-  const { data, error } = await supabase.rpc('app_query', { action, body });
-  if (error) throw new Error(error.code === 'P0001' ? error.message : '정보를 불러오지 못했어요. 연결 상태를 확인해 주세요.');
-  return data as T;
-}
-
-export function useData<T>(action: string, body: Body = {}, enabled = true, interval?: number) {
+export function useData<Action extends AppQuery>(action: Action, body?: AppQueryBody<NoInfer<Action>>, enabled = true, interval?: number) {
   const uid = useApp((state) => state.uid);
-  return useQuery<T, Error>({
-    queryKey: [uid, action, body], queryFn: () => query<T>(action, body),
+  return useQuery({
+    queryKey: [uid, action, body ?? {}], queryFn: () => rpcOutput('app_query', action, body ?? {}, queryResponse[action]),
     enabled: Boolean(uid) && enabled, refetchInterval: interval,
   });
 }
 
-export async function command<T = { ok: boolean }>(action: string, body: Body = {}) {
-  const { data, error } = await supabase.rpc('app_command', { action, body });
-  if (error) throw new Error(error.code === 'P0001' ? error.message : '요청을 완료하지 못했어요. 입력 내용과 연결 상태를 확인해 주세요.');
-  return data as T;
+export function command({ action, body = {} }: AppCommand) {
+  return rpcOutput('app_command', action, body, commandResponse);
 }
 
 export function useCommand() {
   return useMutation({
-    mutationFn: ({ action, body }: { action: string; body?: Body }) => command<{ id?: string; status?: string }>(action, body),
+    mutationFn: command,
     onMutate: () => useApp.getState().uid,
     onSuccess: async (_result, { action }, uid) => {
       if (!uid || uid !== useApp.getState().uid) return;
@@ -80,7 +73,7 @@ export async function signInSeedAccount(slot: number) {
     method: 'POST', headers: { 'Content-Type': 'application/json', apikey: apiKey }, body: JSON.stringify({ slot }),
   });
   if (!response.ok) throw new Error('테스트 계정을 열지 못했어요. 로컬 Supabase를 확인해 주세요.');
-  const { hash } = await response.json() as { hash: string };
+  const { hash } = z.object({ hash: z.string().min(1) }).parse(await response.json());
   const { error } = await supabase.auth.verifyOtp({ token_hash: hash, type: 'magiclink' });
   if (error) throw new Error('테스트 계정에 로그인하지 못했어요.');
 }
