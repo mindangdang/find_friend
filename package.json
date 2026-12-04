@@ -9,7 +9,7 @@
     "start": "npm run start --workspace @dongne-friend/frontend --",
     "android": "npm run android --workspace @dongne-friend/frontend --",
     "ios": "npm run ios --workspace @dongne-friend/frontend --",
-    "web": "npm run web --workspace @dongne-friend/frontend --",
+    "web": "node scripts/dev.mjs web",
     "lint": "npm run lint --workspace @dongne-friend/frontend --",
     "typecheck": "npm run typecheck --workspace @dongne-friend/frontend --",
     "test": "npm run test:unit && node --test frontend/tests/integration/webhook.test.mjs frontend/tests/integration/native-text.test.mjs frontend/tests/integration/kakao-transit.test.mjs && node scripts/check-native-text.mjs",
@@ -22,6 +22,14 @@
     "setup:local-fixtures": "node scripts/enable-local-fixtures.mjs",
     "db:start": "node scripts/local-db.mjs start",
     "db:stop": "node scripts/local-db.mjs stop",
-    "db:status": "node scripts/local-db.mjs status"
+    "db:status": "node scripts/local-db.mjs status",
+    "ai:start": "node backend/scripts/model.mjs start",
+    "ai:stop": "node backend/scripts/model.mjs stop",
+    "ai:status": "node backend/scripts/model.mjs status",
+    "backend": "node scripts/dev.mjs backend",
+    "dev": "node scripts/dev.mjs dev",
+    "setup": "npm ci && uv sync --locked --project backend --python 3.12 && node scripts/local-db.mjs install",
+    "test:backend": "uv run --locked --project backend pytest backend/tests",
+    "test:ai:live": "DONGNE_AI_LIVE=1 uv run --locked --project backend pytest backend/tests -m live"
   }
 }
