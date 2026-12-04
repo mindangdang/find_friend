@@ -1,6 +1,6 @@
 # 테스트 실행과 결과 확인
 
-[설치와 실행](../README.md#설치와-실행)을 마친 뒤 프로젝트 폴더에서 실행합니다. 브라우저에서 직접 눌러 보려면 [세 계정 체험하기](SCENARIOS.md)를 따릅니다.
+[설치와 실행](../README.md#설치와-실행)을 마친 뒤 프로젝트 폴더에서 실행합니다. 브라우저에서 직접 눌러 보려면 [동네친구 체험 시나리오](SCENARIOS.md)를 따릅니다.
 
 ## 앱을 켜지 않고 확인
 
@@ -17,26 +17,24 @@
 
 ## 로컬 DB와 브라우저에서 확인
 
-DB 검사와 아래 브라우저 검사 세 가지는 모두 가상 그룹과 테스트 거래를 만듭니다. **각 명령을 시작하기 전에 이 프로젝트 전용 폐기 가능한 로컬 DB를 초기화합니다. 예를 들어 `npm exec --yes --package=supabase@3.5.0 -- supabase db reset --workdir <임시 스택 폴더>`를 실행합니다. 초기화하면 그 DB의 개발 데이터가 삭제됩니다.**
+DB 검사와 브라우저 검사는 테스트 그룹과 거래를 만듭니다. **개발 DB와 다른 임시 스택에서 실행합니다.** 새 임시 DB를 시작하거나 검사 사이에 임시 DB를 `npm exec --yes --package=supabase@3.5.0 -- supabase db reset --workdir <임시 스택 폴더>`로 초기화합니다. 초기화하면 지정한 DB의 데이터가 삭제됩니다.
 
-- **DB 검사**는 실행 중인 로컬 Supabase, Seed, `psql`을 사용합니다.
-- **브라우저 검사**는 위 로컬 Supabase에 연결된 Expo 웹 앱이 필요합니다. 다른 터미널에서 `npm run web`을 실행하고 `http://localhost:8081`이 열리면 테스트를 시작합니다. 기본 브라우저는 설치된 Chrome입니다.
+- **DB 검사**는 `DONGNE_TEST_STACK_DIR`로 지정한 로컬 Supabase와 `psql`을 사용합니다. 경계·동시성 검사용 계정을 검사 시작 시 추가합니다.
+- **브라우저 검사**는 임시 Supabase에 연결된 Expo 웹 앱에서 실행합니다. 기본 브라우저는 설치된 Chrome입니다.
 
 | 명령 | 실행 흐름 | 결과는 어디서 보나요? |
 | --- | --- | --- |
 | `npm run test:db` | 테스트 계정과 DB 권한으로 추천·공개 범위, 그룹 정원·동시성, 투표·예치·환불, 활동·사진·콘텐츠, 번개약속과 작업 대기열을 검사합니다. | 터미널에서 검사별 이름과 `pass`·`fail` 합계를 봅니다. 실패하면 `not ok` 바로 아래 단언과 위치를 확인합니다. |
 | `npm run test:e2e` | 세 계정으로 지도 선택 → 조합 경로 확인 → 그룹 초대·채팅 → 세 번째 투표 → 예치 실패·재시도 → 체크인·환불을 진행합니다. | `Three independent browser sessions passed`와 `V3 discovery`가 나오면 통과입니다. |
-| `DONGNE_E2E_EXPERIENCE=1 npm run test:e2e` | 활동을 저장하고 관심을 공개한 친구로 그룹을 만듭니다. 첫 만남부터 퀘스트·추억 지도·모임 준비와 두 번째 만남을 검증합니다. 운영자와 일반 계정의 운영 화면 접근도 확인합니다. | 같은 완료 문구에 `V4 activity and group experiences`가 나오면 통과입니다. |
-| `DONGNE_E2E_LIGHTNING=1 npm run test:e2e` | 활동 흐름에 만남 의사 저장·철회, 동성 필터, 기존 친구에게 번개 초대, 비대상 접근 차단, 수락·사진·취소 확인을 더합니다. | 같은 완료 문구에 `V5 intent, discovery and targeted lightning invitations`가 나오면 통과입니다. |
+| `DONGNE_E2E_LIGHTNING=1 npm run test:e2e` | 활동 저장·공개부터 두 번째 만남, 퀘스트·추억 지도·모임 준비, 운영 권한, 만남 의사와 번개 초대까지 검증합니다. | 같은 완료 문구에 `V5 intent, discovery and targeted lightning invitations`가 나오면 통과입니다. |
 
 Chrome 대신 Chromium을 쓰려면 설치 후 원하는 브라우저 테스트 앞에 `DONGNE_E2E_CHANNEL=chromium`을 붙입니다.
 
 ```bash
 npm exec --yes --package=playwright@1.65.2 -- playwright install chromium
-DONGNE_E2E_CHANNEL=chromium npm run test:e2e
 ```
 
-별도 로컬 스택에서 실행할 때는 DB 테스트에 `DONGNE_TEST_STACK_DIR`, `DONGNE_TEST_API_PORT`, `DONGNE_TEST_DB_PORT`를 지정합니다. 브라우저 테스트는 `DONGNE_E2E_URL`과 `DONGNE_E2E_API_PORT`를 사용합니다. 기본 Supabase API 포트는 54321입니다.
+DB 검사에는 `DONGNE_TEST_STACK_DIR`, `DONGNE_TEST_API_PORT`, `DONGNE_TEST_DB_PORT`를, 브라우저 검사에는 `DONGNE_E2E_URL`과 임시 Supabase의 `DONGNE_E2E_API_PORT`를 지정합니다.
 
 <details>
 <summary>기존 개발 DB와 별도로 검사하기</summary>
@@ -46,13 +44,23 @@ DONGNE_E2E_CHANNEL=chromium npm run test:e2e
 ```bash
 test_root=$(mktemp -d)
 git archive HEAD infrastructure/supabase | tar -x -C "$test_root"
+cp infrastructure/supabase/seed.sql "$test_root/infrastructure/supabase/seed.sql"
 sed -e 's/54321/59621/' -e 's/54322/59622/' -e 's/54323/59623/' \
   infrastructure/supabase/config.toml > "$test_root/infrastructure/supabase/config.toml"
+printf '%s\n' "$test_root"
 DONGNE_DEV_STACK_DIR="$test_root/infrastructure" DONGNE_DEV_API_PORT=59621 DONGNE_DEV_DB_PORT=59622 \
   DONGNE_WEB_PORT=8087 BACKEND_PORT=8007 npm run dev
 ```
 
-두 번째 터미널에서 `DONGNE_E2E_URL=http://localhost:8087 DONGNE_E2E_API_PORT=59621 npm run test:e2e`를 실행합니다. 실제 AI 검사에는 `DONGNE_E2E_URL=http://localhost:8087 DONGNE_E2E_AI_API_URL=http://127.0.0.1:8007 npm run test:e2e:ai`를 실행합니다. 다음 앱 회귀 검사 전에 첫 터미널이 만든 임시 스택의 `infrastructure` 경로를 지정해 DB를 초기화합니다. 완료 후 첫 터미널에서 `Ctrl+C`로 종료합니다.
+두 번째 터미널에서 아래 명령 중 하나를 실행합니다. DB 명령의 임시 경로는 첫 터미널의 `test_root` 경로로 바꿉니다. 다른 검사를 이어서 실행하려면 먼저 임시 DB를 초기화합니다. 완료 후 첫 터미널에서 `Ctrl+C`를 누릅니다.
+
+```bash
+test_root=/tmp/첫-터미널에-표시된-폴더
+DONGNE_TEST_STACK_DIR="$test_root/infrastructure" DONGNE_TEST_API_PORT=59621 DONGNE_TEST_DB_PORT=59622 npm run test:db
+DONGNE_E2E_URL=http://localhost:8087 DONGNE_E2E_API_PORT=59621 npm run test:e2e
+DONGNE_E2E_URL=http://localhost:8087 DONGNE_E2E_API_PORT=59621 DONGNE_E2E_LIGHTNING=1 npm run test:e2e
+DONGNE_E2E_URL=http://localhost:8087 DONGNE_E2E_AI_API_URL=http://127.0.0.1:8007 npm run test:e2e:ai
+```
 
 </details>
 
@@ -60,7 +68,7 @@ DONGNE_DEV_STACK_DIR="$test_root/infrastructure" DONGNE_DEV_API_PORT=59621 DONGN
 
 - 브라우저 테스트가 화면 진행 중 실패하면 터미널의 오류 문구와 실패 지점을 먼저 봅니다. 각 브라우저 화면은 `screenshots/local/v3/`, `v4/`, `v5/` 중 해당 모드 폴더에 `failure-session-*.png`로 저장됩니다. 폴더의 파일 시각을 보면 이번 실행에서 남긴 캡처를 구분할 수 있습니다.
 - 성공 화면도 필요하면 명령 앞에 `DONGNE_E2E_SCREENSHOTS=1`을 붙입니다. 가로 넘침 검사는 캡처 설정과 상관없이 실행됩니다. 로컬 캡처는 Git에서 제외합니다.
-- GitHub의 **Actions → App checks**에서는 `quality`에서 정적 검사·테스트·의존성 감사·비밀값 검사·번들 생성을, `local-flows`에서 DB와 세 브라우저 테스트 결과를 봅니다. 캡처가 생성되면 실행 하단 **Artifacts**에서 받습니다. [검사 설정](../.github/workflows/checks.yml)
+- GitHub의 **Actions → App checks**에서는 `quality`에서 정적 검사·테스트·의존성 감사·비밀값 검사·번들 생성을, `local-flows`에서 DB와 브라우저 두 흐름의 결과를 봅니다. 캡처가 생성되면 실행 하단 **Artifacts**에서 받습니다. [검사 설정](../.github/workflows/checks.yml)
 
 ## 로컬 AI 검사
 

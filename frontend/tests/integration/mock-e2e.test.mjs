@@ -9,9 +9,10 @@ import { createClient } from '@supabase/supabase-js';
 import { stackEnvironment } from '../../../scripts/local-env.mjs';
 
 const isolated = process.env.DONGNE_TEST_STACK_DIR;
-const env = stackEnvironment(isolated ? {
+if (!isolated) throw new Error('폐기 가능한 DB의 경로를 DONGNE_TEST_STACK_DIR에 지정해 주세요.');
+const env = stackEnvironment({
   workdir: isolated, apiPort: process.env.DONGNE_TEST_API_PORT, dbPort: process.env.DONGNE_TEST_DB_PORT,
-} : {});
+});
 const auth = { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false };
 const client = () => createClient(env.API_URL, env.PUBLISHABLE_KEY, { auth });
 const fixture = (slot) => '10000000-0000-4000-8000-' + String(slot).padStart(12, '0');
@@ -87,6 +88,7 @@ const group = (actor, id) => query(actor, 'group', { id });
 const future = async (actor, hours) => new Date(Date.parse((await query(actor, 'self')).now) + hours * hour).toISOString();
 
 test('로컬 Supabase 정책과 가입부터 환불까지의 흐름', { timeout: 120_000 }, async (t) => {
+  database(readFileSync(new URL('./fixtures.sql', import.meta.url), 'utf8'));
   const [reference, b, c, extra, outsider, admin] = await Promise.all([1, 2, 3, 4, 12, 30].map(seed));
   const a = client();
   let aId;
@@ -126,12 +128,8 @@ test('로컬 Supabase 정책과 가입부터 환불까지의 흐름', { timeout:
     await denied(reference.rpc('record_identity', { uid: fixture(1), provider: 'test', ref: 'no', birthday: '2000-01-01' }), '42501');
   });
 
-  await t.test('V5.1 선택한 친구의 양방향 경로, 초대 발송과 오래된 작업 무효화', () => {
-    database(readFileSync(new URL('./group-preflight.sql', import.meta.url), 'utf8'));
-  });
-
-  await t.test('V5.1 반복 노출과 성별 편중을 조정하면서 추천 자격을 유지한다', () => {
-    database(readFileSync(new URL('./discovery-ranking.sql', import.meta.url), 'utf8'));
+  await t.test('그룹 조합의 이동 조건과 추천 순위 경계', () => {
+    database(readFileSync(new URL('./discovery.sql', import.meta.url), 'utf8'));
   });
 
   await t.test('V5 양방향 경계, 성별 및 만남 의사 공개 범위', async () => {
@@ -176,14 +174,14 @@ test('로컬 Supabase 정책과 가입부터 환불까지의 흐름', { timeout:
     const read = (actor, action, body) => data(rpc(actor, 'lightning_read', action, body));
     const write = (actor, action, body) => data(rpc(actor, 'lightning_write', action, body));
     const verified = '20000000-0000-4000-8000-000000000004';
-    const forming = '20000000-0000-4000-8000-000000000002';
+    const unverified = await openGroup(reference, [b, c], '첫 만남 전 번개 초대 제한');
     const places = await read(reference, 'venues');
     assert.ok(places.length > 0);
     const body = { groupId: verified, recipients: [fixture(2)], venueId: places[0].id, requestId: randomUUID(),
       activity: 'coffee', preset: '30min', note: '공원 입구에서 만나요' };
     await denied(rpc(b, 'lightning_write', 'create', body));
     await rejectCommand(b, 'propose_meeting', { groupId: verified, candidates: [await future(b, 1)], title: '테스트', ...venue });
-    await denied(rpc(reference, 'lightning_write', 'create', { ...body, groupId: forming }));
+    await denied(rpc(reference, 'lightning_write', 'create', { ...body, groupId: unverified }));
     await denied(rpc(reference, 'lightning_write', 'create', { ...body, recipients: [fixture(2), fixture(3)] }));
     try {
       await command(b, 'social_preferences', { mode: 'E' });

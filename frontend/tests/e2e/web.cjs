@@ -7,7 +7,8 @@ if (!playwright) throw new Error('Start Playwright with npm run test:e2e.');
 const { chromium } = require(dirname(realpathSync(playwright)));
 const base = new URL(process.env.DONGNE_E2E_URL || 'http://localhost:8081');
 assert.ok(['localhost', '127.0.0.1'].includes(base.hostname), 'Browser tests use a local Expo server.');
-const apiPort = process.env.DONGNE_E2E_API_PORT || '54321';
+const apiPort = process.env.DONGNE_E2E_API_PORT;
+assert.ok(apiPort, 'Set DONGNE_E2E_API_PORT to the disposable Supabase API port.');
 const lightning = process.env.DONGNE_E2E_LIGHTNING === '1';
 const experience = lightning || process.env.DONGNE_E2E_EXPERIENCE === '1';
 const captureScreenshots = process.env.DONGNE_E2E_SCREENSHOTS === '1';
@@ -150,11 +151,14 @@ async function main() {
       await button(a, '위시리스트에 저장').click();
       await visible(button(a, '저장 해제'));
       await shot(a, '02-activity-detail');
-      await open(b, detail, button(b, '관심 공개 끄기'));
-      await button(b, '관심 공개 끄기').click();
-      await visible(button(b, '관심 공개에 동의'));
-      await button(b, '관심 공개에 동의').click();
-      await visible(button(b, '관심 공개 끄기'));
+      for (const page of [b, c]) {
+        await open(page, detail, heading(page, activityName));
+        if (await button(page, '위시리스트에 저장').count()) await button(page, '위시리스트에 저장').click();
+        const clearInterest = button(page, '관심 공개 끄기');
+        if (await clearInterest.count()) await clearInterest.click();
+        await button(page, '관심 공개에 동의').click();
+        await visible(clearInterest);
+      }
       await button(a, '이 활동을 같이할 친구 찾기').click();
       await visible(heading(a, '이 활동을 같이할 친구'));
       await button(a, '목록 보기').click();
@@ -180,23 +184,6 @@ async function main() {
       assert.equal(await button(a, '그룹 만들기').isDisabled(), true);
       await button(a, '목록 보기').click();
       assert.equal(await a.getByRole('checkbox', { name: '김서윤 초대 선택' }).getAttribute('aria-checked'), 'true');
-      const checkboxes = a.getByRole('checkbox', { name: /초대 선택$/ });
-      const added = [];
-      await visible(checkboxes.nth(5));
-      for (const choice of await checkboxes.all()) {
-        const label = await choice.getAttribute('aria-label');
-        if (label === '김서윤 초대 선택') continue;
-        if (added.length === 4) {
-          assert.equal(await choice.isDisabled(), true);
-          break;
-        }
-        await choice.click();
-        added.push(label.replace(/ 초대 선택$/, ''));
-      }
-      assert.equal(added.length, 4);
-      await visible(text(a, '5/5명 선택'));
-      for (const name of added) await button(a, name + ' 선택 해제').click();
-      await visible(text(a, '1/5명 선택'));
       await button(a, '지도 보기').click();
       await pickFromMap(a, '이준호');
       await shot(a, '03-map-selection');
@@ -390,8 +377,7 @@ async function main() {
       await shot(desktop, '14-activities-desktop-dark');
       await open(desktop, '/content-admin', text(desktop, '콘텐츠 운영 권한이 필요해요'));
       const operator = await makePage({ viewport: { width: 1440, height: 950 }, isMobile: false, hasTouch: false });
-      await open(operator, '/onboarding?accounts=1', button(operator, '가상 계정 30개 보기'));
-      await button(operator, '가상 계정 30개 보기').click();
+      await open(operator, '/onboarding?accounts=1', button(operator, '한여름'));
       await button(operator, '한여름').click();
       await operator.waitForURL(new URL('/', base).href);
       await open(operator, '/content-admin', heading(operator, '콘텐츠 운영'));

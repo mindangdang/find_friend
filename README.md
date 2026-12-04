@@ -36,7 +36,9 @@ npm run dev
 | AI 없이 앱만 처음 실행 | `npm ci`, `npm run db:start`, `npm run setup:local`, `npm run web` |
 | 네이티브 미리보기 | `npm run ios` 또는 `npm run android`. Android 에뮬레이터는 Expo 설정의 Supabase 호스트를 `10.0.2.2`로 지정합니다. |
 
-새 DB에는 마이그레이션과 가상 사용자 30명이 자동으로 로드됩니다. 업그레이드한 개발 DB에 가상 사용자 로그인을 열려면 해당 DB에서만 `npm run setup:local-fixtures`를 실행합니다. V5.1의 기본 로컬 DB가 있는 경우 기존 스택을 사용합니다. 이전 루트의 `.env.local`은 보존되며, Expo에서 별도 지정했던 값은 `frontend/.env.local`에 다시 설정합니다. `npm run setup:local`은 기존 프론트엔드 설정 파일을 덮어쓰지 않습니다.
+새 로컬 DB에는 체험용 계정 5개, 인증된 그룹과 정규 약속 각 1건, 예시 행사가 로드됩니다. 자동 검사 전용 계정은 [별도 테스트 DB](docs/TESTING.md#로컬-db와-브라우저에서-확인)에서 생성합니다. 업그레이드한 개발 DB에 가상 로그인을 열려면 해당 DB에서 `npm run setup:local-fixtures`를 실행합니다.
+
+V5.1의 기본 로컬 DB가 있는 경우 기존 스택을 사용합니다. 이전 루트의 `.env.local`은 보존되며, Expo에서 별도 지정했던 값은 `frontend/.env.local`에 다시 설정합니다. `npm run setup:local`은 기존 프론트엔드 설정 파일을 덮어쓰지 않습니다.
 
 ### 주소와 설정
 
@@ -51,7 +53,7 @@ npm run dev
 
 ## 체험과 테스트
 
-- [세 계정으로 체험하기](docs/SCENARIOS.md) · 지도에서 친구 고르기, 그룹 만들기, 번개약속·놀거리와 로컬 AI를 직접 써 봅니다.
+- [동네친구 체험 시나리오](docs/SCENARIOS.md) · 가입부터 그룹·약속, 놀거리, 운영자 검토와 로컬 AI까지 진행 단계와 결과를 확인합니다.
 - [테스트 실행과 결과 확인](docs/TESTING.md) · 기존 앱 회귀, 챗봇 모의 검사, 실제 Gemma 검사와 벤치마크의 실행 순서와 통과 기준을 확인합니다.
 - [V6.0 완료 보고서](docs/V6.0_REPORT.md) · 데이터 보존, 하드웨어, 실행 설정과 실제 측정 결과를 확인합니다.
 

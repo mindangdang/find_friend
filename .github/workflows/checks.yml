@@ -80,6 +80,8 @@ jobs:
           npm exec --yes --package=supabase@3.5.0 -- supabase stack start --runtime native --workdir infrastructure > "$RUNNER_TEMP/supabase-start.log" 2>&1
           npm run setup:local
       - run: npm run test:db
+        env:
+          DONGNE_TEST_STACK_DIR: infrastructure
       - name: Test Expo in Chromium
         run: |
           npm exec --yes --package=playwright@1.65.2 -- playwright install --with-deps chromium
@@ -89,17 +91,17 @@ jobs:
             sleep 2
           done
           curl --silent --fail http://localhost:8081 > /dev/null
-          for mode in base experience lightning; do
+          for mode in base lightning; do
             npm exec --yes --package=supabase@3.5.0 -- supabase db reset --workdir infrastructure > "$RUNNER_TEMP/reset-${mode}.log" 2>&1
             case "$mode" in
               base) npm run test:e2e ;;
-              experience) DONGNE_E2E_EXPERIENCE=1 npm run test:e2e ;;
               lightning) DONGNE_E2E_LIGHTNING=1 npm run test:e2e ;;
             esac
           done
         env:
           CI: 'true'
           DONGNE_E2E_CHANNEL: chromium
+          DONGNE_E2E_API_PORT: '54321'
       - uses: actions/upload-artifact@v7
         if: always()
         with:

@@ -20,9 +20,9 @@
 | --- | --- |
 | 공통 | `npm run lint`, `npm run typecheck`, `npm test` |
 | 코드 경계·가져오기 | `npm run test:structure` |
-| 서버 규칙 | 로컬 Seed에서 `npm run test:db` |
+| 서버 규칙 | 임시 로컬 DB에서 `npm run test:db` |
 | UI·이미지 등 앱 디자인 | `npm run test:mono`, 화면 렌더링 |
-| 지도·약속 흐름 | 세 계정으로 `npm run test:e2e` |
+| 지도·약속 흐름 | 임시 로컬 DB에 연결한 웹에서 `npm run test:e2e` |
 | 활동·반복 만남 기능 | 로컬 DB와 활동 브라우저 테스트 갱신 및 실행 |
 
 새 기능에는 관련 있는 정상, 경계값, 권한, 동시성 테스트를 추가합니다. [테스트 실행과 결과 확인](TESTING.md)

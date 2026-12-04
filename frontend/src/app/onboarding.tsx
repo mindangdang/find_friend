@@ -27,7 +27,6 @@ export default function Onboarding() {
   const [code, setCode] = useState('');
   const [codeSent, setCodeSent] = useState(false);
   const [position, setPosition] = useState<{ region: string; lat: number; lon: number }>();
-  const [showAll, setShowAll] = useState(false);
   const [demoMode, setDemoMode] = useState(false);
   const [accountChanged, setAccountChanged] = useState(false);
   const accountPicker = mockMode && (accounts === '1' || demoMode);
@@ -105,10 +104,9 @@ export default function Onboarding() {
         {accountPicker && <>
           <T type="h3">테스트 계정으로 전환</T>
           <Row style={{ flexWrap: 'wrap' }}>
-            {mockAccounts.slice(0, showAll ? 30 : 4).map((name, index) => <Choice key={name} label={name}
-              active={uid === '10000000-0000-4000-8000-' + String(index + 1).padStart(12, '0')} onPress={() => connectSeed(index + 1)} />)}
+            {mockAccounts.map(({ slot, name }) => <Choice key={slot} label={name}
+              active={uid === '10000000-0000-4000-8000-' + String(slot).padStart(12, '0')} onPress={() => connectSeed(slot)} />)}
           </Row>
-          <Button label={showAll ? '계정 목록 접기' : '가상 계정 30개 보기'} variant="ghost" compact onPress={() => setShowAll(!showAll)} />
           {!accounts && <Button label="시작 화면으로 돌아가기" variant="ghost" onPress={() => setDemoMode(false)} />}
         </>}
       </Card> : <Card>
