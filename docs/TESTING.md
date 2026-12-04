@@ -12,7 +12,7 @@
 | `npm test` | 단위 검사와 인증 웹훅, 카카오 경로 응답, React Native의 JSX 텍스트 규칙 | Jest와 Node 테스트 요약을 봅니다. 실패하면 해당 검사 이름과 오류가 표시됩니다. |
 | `npm run test:structure` | 코드가 서로 순환 참조하거나 기능 모듈이 화면 경로를 가져오는지 확인 | 터미널에 검사한 파일 수가 나옵니다. 실패하면 가져오기 경로를 봅니다. |
 | `npm run test:mono` | 앱 소스와 설정이 무채색을 유지하는지 확인 | 터미널에 검사한 파일 수가 나옵니다. 실패하면 색상 값과 파일을 봅니다. |
-| `npx expo-doctor` | Expo 설정과 의존성 버전이 호환되는지 확인 | 마지막 통과 건수와 실패한 항목을 봅니다. |
+| `cd frontend && npx expo-doctor` | Expo 설정과 의존성 버전이 호환되는지 확인 | 마지막 통과 건수와 실패한 항목을 봅니다. |
 | `npx expo export --platform all` | iOS·Android·웹 번들 생성 | 터미널의 내보내기 완료 메시지와 `dist/`를 봅니다. |
 
 ## 로컬 DB와 브라우저에서 확인

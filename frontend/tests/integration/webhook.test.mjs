@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { createHmac } from 'node:crypto';
 import { test } from 'node:test';
-import { verifiedBody } from '../../supabase/functions/_shared/webhook.ts';
+import { verifiedBody } from '../../../infrastructure/supabase/functions/_shared/webhook.ts';
 
 const secret = 'local-test-signature-fixture-only';
 const timestamp = '1796270400';

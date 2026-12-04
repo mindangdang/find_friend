@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { kakaoTransit } from '../../supabase/functions/_shared/kakao-transit.ts';
+import { kakaoTransit } from '../../../infrastructure/supabase/functions/_shared/kakao-transit.ts';
 
 const from = { lat: 37.56, lon: 126.92 };
 const to = { lat: 37.58, lon: 127.01 };
@@ -37,7 +37,7 @@ test('Kakao route failure, quota and malformed results do not invent travel time
 });
 
 test('route batches deduplicate leases and isolate stale or failing directions', async () => {
-  const { processTransitBatch } = await import('../../supabase/functions/_shared/transit-worker.ts');
+  const { processTransitBatch } = await import('../../../infrastructure/supabase/functions/_shared/transit-worker.ts');
   const id = (n) => '10000000-0000-4000-8000-' + String(n).padStart(12, '0');
   const jobs = Array.from({ length: 5 }, (_, n) => ({
     fromId: id(n + 1), toId: id(99), fromRevision: id(100), toRevision: id(101), leaseId: id(n + 200),

@@ -40,16 +40,27 @@ yarn-error.*
 example
 
 # generated native folders
-/ios
-/android
+/frontend/ios
+/frontend/android
 
 # Runtime and native build output
+/supabase
 .env
 .env.*
 !.env.example
-supabase/.temp/
-supabase/.branches/
+/infrastructure/supabase/.temp/
+/infrastructure/supabase/.branches/
 coverage/
+/backend/models/
+/backend/.local/
+*.gguf
+*.safetensors
+*.pyc
+.mypy_cache/
+.venv/
+__pycache__/
+.pytest_cache/
+.ruff_cache/
 
 # Local editor and OS files
 Thumbs.db

@@ -3,9 +3,9 @@
 ## Expo
 
 - Expo와 React Native 화면은 모바일, 성능, iOS·Android·웹 호환성을 우선합니다. Expo, EAS, React Native API를 바꾸기 전에 `package.json`에서 Expo 메이저 버전을 보고 같은 버전 문서를 읽습니다. 추가 API는 공식 문서 색인에서 찾습니다. [프로젝트 SDK 58](https://docs.expo.dev/versions/v58.0.0/) · [Expo 문서 색인](https://docs.expo.dev/llms.txt)
-- 패키지는 Expo 권장 모듈과 설치된 스킬을 먼저 확인하고, `npx expo install <package>`으로 추가합니다. 버전 불일치는 `npx expo-doctor`와 `npx expo install --fix`로 확인·해결합니다. `bun.lock`이 있는 환경에서는 `npx` 대신 `bunx`를 씁니다.
-- 화면 진입은 Expo Router의 `src/app`과 `_layout.tsx`에 둡니다. `Link`, `router`, `useLocalSearchParams`는 `expo-router`에서 가져옵니다. 화면 상태, API 계약과 도메인 로직은 `src/features`에 둡니다. [Expo Router](https://docs.expo.dev/router/introduction.md)
-- `ios/`, `android/`는 Continuous Native Generation을 따릅니다. 네이티브 설정은 `app.json`과 설정 플러그인에서 관리합니다. Expo Go에 없는 모듈은 `npx expo run:ios`, `npx expo run:android` 또는 EAS 개발 빌드에서 실행합니다.
+- Expo CLI는 `frontend/`에서 실행합니다. 패키지는 Expo 권장 모듈과 설치된 스킬을 먼저 확인하고, `npx expo install <package>`으로 추가합니다. 버전 불일치는 `npx expo-doctor`와 `npx expo install --fix`로 확인·해결합니다. `bun.lock`이 있는 환경에서는 `npx` 대신 `bunx`를 씁니다.
+- 화면 진입은 Expo Router의 `frontend/src/app`과 `_layout.tsx`에 둡니다. `Link`, `router`, `useLocalSearchParams`는 `expo-router`에서 가져옵니다. 화면 상태, API 계약과 도메인 로직은 `frontend/src/features`에 둡니다. [Expo Router](https://docs.expo.dev/router/introduction.md)
+- `frontend/ios/`, `frontend/android/`는 Continuous Native Generation을 따릅니다. 네이티브 설정은 `frontend/app.json`과 설정 플러그인에서 관리합니다. Expo Go에 없는 모듈은 `npx expo run:ios`, `npx expo run:android` 또는 EAS 개발 빌드에서 실행합니다.
 - 클라우드 빌드·서명·출시는 `npx eas-cli@latest build`, `npx eas-cli@latest submit`, 무선 업데이트는 `npx eas-cli@latest update`를 사용합니다. Bun 환경에서는 `bunx eas-cli`를 사용합니다. [EAS 안내](https://docs.expo.dev/eas/index.md)
 
 ## 코드와 데이터

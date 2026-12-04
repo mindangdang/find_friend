@@ -6,7 +6,7 @@ import { once } from 'node:events';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import { createClient } from '@supabase/supabase-js';
-import { stackEnvironment } from '../../scripts/local-env.mjs';
+import { stackEnvironment } from '../../../scripts/local-env.mjs';
 
 const isolated = process.env.DONGNE_TEST_STACK_DIR;
 const env = stackEnvironment(isolated ? {

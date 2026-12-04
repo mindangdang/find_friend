@@ -51,7 +51,7 @@ export function rawTextIssues(content, file = 'screen.tsx', program) {
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
-  const config = ts.getParsedCommandLineOfConfigFile('tsconfig.json', {}, { ...ts.sys, onUnRecoverableConfigFileDiagnostic: () => {} });
+  const config = ts.getParsedCommandLineOfConfigFile('frontend/tsconfig.json', {}, { ...ts.sys, onUnRecoverableConfigFileDiagnostic: () => {} });
   if (!config) throw new Error('Cannot read tsconfig.json.');
   const program = ts.createProgram(config.fileNames, config.options);
   const issues = program.getSourceFiles().filter((file) => /(?:^|\/)src\/.*\.tsx$/.test(file.fileName) && !file.fileName.includes('/node_modules/'))

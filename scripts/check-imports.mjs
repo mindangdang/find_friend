@@ -2,7 +2,7 @@ import { readdirSync, readFileSync } from 'node:fs';
 import { dirname, join, relative, resolve } from 'node:path';
 import ts from 'typescript';
 
-const root = resolve('src');
+const root = resolve('frontend/src');
 const routeRoot = join(root, 'app');
 const sourcePattern = /\.[cm]?tsx?$/;
 const platformSuffixes = ['', '.web', '.native', '.ios', '.android'];

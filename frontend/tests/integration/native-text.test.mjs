@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { rawTextIssues } from '../../scripts/check-native-text.mjs';
+import { rawTextIssues } from '../../../scripts/check-native-text.mjs';
 
 test('detects raw text and zero rendered as children of native containers', () => {
   assert.equal(rawTextIssues('<View>unexpected</View>').length, 1);

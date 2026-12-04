@@ -8,8 +8,8 @@ function filesUnder(directory) {
   });
 }
 
-const files = ['app.json', ...filesUnder('src').filter((file) => /\.(?:tsx?|css|svg)$/.test(file)),
-  ...filesUnder('assets').filter((file) => file.endsWith('.svg'))];
+const files = ['frontend/app.json', ...filesUnder('frontend/src').filter((file) => /\.(?:tsx?|css|svg)$/.test(file)),
+  ...filesUnder('frontend/assets').filter((file) => file.endsWith('.svg'))];
 const failures = [];
 const namedColors = new Set(['black', 'white', 'gray', 'grey', 'darkgray', 'darkgrey', 'lightgray', 'lightgrey',
   'dimgray', 'dimgrey', 'gainsboro', 'silver', 'transparent', 'currentcolor', 'inherit', 'none', 'initial', 'unset']);
