@@ -12,12 +12,12 @@
 | `npm test` | 단위 검사와 인증 웹훅, 카카오 경로 응답, React Native의 JSX 텍스트 규칙 | Jest와 Node 테스트 요약을 봅니다. 실패하면 해당 검사 이름과 오류가 표시됩니다. |
 | `npm run test:structure` | 코드가 서로 순환 참조하거나 기능 모듈이 화면 경로를 가져오는지 확인 | 터미널에 검사한 파일 수가 나옵니다. 실패하면 가져오기 경로를 봅니다. |
 | `npm run test:mono` | 앱 소스와 설정이 무채색을 유지하는지 확인 | 터미널에 검사한 파일 수가 나옵니다. 실패하면 색상 값과 파일을 봅니다. |
-| `npx expo-doctor` | Expo 설정과 의존성 버전이 호환되는지 확인 | 마지막 통과 건수와 실패한 항목을 봅니다. |
-| `npx expo export --platform all` | iOS·Android·웹 번들 생성 | 터미널의 내보내기 완료 메시지와 `dist/`를 봅니다. |
+| `cd frontend && npx expo-doctor` | Expo 설정과 의존성 버전이 호환되는지 확인 | 마지막 통과 건수와 실패한 항목을 봅니다. |
+| `cd frontend && npx expo export --platform all` | iOS·Android·웹 번들 생성 | 터미널의 내보내기 완료 메시지와 `dist/`를 봅니다. |
 
 ## 로컬 DB와 브라우저에서 확인
 
-DB 검사와 아래 브라우저 검사 세 가지는 모두 가상 그룹과 테스트 거래를 만듭니다. **각 명령을 시작하기 전에 이 프로젝트 전용 폐기 가능한 로컬 DB를 [초기화](../README.md#설치와-실행)합니다. 초기화하면 그 DB의 개발 데이터가 삭제됩니다.**
+DB 검사와 아래 브라우저 검사 세 가지는 모두 가상 그룹과 테스트 거래를 만듭니다. **각 명령을 시작하기 전에 이 프로젝트 전용 폐기 가능한 로컬 DB를 초기화합니다. 예를 들어 `npm exec --yes --package=supabase@3.5.0 -- supabase db reset --workdir <임시 스택 폴더>`를 실행합니다. 초기화하면 그 DB의 개발 데이터가 삭제됩니다.**
 
 - **DB 검사**는 실행 중인 로컬 Supabase, Seed, `psql`을 사용합니다.
 - **브라우저 검사**는 위 로컬 Supabase에 연결된 Expo 웹 앱이 필요합니다. 다른 터미널에서 `npm run web`을 실행하고 `http://localhost:8081`이 열리면 테스트를 시작합니다. 기본 브라우저는 설치된 Chrome입니다.
@@ -38,8 +38,37 @@ DONGNE_E2E_CHANNEL=chromium npm run test:e2e
 
 별도 로컬 스택에서 실행할 때는 DB 테스트에 `DONGNE_TEST_STACK_DIR`, `DONGNE_TEST_API_PORT`, `DONGNE_TEST_DB_PORT`를 지정합니다. 브라우저 테스트는 `DONGNE_E2E_URL`과 `DONGNE_E2E_API_PORT`를 사용합니다. 기본 Supabase API 포트는 54321입니다.
 
+<details>
+<summary>기존 개발 DB와 별도로 검사하기</summary>
+
+다음 예시는 새 임시 DB와 웹을 시작합니다. 루트에서 실행하고 첫 터미널을 열어 둡니다.
+
+```bash
+test_root=$(mktemp -d)
+git archive HEAD infrastructure/supabase | tar -x -C "$test_root"
+sed -e 's/54321/59621/' -e 's/54322/59622/' -e 's/54323/59623/' \
+  infrastructure/supabase/config.toml > "$test_root/infrastructure/supabase/config.toml"
+DONGNE_DEV_STACK_DIR="$test_root/infrastructure" DONGNE_DEV_API_PORT=59621 DONGNE_DEV_DB_PORT=59622 \
+  DONGNE_WEB_PORT=8087 BACKEND_PORT=8007 npm run dev
+```
+
+두 번째 터미널에서 `DONGNE_E2E_URL=http://localhost:8087 DONGNE_E2E_API_PORT=59621 npm run test:e2e`를 실행합니다. 실제 AI 검사에는 `DONGNE_E2E_URL=http://localhost:8087 DONGNE_E2E_AI_API_URL=http://127.0.0.1:8007 npm run test:e2e:ai`를 실행합니다. 다음 앱 회귀 검사 전에 첫 터미널이 만든 임시 스택의 `infrastructure` 경로를 지정해 DB를 초기화합니다. 완료 후 첫 터미널에서 `Ctrl+C`로 종료합니다.
+
+</details>
+
 ## 실패 확인과 캡처
 
 - 브라우저 테스트가 화면 진행 중 실패하면 터미널의 오류 문구와 실패 지점을 먼저 봅니다. 각 브라우저 화면은 `screenshots/local/v3/`, `v4/`, `v5/` 중 해당 모드 폴더에 `failure-session-*.png`로 저장됩니다. 폴더의 파일 시각을 보면 이번 실행에서 남긴 캡처를 구분할 수 있습니다.
 - 성공 화면도 필요하면 명령 앞에 `DONGNE_E2E_SCREENSHOTS=1`을 붙입니다. 가로 넘침 검사는 캡처 설정과 상관없이 실행됩니다. 로컬 캡처는 Git에서 제외합니다.
 - GitHub의 **Actions → App checks**에서는 `quality`에서 정적 검사·테스트·의존성 감사·비밀값 검사·번들 생성을, `local-flows`에서 DB와 세 브라우저 테스트 결과를 봅니다. 캡처가 생성되면 실행 하단 **Artifacts**에서 받습니다. [검사 설정](../.github/workflows/checks.yml)
+
+## 로컬 AI 검사
+
+| 명령 | 무엇을 확인하나요? | 어떻게 진행하고 확인하나요? |
+| --- | --- | --- |
+| `npm run test:backend` | 인증·Origin, 요청 검증, 토큰 한도, 스트림·장애·취소·동시 처리 | `npm run setup` 후 실행합니다. pytest가 항목별 실패 원인과 통과 건수를 표시합니다. 모의 모델을 사용합니다. |
+| `npm run test:ai:live` | 실제 Gemma 토큰 한도, 한국어 SSE와 취소 후 복구 | `npm run ai:start` 후 실행합니다. pytest의 `live` 테스트 두 개가 통과해야 합니다. 이 검사는 Supabase 인증을 모의 처리합니다. |
+| `npm run test:e2e:ai` | 웹 진입, 스트리밍과 후속 질문, 복사, 중지·새 대화, 모델 재시작·재시도, 모바일 | 폐기 가능한 로컬 DB에 `npm run dev`로 연결한 뒤 별도 터미널에서 실행합니다. 브라우저가 모델을 종료·재시작하므로 공유 중인 모델에서는 실행을 피합니다. 마지막 `Real Gemma browser passed`가 통과 기준입니다. |
+| `npm run ai:bench` | 첫 토큰 지연과 전체 시간, 처리량, RAM, 두 건의 대기와 취소 자원 회수 | 모델을 켜고 다른 대화가 없을 때 실행합니다. 터미널의 JSON에서 단일·후속·동시·취소 측정값을 봅니다. |
+
+별도 스택으로 `dev`를 실행할 때 `DONGNE_DEV_STACK_DIR`, `DONGNE_DEV_API_PORT`, `DONGNE_DEV_DB_PORT`를 사용합니다. 웹·FastAPI 기본 포트를 바꿨으면 E2E 실행 시 `DONGNE_E2E_URL`과 `DONGNE_E2E_AI_API_URL`도 맞춥니다.

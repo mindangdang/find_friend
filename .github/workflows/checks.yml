@@ -40,7 +40,24 @@ jobs:
           tar -xzf "$gitleaks_archive" gitleaks
           "$RUNNER_TEMP/gitleaks" git --redact "$GITHUB_WORKSPACE"
       - run: npx expo-doctor
+        working-directory: frontend
       - run: npx expo export --platform all
+        working-directory: frontend
+  ai-gateway:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+      - run: python -m pip install uv==0.13.10
+      - run: uv sync --locked --project backend --python 3.12
+      - run: uv run --locked --project backend ruff check backend
+      - run: uv run --locked --project backend ruff format --check backend
+      - run: uv run --locked --project backend pytest backend/tests
   local-flows:
     runs-on: ubuntu-24.04
     timeout-minutes: 25
@@ -59,8 +76,8 @@ jobs:
             sudo apt-get update
             sudo apt-get install -y postgresql-client
           fi
-          npm exec --yes --package=supabase@3.5.0 -- supabase stack install --runtime native > "$RUNNER_TEMP/supabase-install.log" 2>&1
-          npm exec --yes --package=supabase@3.5.0 -- supabase stack start --runtime native > "$RUNNER_TEMP/supabase-start.log" 2>&1
+          npm exec --yes --package=supabase@3.5.0 -- supabase stack install --runtime native --workdir infrastructure > "$RUNNER_TEMP/supabase-install.log" 2>&1
+          npm exec --yes --package=supabase@3.5.0 -- supabase stack start --runtime native --workdir infrastructure > "$RUNNER_TEMP/supabase-start.log" 2>&1
           npm run setup:local
       - run: npm run test:db
       - name: Test Expo in Chromium
@@ -73,7 +90,7 @@ jobs:
           done
           curl --silent --fail http://localhost:8081 > /dev/null
           for mode in base experience lightning; do
-            npm exec --yes --package=supabase@3.5.0 -- supabase db reset > "$RUNNER_TEMP/reset-${mode}.log" 2>&1
+            npm exec --yes --package=supabase@3.5.0 -- supabase db reset --workdir infrastructure > "$RUNNER_TEMP/reset-${mode}.log" 2>&1
             case "$mode" in
               base) npm run test:e2e ;;
               experience) DONGNE_E2E_EXPERIENCE=1 npm run test:e2e ;;

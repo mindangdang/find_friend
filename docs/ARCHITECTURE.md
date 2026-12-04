@@ -4,12 +4,12 @@
 
 | 위치 | 하는 일 |
 | --- | --- |
-| `src/app` | Expo Router 화면 진입과 파라미터 연결 |
-| `src/features` | 친구 탐색, 그룹, 채팅, 정규·번개약속, 활동과 반복 만남의 화면·상태·API 계약 |
-| `src/components`, `src/design` | 공통 컴포넌트와 라이트·다크 디자인 토큰 |
-| `src/infrastructure/supabase`, `src/lib/app-contract.ts` | Supabase 클라이언트, 생성된 공개 DB 타입과 Zod 응답 검증 |
-| `supabase/migrations` | DB 스키마, RPC, 행 단위 접근 정책(RLS), 정기 작업 |
-| `supabase/functions` | 인증 웹훅, 경로 조회, 푸시, 콘텐츠 수집, 그룹 사진 처리 |
+| `frontend/src/app` | Expo Router 화면 진입과 파라미터 연결 |
+| `frontend/src/features` | 친구 탐색, 그룹, 채팅, 정규·번개약속, 활동과 반복 만남의 화면·상태·API 계약 |
+| `frontend/src/components`, `frontend/src/design` | 공통 컴포넌트와 라이트·다크 디자인 토큰 |
+| `frontend/src/infrastructure/supabase`, `frontend/src/lib/app-contract.ts` | Supabase 클라이언트, 생성된 공개 DB 타입과 Zod 응답 검증 |
+| `infrastructure/supabase/migrations` | DB 스키마, RPC, 행 단위 접근 정책(RLS), 정기 작업 |
+| `infrastructure/supabase/functions` | 인증 웹훅, 경로 조회, 푸시, 콘텐츠 수집, 그룹 사진 처리 |
 
 앱은 공개 키로 Supabase에 접속합니다. JWT와 RLS로 데이터를 제한하고, 서버 함수가 상태 변경과 결제를 처리합니다. TanStack Query는 읽기 결과를 계정별로 캐시하고 Zustand는 세션과 화면 선택을 관리합니다. 계정이 바뀌면 기존 캐시와 선택을 비웁니다.
 
@@ -32,9 +32,9 @@
 ## 개인정보와 외부 연동
 
 - 실제 거주·원본 체크인 좌표를 다른 사용자나 분석 이벤트에 전달하지 않습니다. 거주지는 서버 제한 데이터이며, 체크인은 서버에서 거리를 판정한 뒤 결과와 시각을 저장합니다. 지도는 공개 생활권과 공개 장소를 사용합니다. 추천 갱신 신호에는 다른 후보의 신원을 싣지 않습니다.
-- 추천 점수는 이동 시간, 공통 관심사, 나이, 공개 만남 의사와 최근 노출 이력을 반영합니다. 세부 기준은 최신 마이그레이션에서 관리합니다. [추천 SQL](../supabase/migrations/202612040024_discovery_fairness.sql)
-- 경로 요청은 서버 워커가 처리합니다. 선택한 그룹 조합에 우선순위를 주고 호출 전후에 동의, 위치 개정과 작업 토큰을 검증합니다. 성공 캐시는 24시간, 경로 없음은 2시간이며 2분 간격으로 최대 6방향, 하루 300방향을 예약합니다. [경로 워커 SQL](../supabase/migrations/202612040022_transit_worker.sql)
-- 프로필 사진에는 접근을 확인한 뒤 단기 서명 URL을 발급합니다. 본인·얼굴 인증은 분리된 서명 웹훅을 사용합니다. 중계 서버가 사업자의 원본 서명과 세션 매핑을 검증합니다. [제공자 계약](../supabase/functions/_shared/providers.ts)
+- 추천 점수는 이동 시간, 공통 관심사, 나이, 공개 만남 의사와 최근 노출 이력을 반영합니다. 세부 기준은 최신 마이그레이션에서 관리합니다. [추천 SQL](../infrastructure/supabase/migrations/202612040024_discovery_fairness.sql)
+- 경로 요청은 서버 워커가 처리합니다. 선택한 그룹 조합에 우선순위를 주고 호출 전후에 동의, 위치 개정과 작업 토큰을 검증합니다. 성공 캐시는 24시간, 경로 없음은 2시간이며 2분 간격으로 최대 6방향, 하루 300방향을 예약합니다. [경로 워커 SQL](../infrastructure/supabase/migrations/202612040022_transit_worker.sql)
+- 프로필 사진에는 접근을 확인한 뒤 단기 서명 URL을 발급합니다. 본인·얼굴 인증은 분리된 서명 웹훅을 사용합니다. 중계 서버가 사업자의 원본 서명과 세션 매핑을 검증합니다. [제공자 계약](../infrastructure/supabase/functions/_shared/providers.ts)
 - 개발용 인증·위치·결제·경로와 가상 시계는 로컬 Seed 및 개발용 루프백 앱에서만 사용합니다. 가상 콘텐츠 출처와 수집 작업은 개발 DB에서만 켭니다. 실제 결제와 개인 정보 전송은 승인된 연동에서 실행합니다. [출시 체크리스트](PRODUCTION_CHECKLIST.md)
 
 ## DB 타입 갱신
@@ -42,6 +42,15 @@
 로컬 DB에 마이그레이션을 적용한 뒤 프로젝트 폴더에서 실행합니다.
 
 ```bash
-npm exec --yes --package=supabase@3.5.0 -- supabase gen types typescript --schema public > src/infrastructure/supabase/database.types.ts
-npm exec --yes --package=oxfmt -- oxfmt src/infrastructure/supabase/database.types.ts
+npm exec --yes --package=supabase@3.5.0 -- supabase gen types typescript --workdir infrastructure --schema public > frontend/src/infrastructure/supabase/database.types.ts
+npm exec --yes --package=oxfmt -- oxfmt frontend/src/infrastructure/supabase/database.types.ts
 ```
+
+## 로컬 AI
+
+1. 개발 웹의 놀거리에서 동네친구 AI를 엽니다. 기존 Supabase 세션 토큰으로 FastAPI를 호출합니다.
+2. FastAPI가 개발 웹 Origin과 Supabase 세션을 확인합니다. 토큰 예산, 요청 크기, 시간, 동시 처리 수를 제한합니다.
+3. llama.cpp가 이 컴퓨터의 GGUF 모델을 추론합니다. FastAPI가 답변 텍스트를 SSE로 전달하며, 사용자가 중지하거나 연결을 닫으면 모델 연결을 닫습니다.
+4. 화면이 완료된 질문·답변만 다음 요청에 담습니다. 새 대화, 화면 종료, 로그아웃, 계정 변경 시 대화를 지웁니다. 토큰 한도를 넘으면 새 대화나 짧은 질문을 안내합니다.
+
+`frontend/src/features/ai`의 `protocol.ts`와 `backend/app`의 API가 JSON·SSE 계약을 정의합니다. Supabase는 기존 데이터와 앱 권한을 계속 관리합니다. FastAPI의 공개 상태 경로는 자체 상태와 모델 준비 여부만 반환합니다.

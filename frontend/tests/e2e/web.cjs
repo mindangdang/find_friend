@@ -1,0 +1,430 @@
+const assert = require('node:assert/strict');
+const { mkdirSync, realpathSync } = require('node:fs');
+const { dirname, resolve } = require('node:path');
+
+const playwright = process.env.PLAYWRIGHT_BIN;
+if (!playwright) throw new Error('Start Playwright with npm run test:e2e.');
+const { chromium } = require(dirname(realpathSync(playwright)));
+const base = new URL(process.env.DONGNE_E2E_URL || 'http://localhost:8081');
+assert.ok(['localhost', '127.0.0.1'].includes(base.hostname), 'Browser tests use a local Expo server.');
+const apiPort = process.env.DONGNE_E2E_API_PORT || '54321';
+const lightning = process.env.DONGNE_E2E_LIGHTNING === '1';
+const experience = lightning || process.env.DONGNE_E2E_EXPERIENCE === '1';
+const captureScreenshots = process.env.DONGNE_E2E_SCREENSHOTS === '1';
+const screenshots = resolve('screenshots/local', lightning ? 'v5' : experience ? 'v4' : 'v3');
+const meetingPosition = { latitude: 37.555, longitude: 126.922, accuracy: 8 };
+const button = (page, name) => page.getByRole('button', { name, exact: typeof name === 'string' }).first();
+const heading = (page, name) => page.getByRole('heading', { name, exact: true }).first();
+const text = (page, copy) => page.getByText(copy, { exact: true }).first();
+const visible = (locator) => locator.waitFor({ timeout: 30000 });
+const open = async (page, route, target) => {
+  await page.goto(new URL(route, base).href);
+  await visible(target);
+};
+
+async function shot(page, name) {
+  await page.evaluate(() => document.fonts.ready);
+  assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1), name);
+  if (captureScreenshots) {
+    await page.screenshot({ path: resolve(screenshots, name + '.png'), animations: 'disabled' });
+  }
+}
+
+async function photosReady(page, people) {
+  await page.waitForFunction((names) => names.every((name) => [...document.images].some((image) =>
+    image.alt === name + ' 프로필 사진' && image.complete && image.naturalWidth > 0)), people);
+}
+
+async function login(page, name, welcome) {
+  await open(page, '/onboarding?accounts=1', button(page, name));
+  await button(page, name).click();
+  await visible(heading(page, welcome));
+}
+
+async function pickFromMap(page, name) {
+  const markers = page.getByRole('button', { name: /, .*보기$/ });
+  await visible(markers.first());
+  for (let i = 0; i < await markers.count(); i++) {
+    const label = await markers.nth(i).getAttribute('aria-label');
+    await markers.nth(i).click();
+    await visible(button(page, '닫기'));
+    if (label.startsWith(name + ',') || await button(page, name + ' 살펴보기').count()) {
+      if (!label.startsWith(name + ',')) await button(page, name + ' 살펴보기').click();
+      await visible(heading(page, '친구 프로필'));
+      const select = button(page, '그룹에 초대할 친구로 선택');
+      await visible(select);
+      assert.equal(await select.isEnabled(), true);
+      await select.click();
+      await shot(page, '02-friend-sheet');
+      await button(page, '닫기').click();
+      return;
+    }
+    await button(page, '닫기').click();
+  }
+  throw new Error(name + ' was not shown on the map.');
+}
+
+async function main() {
+  mkdirSync(screenshots, { recursive: true });
+  const browser = await chromium.launch({ channel: process.env.DONGNE_E2E_CHANNEL || 'chrome' });
+  const errors = [];
+  const pages = [];
+  let clockPage;
+  const groupName = (experience ? 'V4 브라우저 사진 모임 ' : 'V3 브라우저 커피 모임 ') + Date.now().toString().slice(-7);
+  const activityName = '동네 겨울 사진 모임 (가상)';
+  const meetingName = experience ? activityName : 'V3 첫 커피 약속';
+  const home = '가까운 동네 친구';
+  const invites = '받은 그룹 초대';
+  const makePage = async (options = {}) => {
+    const page = await browser.newPage({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true,
+      geolocation: meetingPosition, permissions: ['geolocation'], ...options });
+    pages.push(page);
+    page.setDefaultTimeout(18000);
+    await page.route(/\/(?:functions|rest|auth)\/v1\//, (route) => {
+      const request = new URL(route.request().url());
+      if (!['localhost', '127.0.0.1'].includes(request.hostname) || request.port !== apiPort) {
+        errors.push('The Expo app is not connected to the selected local Supabase port (' + request.origin + ').');
+        return route.abort();
+      }
+      return route.continue();
+    });
+    page.on('pageerror', (error) => errors.push(error.message));
+    page.on('console', (message) => { if (message.type() === 'error') errors.push(message.text()); });
+    return page;
+  };
+  try {
+    const [a, b, c] = await Promise.all([makePage(), makePage(), makePage()]);
+    await Promise.all([login(a, '지우로 시작하기', home), login(b, '김서윤', invites), login(c, '이준호', invites)]);
+    assert.equal(await button(b, '목록 보기').count(), 0);
+    if (lightning) {
+      await visible(a.getByRole('button', { name: /, .*보기$/ }).first());
+      await b.getByRole('link', { name: '오늘 뭐 하고 싶어요?' }).click();
+      await visible(heading(b, '만남 의사 표현'));
+      await button(b, '지금도 만날 수 있어요').click();
+      await button(b, '러닝').click();
+      await button(b, '새로운 친구').click();
+      await button(b, '만남 의사 저장').click();
+      await visible(text(b, '만남 의사를 저장했어요.'));
+      await text(b, '프로필 미리보기').scrollIntoViewIfNeeded();
+      await shot(b, '18-i-meeting-intent');
+      await visible(a.getByText('러닝 할래요', { exact: true }).first());
+      await shot(a, '19-e-map-intent');
+      await button(a, '동성 친구').click();
+      await visible(a.getByRole('link', { name: '내 프로필에서 성별 설정' }));
+      await visible(text(a, '이 조건에 맞는 친구가 없어요'));
+      await shot(a, '23-same-gender-filter');
+      await button(a, '모든 성별').click();
+      await visible(a.getByText('러닝 할래요', { exact: true }).first());
+      await button(b, '공개 안 함').click();
+      await button(b, '공개 끄기').click();
+      await visible(text(b, '만남 의사를 숨겼어요.'));
+      await a.getByText('러닝 할래요', { exact: true }).first().waitFor({ state: 'hidden' });
+      await open(b, '/', heading(b, invites));
+    }
+    if (experience) {
+      await b.getByRole('link', { name: '나 지금 심심해요' }).click();
+      await button(b, '지금부터 2시간').click();
+      await button(b, '이 시간 공유하기').click();
+      await visible(button(b, '가능 시간 공유 끄기'));
+      await shot(b, '17-availability');
+      await button(a, '만날 수 있는 친구').click();
+      await visible(heading(a, '만날 수 있는 친구'));
+      await button(a, '목록 보기').click();
+      await visible(a.getByRole('checkbox', { name: '김서윤 초대 선택' }));
+      await button(b, '가능 시간 공유 끄기').click();
+      await button(b, '이 시간 공유하기').waitFor();
+      await button(a, '전체 친구 보기').click();
+      await a.getByRole('tab', { name: '놀거리', exact: true }).click();
+      await a.waitForURL('**/activities');
+      await visible(heading(a, '같이 가볼까요?'));
+      const activity = a.getByRole('link', { name: activityName });
+      await visible(activity);
+      await shot(a, '01-activity-feed');
+      await activity.click();
+      await visible(heading(a, activityName));
+      const detail = new URL(a.url()).pathname;
+      if (await button(a, '저장 해제').count()) {
+        await button(a, '저장 해제').click();
+        await visible(button(a, '위시리스트에 저장'));
+      }
+      await button(a, '위시리스트에 저장').click();
+      await visible(button(a, '저장 해제'));
+      await shot(a, '02-activity-detail');
+      await open(b, detail, button(b, '관심 공개 끄기'));
+      await button(b, '관심 공개 끄기').click();
+      await visible(button(b, '관심 공개에 동의'));
+      await button(b, '관심 공개에 동의').click();
+      await visible(button(b, '관심 공개 끄기'));
+      await button(a, '이 활동을 같이할 친구 찾기').click();
+      await visible(heading(a, '이 활동을 같이할 친구'));
+      await button(a, '목록 보기').click();
+      for (const name of ['김서윤', '이준호'])
+        await a.getByRole('checkbox', { name: name + ' 초대 선택' }).click();
+      assert.equal(await a.getByRole('checkbox', { name: / 초대 선택$/ }).count(), 2);
+      await shot(a, '03-activity-matching');
+    } else {
+      await visible(a.getByRole('button', { name: /, .*보기$/ }).first());
+      await shot(a, '01-discovery-map');
+      await button(a, '지도 확대').click();
+      await button(a, '지도 축소').click();
+      for (const filter of ['30분 이내', '60분 이내', '90분 이내', '전체']) {
+        await button(a, filter).click();
+        assert.equal(await button(a, filter).getAttribute('aria-pressed'), 'true');
+      }
+      const interests = a.getByLabel('관심사', { exact: true });
+      const running = button(interests, '러닝');
+      await running.click();
+      assert.equal(await running.getAttribute('aria-pressed'), 'true');
+      await button(interests, '모든 관심사').click();
+      await pickFromMap(a, '김서윤');
+      assert.equal(await button(a, '그룹 만들기').isDisabled(), true);
+      await button(a, '목록 보기').click();
+      assert.equal(await a.getByRole('checkbox', { name: '김서윤 초대 선택' }).getAttribute('aria-checked'), 'true');
+      const checkboxes = a.getByRole('checkbox', { name: /초대 선택$/ });
+      const added = [];
+      await visible(checkboxes.nth(5));
+      for (const choice of await checkboxes.all()) {
+        const label = await choice.getAttribute('aria-label');
+        if (label === '김서윤 초대 선택') continue;
+        if (added.length === 4) {
+          assert.equal(await choice.isDisabled(), true);
+          break;
+        }
+        await choice.click();
+        added.push(label.replace(/ 초대 선택$/, ''));
+      }
+      assert.equal(added.length, 4);
+      await visible(text(a, '5/5명 선택'));
+      for (const name of added) await button(a, name + ' 선택 해제').click();
+      await visible(text(a, '1/5명 선택'));
+      await button(a, '지도 보기').click();
+      await pickFromMap(a, '이준호');
+      await shot(a, '03-map-selection');
+    }
+    await button(a, '그룹 만들기').click();
+    await a.getByRole('textbox', { name: '그룹 이름' }).fill(groupName);
+    await visible(text(a, '모든 친구의 이동 조건이 확인됐어요.'));
+    await button(a, '그룹 초대 보내기').click();
+    await visible(heading(a, '친구 2명에게 초대를 보냈어요.'));
+    await button(a, '초대 현황 보기').click();
+    await a.waitForURL('**/group/*');
+    const groupRoute = new URL(a.url()).pathname;
+    await Promise.all([b, c].map(async (page) => {
+      await open(page, '/', text(page, groupName));
+      await text(page, groupName).locator('../..').getByRole('button', { name: '초대 수락' }).click();
+      await page.waitForURL('**' + groupRoute);
+      await visible(heading(page, groupName));
+    }));
+    await open(a, groupRoute, heading(a, '단체 채팅'));
+    await b.bringToFront();
+    await visible(b.getByRole('textbox', { name: '그룹 메시지' }));
+    const firstMessage = '약속 전에 인사해요. ' + groupName;
+    await a.getByRole('textbox', { name: '그룹 메시지' }).fill(firstMessage);
+    await button(a, '보내기').click();
+    await visible(text(b, firstMessage));
+    await shot(a, '04-group-chat');
+
+    if (experience) await button(a, '이 활동으로 약속 제안').click();
+    else {
+      await button(a, '약속 제안하기').click();
+      await a.getByRole('textbox', { name: '약속 이름' }).fill(meetingName);
+      await button(a, '가상 카페 위치 사용').click();
+    }
+    const proposal = a.waitForResponse((response) => ['propose', 'propose_meeting'].includes(response.request().postDataJSON()?.action)
+      && response.url().includes('/rest/v1/rpc/'));
+    await button(a, '일정 투표 시작').click();
+    const proposed = await proposal;
+    const proposedMeeting = await proposed.json();
+    assert.ok(proposed.ok() && proposedMeeting.id, 'Meeting proposal failed: ' + (proposedMeeting.message || proposed.status()));
+    await a.waitForURL('**/meeting/' + proposedMeeting.id);
+    const meetingRoute = new URL(a.url()).pathname;
+    const vote = '이 시간에 투표';
+    const deposit = '참석하고 보증금 예치하기';
+    await Promise.all([b, c].map((page) => open(page, meetingRoute, button(page, vote))));
+    await button(a, vote).click();
+    await button(b, vote).click();
+    await visible(text(c, '2명 선택'));
+    assert.equal(await button(c, deposit).count(), 0);
+    await shot(a, '05-meeting-vote');
+    await button(c, vote).click();
+    await Promise.all([a, b, c].map((page) => visible(button(page, deposit))));
+    await shot(a, '06-meeting-funding');
+
+    const pay = async (page, shouldFail = false) => {
+      await button(page, deposit).click();
+      await visible(heading(page, '참석 보증금'));
+      const payButton = button(page, '동의하고 테스트 보증금 예치');
+      await visible(payButton);
+      assert.equal(await payButton.isDisabled(), true);
+      await button(page, '참석과 보증금 반환 조건에 동의해요').click();
+      if (shouldFail) {
+        await shot(page, '07-deposit-consent');
+        await button(page, '실패 흐름 테스트').click();
+        await button(page, '테스트 보증금 다시 예치').click();
+      } else await payButton.click();
+      await button(page, '약속으로 돌아가기').click();
+    };
+    await pay(a, true);
+    await pay(b);
+    await visible(text(c, '2명 예치 완료 · 확정에 3명 필요'));
+    await pay(c);
+    await Promise.all([a, b, c].map((page) => visible(text(page, '약속 확정'))));
+    const checkInGroup = async () => {
+      clockPage = a;
+      await button(a, '개발용 · 약속 시간으로 이동').click();
+      await Promise.all([a, b, c].map(async (page) => {
+        await button(page, 'GPS 체크인').click();
+        await visible(heading(page, 'GPS 체크인'));
+        await button(page, '체크인 위치 확인에 동의해요').click();
+        await page.context().setGeolocation(meetingPosition);
+        await button(page, '현재 위치로 체크인').click();
+        await visible(text(page, '정상 참석이 기록됐어요. 예치한 보증금은 전액 반환됐어요.'));
+        await button(page, '약속으로 돌아가기').click();
+        await visible(text(page, '환불 완료'));
+      }));
+      await Promise.all([a, b, c].map((page) => visible(text(page, '만남 인증'))));
+    };
+    await checkInGroup();
+    await shot(a, '08-meeting-verified');
+    if (experience) {
+      await button(a, '다시 만나고 싶어요').click();
+      await button(a, '비공개 응답 보내기').click();
+      await visible(text(a, '응답을 보냈어요.'));
+      await open(a, groupRoute, button(a, '우리 그룹의 만남'));
+      await button(a, '우리 그룹의 만남').click();
+      await visible(text(a, '다음에 함께할 활동'));
+      await button(a, '이 퀘스트 시작').click();
+      await button(a, '완료 표시').click();
+      await button(a, '함께 완료했어요').click();
+      await visible(text(a, '완료'));
+      await shot(a, '09-repeat-and-quest');
+      await button(a, '추억 지도').click();
+      await a.getByRole('textbox', { name: '그룹에 남길 한 줄 기록' }).fill('골목을 함께 걸은 첫날');
+      await button(a, '공동 기록 저장').click();
+      await visible(text(a, '골목을 함께 걸은 첫날'));
+      await shot(a, '10-memory-map');
+      await button(a, '모임 준비').click();
+      await visible(text(a, '겹치는 시간'));
+      await shot(a, '11-planner');
+      await open(a, groupRoute, button(a, '이 활동으로 약속 제안'));
+      await button(a, '이 활동으로 약속 제안').click();
+      await button(a, '일정 투표 시작').click();
+      await a.waitForURL((url) => url.pathname.startsWith('/meeting/') && url.pathname !== meetingRoute);
+      const secondRoute = new URL(a.url()).pathname;
+      await Promise.all([b, c].map((page) => open(page, secondRoute, button(page, vote))));
+      await Promise.all([a, b, c].map((page) => button(page, vote).click()));
+      for (const page of [a, b, c]) await pay(page);
+      await checkInGroup();
+      await open(a, groupRoute, button(a, '우리 그룹의 만남'));
+      await button(a, '우리 그룹의 만남').click();
+      await visible(text(a, '두 번째 만남'));
+      await shot(a, '16-second-meeting');
+      if (lightning) {
+        await open(a, '/', heading(a, home));
+        await button(a, '만났던 친구').click();
+        await visible(heading(a, '만났던 친구'));
+        const pastMarkers = a.getByRole('button', { name: /, .*보기$/ });
+        await visible(pastMarkers.first());
+        await pastMarkers.first().scrollIntoViewIfNeeded();
+        await shot(a, '24-met-friends-map');
+        await button(a, '목록 보기').click();
+        const person = a.getByRole('button', { name: '김서윤 프로필 보기' });
+        await person.click();
+        await visible(heading(a, '친구 프로필'));
+        await shot(a, '25-met-friend-profile');
+        await button(a, '번개약속 제안').click();
+        await visible(heading(a, '번개약속 제안'));
+        await button(a, groupName).click();
+        await button(a, '망원한강공원').click();
+        await a.getByRole('textbox', { name: '장소 이름 또는 주소 검색' }).scrollIntoViewIfNeeded();
+        await shot(a, '20-lightning-create');
+        await button(a, '번개약속 초대 보내기').click();
+        await a.waitForURL('**/lightning/*');
+        const lightningRoute = new URL(a.url()).pathname;
+        await open(c, lightningRoute, text(c, '열 수 없는 번개약속이에요'));
+        await open(b, '/meetings?section=lightning', heading(b, '약속'));
+        await visible(text(b, '받은 번개약속'));
+        await b.getByRole('link', { name: /커피.*망원한강공원/ }).and(b.locator(`a[href="${lightningRoute}"]`)).click();
+        await visible(button(b, '번개약속 수락'));
+        await visible(heading(b, '개설자 · 수락한 친구 없음'));
+        await visible(heading(b, '함께 초대된 친구'));
+        await photosReady(b, ['지우', '김서윤']);
+        await shot(b, '21-lightning-received');
+        await button(b, '번개약속 수락').click();
+        await visible(b.getByText('성립', { exact: true }).filter({ visible: true }).first());
+        await visible(a.getByText('성립', { exact: true }).filter({ visible: true }).first());
+        await visible(heading(b, '확정 참석자 2명'));
+        await photosReady(a, ['지우', '김서윤']);
+        await shot(a, '22-lightning-confirmed');
+        assert.equal(await button(b, 'GPS 체크인').count(), 0);
+        await button(a, '번개약속 취소').click();
+        await button(a, '번개약속 취소 확인').click();
+        await visible(text(a, '취소됨'));
+      }
+      await open(a, meetingRoute, text(a, '만남 인증'));
+    }
+    await a.setViewportSize({ width: 320, height: 570 });
+    await shot(a, experience ? '12-small-meeting' : '09-small-meeting');
+
+    const desktop = await makePage({ viewport: { width: 1440, height: 950 }, isMobile: false, hasTouch: false,
+      colorScheme: 'dark', reducedMotion: 'reduce' });
+    const discoveryRpc = '**/rest/v1/rpc/friend_discovery';
+    const malformedDiscovery = (route) => route.request().postDataJSON()?.action === 'new'
+      ? route.fulfill({ json: null }) : route.fallback();
+    await desktop.route(discoveryRpc, malformedDiscovery);
+    await login(desktop, '지우로 시작하기', home);
+    await visible(button(desktop, '다시 시도'));
+    await desktop.unroute(discoveryRpc, malformedDiscovery);
+    await button(desktop, '다시 시도').click();
+    await visible(desktop.getByRole('button', { name: /, .*보기$/ }).first());
+    const zoom = button(desktop, '지도 확대');
+    await zoom.focus();
+    await desktop.keyboard.press('Enter');
+    await button(desktop, '지도 축소').click();
+    await shot(desktop, experience ? '13-discovery-desktop-dark' : '10-desktop-dark');
+    if (experience) {
+      await desktop.getByRole('tab', { name: '놀거리', exact: true }).click();
+      await desktop.waitForURL('**/activities');
+      await visible(heading(desktop, '같이 가볼까요?'));
+      await visible(desktop.getByRole('link', { name: activityName }));
+      await shot(desktop, '14-activities-desktop-dark');
+      await open(desktop, '/content-admin', text(desktop, '콘텐츠 운영 권한이 필요해요'));
+      const operator = await makePage({ viewport: { width: 1440, height: 950 }, isMobile: false, hasTouch: false });
+      await open(operator, '/onboarding?accounts=1', button(operator, '가상 계정 30개 보기'));
+      await button(operator, '가상 계정 30개 보기').click();
+      await button(operator, '한여름').click();
+      await operator.waitForURL(new URL('/', base).href);
+      await open(operator, '/content-admin', heading(operator, '콘텐츠 운영'));
+      await button(operator, '수집 작업').click();
+      await visible(text(operator, '최근 수집 결과'));
+      await button(operator, '출처').click();
+      await visible(text(operator, '등록된 출처'));
+      await shot(operator, '15-content-desk');
+    }
+    assert.deepEqual(errors, []);
+    console.log('Three independent browser sessions passed ' + (lightning ? 'V5 intent, discovery and targeted lightning invitations, including V4 flows.' : experience ? 'V4 activity and group experiences.' : 'V3 discovery, chat, voting, deposits, check-in and refunds.'));
+  } catch (error) {
+    if (errors.length) console.error(...new Set(errors));
+    for (const [index, page] of pages.entries()) {
+      await page.screenshot({ path: resolve(screenshots, `failure-session-${index + 1}.png`) }).catch(() => undefined);
+    }
+    throw error;
+  } finally {
+    try {
+      if (clockPage) {
+        const restore = button(clockPage, '현재 시간 복원');
+        await open(clockPage, '/settings?section=clock', restore);
+        const [result] = await Promise.all([
+          clockPage.waitForResponse((response) => response.url().endsWith('/rpc/app_command')
+            && response.request().postDataJSON()?.action === 'clock'),
+          restore.click(),
+        ]);
+        assert.equal(result.ok(), true, 'Local test clock restored');
+      }
+    } finally {
+      await browser.close();
+    }
+  }
+}
+
+main().catch((error) => { console.error(error.stack || error.message); process.exitCode = 1; });
