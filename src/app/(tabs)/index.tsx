@@ -57,6 +57,10 @@ function Inbox({ me }: { me: Self }) {
   return <Screen location={me.region}>
     <View style={{ gap: 7 }}>
       <ModeLink mode="I" />
+      <Card>
+        <NavRow href="/meeting-intent" title="오늘 뭐 하고 싶어요?" subtitle="만남 의사 표현" icon="clock" />
+        <NavRow href={{ pathname: '/meetings', params: { section: 'lightning' } }} title="받은 번개약속 확인" icon="zap" />
+      </Card>
       <Heading title="받은 그룹 초대" subtitle={invites.data?.length ? `${invites.data.length}개의 초대가 기다리고 있어요.` : undefined} />
     </View>
     {invites.isPending ? <Skeleton count={2} /> : invites.error ? <ErrorText error={invites.error} retry={() => void invites.refetch()} /> :

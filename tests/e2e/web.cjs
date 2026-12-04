@@ -8,8 +8,9 @@ const { chromium } = require(dirname(realpathSync(playwright)));
 const base = new URL(process.env.DONGNE_E2E_URL || 'http://localhost:8081');
 assert.ok(['localhost', '127.0.0.1'].includes(base.hostname), 'Browser tests use a local Expo server.');
 const apiPort = process.env.DONGNE_E2E_API_PORT || '54321';
-const experience = process.env.DONGNE_E2E_EXPERIENCE === '1';
-const screenshots = resolve('screenshots/local', experience ? 'v4' : 'v3');
+const lightning = process.env.DONGNE_E2E_LIGHTNING === '1';
+const experience = lightning || process.env.DONGNE_E2E_EXPERIENCE === '1';
+const screenshots = resolve('screenshots/local', lightning ? 'v5' : experience ? 'v4' : 'v3');
 const meetingPosition = { latitude: 37.555, longitude: 126.922, accuracy: 8 };
 const button = (page, name) => page.getByRole('button', { name, exact: typeof name === 'string' }).first();
 const heading = (page, name) => page.getByRole('heading', { name, exact: true }).first();
@@ -87,6 +88,24 @@ async function main() {
     const [a, b, c] = await Promise.all([makePage(), makePage(), makePage()]);
     await Promise.all([login(a, '지우로 시작하기', home), login(b, '김서윤', invites), login(c, '이준호', invites)]);
     assert.equal(await button(b, '목록 보기').count(), 0);
+    if (lightning) {
+      await b.getByRole('link', { name: '오늘 뭐 하고 싶어요?' }).click();
+      await visible(heading(b, '만남 의사 표현'));
+      await button(b, '지금도 만날 수 있어요').click();
+      await button(b, '러닝').click();
+      await button(b, '새로운 친구').click();
+      await button(b, '만남 의사 저장').click();
+      await visible(text(b, '만남 의사를 저장했어요.'));
+      await shot(b, '18-i-meeting-intent');
+      await a.reload();
+      await visible(heading(a, home));
+      await visible(a.getByText('러닝 할래요', { exact: true }).first());
+      await shot(a, '19-e-map-intent');
+      await button(b, '공개 안 함').click();
+      await button(b, '공개 끄기').click();
+      await visible(text(b, '만남 의사를 숨겼어요.'));
+      await open(b, '/', heading(b, invites));
+    }
     if (experience) {
       await b.getByRole('link', { name: '나 지금 심심해요' }).click();
       await button(b, '지금부터 2시간').click();
@@ -281,6 +300,37 @@ async function main() {
       await button(a, '우리 그룹의 만남').click();
       await visible(text(a, '두 번째 만남'));
       await shot(a, '16-second-meeting');
+      if (lightning) {
+        await open(a, '/', heading(a, home));
+        await button(a, '만났던 친구').click();
+        await button(a, '목록 보기').click();
+        const person = a.getByRole('button', { name: '김서윤 프로필 보기' });
+        await person.click();
+        await visible(heading(a, '친구 프로필'));
+        await button(a, '번개약속 제안').click();
+        await visible(heading(a, '번개약속 제안'));
+        await button(a, groupName).click();
+        await button(a, '망원한강공원').click();
+        await a.getByRole('textbox', { name: '장소 이름 또는 주소 검색' }).scrollIntoViewIfNeeded();
+        await shot(a, '20-lightning-create');
+        await button(a, '번개약속 초대 보내기').click();
+        await a.waitForURL('**/lightning/*');
+        const lightningRoute = new URL(a.url()).pathname;
+        await open(c, lightningRoute, text(c, '열 수 없는 번개약속이에요'));
+        await open(b, '/meetings?section=lightning', heading(b, '약속'));
+        await visible(text(b, '받은 번개약속'));
+        await b.getByRole('link', { name: /커피.*망원한강공원/ }).click();
+        await visible(button(b, '번개약속 수락'));
+        await shot(b, '21-lightning-received');
+        await button(b, '번개약속 수락').click();
+        await visible(text(b, '성립'));
+        await visible(text(a, '성립'));
+        await shot(a, '22-lightning-confirmed');
+        assert.equal(await button(b, 'GPS 체크인').count(), 0);
+        await button(a, '번개약속 취소').click();
+        await button(a, '번개약속 취소 확인').click();
+        await visible(text(a, '취소됨'));
+      }
       await open(a, meetingRoute, text(a, '만남 인증'));
     }
     await a.setViewportSize({ width: 320, height: 570 });
@@ -288,8 +338,8 @@ async function main() {
 
     const desktop = await makePage({ viewport: { width: 1440, height: 950 }, isMobile: false, hasTouch: false,
       colorScheme: 'dark', reducedMotion: 'reduce' });
-    const discoveryRpc = '**/rest/v1/rpc/app_query';
-    const malformedDiscovery = (route) => route.request().postDataJSON()?.action === 'discovery_map'
+    const discoveryRpc = '**/rest/v1/rpc/friend_discovery';
+    const malformedDiscovery = (route) => route.request().postDataJSON()?.action === 'new'
       ? route.fulfill({ json: null }) : route.fallback();
     await desktop.route(discoveryRpc, malformedDiscovery);
     await login(desktop, '지우로 시작하기', home);
@@ -322,7 +372,7 @@ async function main() {
       await shot(operator, '15-content-desk');
     }
     assert.deepEqual(errors, []);
-    console.log('Three independent browser sessions passed ' + (experience ? 'V4 activity and group experiences.' : 'V3 discovery, chat, voting, deposits, check-in and refunds.'));
+    console.log('Three independent browser sessions passed ' + (lightning ? 'V5 intent, discovery and targeted lightning invitations, including V4 flows.' : experience ? 'V4 activity and group experiences.' : 'V3 discovery, chat, voting, deposits, check-in and refunds.'));
   } catch (error) {
     if (errors.length) console.error(...new Set(errors));
     for (const [index, page] of pages.entries()) {

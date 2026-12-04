@@ -1,3 +1,4 @@
+import { TransitConsent } from '@/features/discovery/TransitConsent';
 import { ExperiencePreferences } from '@/features/experiences/Preferences';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
@@ -48,7 +49,8 @@ export default function Settings() {
         {mockMode ? <DemoFaceForm current={data.photo} /> : <Empty title="얼굴 인증 사업자 연결 대기 중" icon="user-check" />}</> :
       section === 'location' ? <><Heading title="거주 지역 변경" /><LocationForm initialRegion={data.region ?? ''}
         onChoose={(position) => { if (!update.isPending) update.mutate({ action: 'set_location', body: position }); }} />
-        {update.isSuccess && <T color={colors.textPrimary}>거주 지역을 저장했어요.</T>}</> :
+        {update.isSuccess && <T color={colors.textPrimary}>거주 지역을 저장했어요.</T>}
+        {data.active && !mockMode && <TransitConsent uid={data.id} />}</> :
       section === 'deposits' ? <><Heading title="보증금·환불 내역" />
         {deposits.isPending ? <Busy /> : deposits.error ? <ErrorText error={deposits.error} retry={() => void deposits.refetch()} /> :
           !deposits.data?.length ? <Empty title="아직 보증금 내역이 없어요" icon="credit-card" /> : deposits.data.map((item) =>

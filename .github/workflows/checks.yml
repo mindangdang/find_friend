@@ -72,7 +72,7 @@ jobs:
           done
           curl --silent --fail http://localhost:8081 > /dev/null
           npm run test:e2e
-          DONGNE_E2E_EXPERIENCE=1 npm run test:e2e
+          DONGNE_E2E_LIGHTNING=1 npm run test:e2e
         env:
           CI: 'true'
           DONGNE_E2E_CHANNEL: chromium

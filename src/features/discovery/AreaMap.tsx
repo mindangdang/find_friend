@@ -3,7 +3,9 @@ import { PanResponder, Pressable, StyleSheet, View, type GestureResponderEvent, 
 import { Avatar } from '@/components/photos';
 import { Icon, IconButton, Row, T, useColors } from '@/components/ui';
 import { GlassSurface } from '@/components/glass';
+import { activityLabels } from '@/features/meeting-intents/api';
 import type { Person } from '@/lib/types';
+import { KakaoBase, type MapControl, type MapPoint } from '@/features/maps/KakaoBase';
 import { SeoulBase } from '@/features/maps/SeoulBase';
 import { mapCenter, markersFor } from './model';
 
@@ -15,6 +17,8 @@ type Props = { people: Person[]; selected: Person[]; onMarker: (friends: Person[
 export function AreaMap({ people, selected, onMarker }: Props) {
   const colors = useColors();
   const [size, setSize] = useState({ width: 0, height: 0 });
+  const [publicPoints, setPublicPoints] = useState<MapPoint[]>();
+  const [control, setControl] = useState<MapControl | null>(null);
   const [zoom, setZoom] = useState(0);
   const [center, setCenter] = useState(mapCenter);
   const origin = useRef(mapCenter);
@@ -22,7 +26,7 @@ export function AreaMap({ people, selected, onMarker }: Props) {
   useLayoutEffect(() => { currentCenter.current = center; }, [center]);
   const scale = Math.min(size.width / 960, size.height / 730) * zooms[zoom];
   const viewBox = scale ? [center.x - size.width / scale / 2, center.y - size.height / scale / 2, size.width / scale, size.height / scale].join(' ') : '0 0 960 730';
-  const markers = useMemo(() => markersFor(people, scale), [people, scale]);
+  const markers = useMemo(() => markersFor(people, publicPoints ? 1 : scale, publicPoints), [people, scale, publicPoints]);
   const startPan = useCallback(() => { origin.current = currentCenter.current; }, []);
   const movePan = useCallback((_event: GestureResponderEvent, gesture: PanResponderGestureState) => {
     setCenter({ x: Math.max(190, Math.min(700, origin.current.x - gesture.dx / scale)), y: Math.max(180, Math.min(555, origin.current.y - gesture.dy / scale)) });
@@ -37,39 +41,54 @@ export function AreaMap({ people, selected, onMarker }: Props) {
 
   return <View style={[styles.board, { borderColor: colors.border, backgroundColor: colors.surfaceSubtle }]}
     onLayout={({ nativeEvent }) => setSize({ width: nativeEvent.layout.width, height: nativeEvent.layout.height })}>
-    <View style={StyleSheet.absoluteFill} {...pan.panHandlers}>
-      <SeoulBase viewBox={viewBox} />
+    <View style={StyleSheet.absoluteFill} {...(publicPoints ? {} : pan.panHandlers)}>
+      {!publicPoints && <SeoulBase viewBox={viewBox} />}
+      <KakaoBase onPositions={setPublicPoints} control={control} />
+      <View pointerEvents="box-none" style={StyleSheet.absoluteFill}>
       {scale > 0 && markers.map((marker) => {
-        const x = size.width / 2 + (marker.x - center.x) * scale;
-        const y = size.height / 2 + (marker.y - center.y) * scale;
-        if (x < 30 || y < 32 || x > size.width - 26 || y > size.height - 31) return null;
-        const single = marker.people.length === 1 ? marker.people[0] : null;
+        const x = publicPoints ? marker.x : size.width / 2 + (marker.x - center.x) * scale;
+        const y = publicPoints ? marker.y : size.height / 2 + (marker.y - center.y) * scale;
+        const single = marker.people.length === 1;
         const active = marker.people.some(({ id }) => selected.some((person) => person.id === id));
+        const face = marker.people.reduce((lead, person) =>
+          (person.intent?.intensity ?? 0) > (lead.intent?.intensity ?? 0) ? person : lead);
+        const intensity = face.intent?.intensity ?? 0;
+        const diameter = [56, 60, 66, 76][intensity];
+        const bubble = face.intent && intensity >= 2 && y > 118 && x > 56 && x < size.width - 56;
+        if (x < diameter / 2 || y < diameter / 2 || x > size.width - diameter / 2 || y > size.height - diameter / 2) return null;
         return <Pressable key={marker.x + ':' + marker.y} accessibilityRole="button"
-          accessibilityLabel={single ? `${single.nickname}, ${marker.name}에서 보기` : `${marker.name}, 친구 ${marker.people.length}명 보기`}
+          accessibilityLabel={single ? `${face.nickname}, ${marker.name}에서 보기` : `${marker.name}, 친구 ${marker.people.length}명 보기`}
+          accessibilityHint={face.intent ? `${face.nickname} · ${activityLabels[face.intent.activity]}` : undefined}
           accessibilityState={{ selected: active }} onPress={() => onMarker(marker.people, marker.name)}
-          style={[styles.marker, { left: x - 24, top: y - 24, borderColor: active ? colors.actionPrimary : colors.borderStrong,
-            borderWidth: active ? 3 : 1, backgroundColor: active && !single ? colors.actionPrimary : colors.surface }]}>
-          {single ? <Avatar name={single.nickname} path={single.photo} size={34} /> :
-            <T type="h3" color={active ? colors.actionForeground : colors.textPrimary}>{marker.people.length}</T>}
+          style={[styles.marker, { left: x - diameter / 2, top: y - diameter / 2, width: diameter, height: diameter, borderRadius: diameter / 2,
+            borderColor: active || intensity >= 2 ? colors.actionPrimary : colors.borderStrong,
+            borderWidth: active ? 3 : intensity >= 2 ? 2 : 1, backgroundColor: colors.surface }]}>
+          <Avatar name={face.nickname} path={face.photo} size={diameter - 8} />
+          {bubble && face.intent && <View pointerEvents="none" style={[styles.bubble, { backgroundColor: colors.surface, borderColor: colors.border }]}>
+            <T type="caption" numberOfLines={1}>{activityLabels[face.intent.activity]} 할래요</T>
+          </View>}
+          {!single && <View pointerEvents="none" style={[styles.count, { backgroundColor: colors.surface, borderColor: colors.borderStrong }]}>
+            <T type="caption" style={{ fontWeight: '800' }}>+{marker.people.length - 1}</T>
+          </View>}
           {active && <View style={[styles.check, { backgroundColor: colors.actionPrimary, borderColor: colors.surface }]}>
             <Icon name="check" size={11} color={colors.actionForeground} />
           </View>}
         </Pressable>;
       })}
+      </View>
     </View>
     <View pointerEvents="none" style={[styles.label, { backgroundColor: colors.surface, borderColor: colors.border }]}>
       <T type="caption" style={{ fontWeight: '800' }}>서울 생활권 지도</T>
-      <T type="caption" color={colors.textSecondary}>행정구역 경계 · 개략도</T>
+      <T type="caption" color={colors.textSecondary}>{publicPoints ? '공개 생활권' : '행정구역 경계 · 개략도'}</T>
     </View>
     <GlassSurface radius={16} style={styles.controls}>
-      <IconButton name="plus" label="지도 확대" onPress={() => setZoom(Math.min(zoom + 1, zooms.length - 1))} />
-      <IconButton name="minus" label="지도 축소" onPress={() => { setZoom(Math.max(zoom - 1, 0)); if (zoom <= 1) setCenter(mapCenter); }} />
-      <IconButton name="crosshair" label="지도 처음 위치" onPress={() => { setZoom(0); setCenter(mapCenter); }} />
+      <IconButton name="plus" label="지도 확대" onPress={() => publicPoints ? setControl({ action: 'in' }) : setZoom(Math.min(zoom + 1, zooms.length - 1))} />
+      <IconButton name="minus" label="지도 축소" onPress={() => { if (publicPoints) { setControl({ action: 'out' }); return; } setZoom(Math.max(zoom - 1, 0)); if (zoom <= 1) setCenter(mapCenter); }} />
+      <IconButton name="crosshair" label="지도 처음 위치" onPress={() => { if (publicPoints) { setControl({ action: 'reset' }); return; } setZoom(0); setCenter(mapCenter); }} />
     </GlassSurface>
-    <Row pointerEvents="none" style={[styles.credit, { backgroundColor: colors.surface }]}>
+    {!publicPoints && <Row pointerEvents="none" style={[styles.credit, { backgroundColor: colors.surface }]}>
       <T type="caption" color={colors.textSecondary}>geoBoundaries · City Population (CC BY 3.0)</T>
-    </Row>
+    </Row>}
   </View>;
 }
 
@@ -78,8 +97,11 @@ const styles = StyleSheet.create({
   label: { position: 'absolute', top: 12, left: 12, paddingHorizontal: 9, paddingVertical: 6, borderRadius: 9, borderWidth: 1 },
   credit: { position: 'absolute', bottom: 9, left: 9, borderRadius: 6, paddingHorizontal: 5 },
   controls: { position: 'absolute', right: 10, bottom: 38, padding: 2 },
-  marker: { position: 'absolute', width: 48, height: 48, borderRadius: 24, justifyContent: 'center', alignItems: 'center',
+  marker: { position: 'absolute', justifyContent: 'center', alignItems: 'center',
     boxShadow: '0 3px 12px rgba(0,0,0,0.20)' },
+  bubble: { position: 'absolute', bottom: '106%', width: 108, alignItems: 'center', borderWidth: 1,
+    borderRadius: 11, paddingHorizontal: 6, paddingVertical: 3 },
+  count: { position: 'absolute', right: -8, top: -3, paddingHorizontal: 5, borderRadius: 8, borderWidth: 1 },
   check: { position: 'absolute', bottom: -4, right: -5, borderRadius: 10, height: 18, width: 18, borderWidth: 1,
     alignItems: 'center', justifyContent: 'center' },
 });

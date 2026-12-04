@@ -1,3 +1,5 @@
+import type { IntentCard } from '@/features/meeting-intents/api';
+
 import type { z } from 'zod';
 import type { candidateSchema, participantSchema, meetingSchema, meetingStatusSchema, depositStatusSchema } from '@/features/meetings/contract';
 
@@ -6,7 +8,7 @@ export type Status = 'FORMING' | 'ACTIVE' | 'MEETING_SCHEDULED' | 'VERIFIED' | '
 export type MeetingStatus = z.infer<typeof meetingStatusSchema>;
 export type DepositStatus = z.infer<typeof depositStatusSchema>;
 export type Interest = { id: string; label: string };
-export type Person = { id: string; nickname: string; age: number; region: string; photo: string; bio: string; verified: boolean; minutes: number; interests: string[]; commonInterests: string[] };
+export type Person = { id: string; nickname: string; age: number; region: string; photo: string; bio: string; verified: boolean; minutes: number | null; interests: string[]; commonInterests: string[]; commonActivities?: string[]; intent?: IntentCard | null };
 export type Profile = Person & { inviteEligible: boolean };
 export type Self = { id: string; now: string; active: boolean; status: string; socialMode: SocialMode | null; acceptingInvites: boolean; terms: boolean; identity: boolean; face: boolean; age: number | null; admin: boolean; notificationsEnabled: boolean; nickname: string | null; photo: string | null; bio: string | null; region: string | null; gender: string | null; interests: string[] };
 export type Member = { id: string; nickname: string };

@@ -3,6 +3,7 @@ import type { Person } from '@/lib/types';
 export const timeFilters = [
   { value: 0, label: '전체' }, { value: 30, label: '30분 이내' },
   { value: 60, label: '60분 이내' }, { value: 90, label: '90분 이내' },
+  { value: 120, label: '120분 이내' }, { value: 180, label: '180분 이내' },
 ] as const;
 
 type Area = { name: string; x: number; y: number };
@@ -16,17 +17,18 @@ const zones = [
 ];
 
 export function filterPeople(people: Person[], minutes: number) {
-  return minutes ? people.filter((person) => person.minutes <= minutes) : people;
+  return minutes ? people.filter((person) => person.minutes !== null && person.minutes <= minutes) : people;
 }
 
 export function hasMapCoverage(region: string) {
   return zones.some(({ name }) => name === region);
 }
 
-export function markersFor(visible: Person[], pixelsPerUnit: number) {
+export function markersFor(visible: Person[], pixelsPerUnit: number, publicPoints?: { x: number; y: number }[]) {
+  const positioned = zones.map((zone, index) => ({ ...zone, ...publicPoints?.[index] }));
   const areas = new Map<string, Marker>();
   for (const person of visible) {
-    const area = zones.find((region) => region.name === person.region);
+    const area = positioned.find((region) => region.name === person.region);
     if (!area) continue;
     const existing = areas.get(area.name);
     if (existing) existing.people.push(person);
@@ -35,7 +37,7 @@ export function markersFor(visible: Person[], pixelsPerUnit: number) {
 
   const markers: Marker[] = [];
   for (const area of areas.values()) {
-    const nearby = markers.find((marker) => Math.hypot(marker.x - area.x, marker.y - area.y) * pixelsPerUnit < 62);
+    const nearby = markers.find((marker) => Math.hypot(marker.x - area.x, marker.y - area.y) * pixelsPerUnit < 84);
     if (nearby) {
       nearby.name = nearby.name + ' 주변';
       nearby.people.push(...area.people);

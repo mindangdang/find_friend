@@ -144,7 +144,9 @@ function GroupContent({ id, uid }: { id: string; uid: string | null }) {
     <Row style={{ flexWrap: 'wrap' }}>
       {activated && flags.data?.activities && <Button label="우리 그룹의 만남" variant="ghost" compact icon="map"
         onPress={() => router.push({ pathname: '/group-experience', params: { groupId: id } })} />}
-      {item.canChat && <Button label="약속 제안하기" variant="secondary" compact icon="calendar" onPress={() => router.push({ pathname: '/propose', params: { groupId: id } })} />}
+      {item.canChat && self.data?.socialMode === 'E' && <Button label="약속 제안하기" variant="secondary" compact icon="calendar" onPress={() => router.push({ pathname: '/propose', params: { groupId: id } })} />}
+      {item.status === 'VERIFIED' && self.data?.socialMode === 'E' && <Button label="이 그룹에서 번개약속 제안" variant="ghost" compact
+        icon="zap" onPress={() => router.push({ pathname: '/lightning-new', params: { groupId: id } })} /> }
       <Button variant="ghost" label={settings ? '채팅 보기' : '그룹 설정'} icon={settings ? 'message-circle' : 'settings'} compact onPress={() => setSettings(!settings)} />
     </Row>
     <ErrorText error={update.error} />
@@ -226,7 +228,7 @@ function GroupContent({ id, uid }: { id: string; uid: string | null }) {
           textAlign: 'center', borderWidth: StyleSheet.hairlineWidth, borderColor: colors.border, padding: 9, borderRadius: 11, marginBottom: 9,
         }}>{message.text}</T> :
         message.activityId && flags.data?.activities ? <ActivityMessage id={message.activityId} title={message.text} groupId={id}
-          canPropose={item.canChat} /> :
+          canPropose={item.canChat && self.data?.socialMode === 'E'} /> :
         <View style={{ gap: 4, marginBottom: 8, alignSelf: message.author === uid ? 'flex-end' : 'flex-start', maxWidth: '91%' }}>
           <T type="caption" color={colors.textSecondary}>{message.author === uid ? '나' : (message.name ?? '이전 구성원')} · {timeLabel(message.createdAt)}</T>
           <View style={{
