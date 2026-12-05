@@ -70,7 +70,7 @@ function Detail({ item, me }: { item: Lightning; me: Self }) {
       ? <T>내 만남 확인이 저장됐어요.</T>
       : <Button label="만났어요" busy={write.isPending} onPress={() => act('complete')} />)}
     {canShare && <Card>
-      <T type="h3">그룹 기록에 공유</T>
+      <T type="h3" accessibilityRole="header">그룹 기록에 공유</T>
       <T type="small">{item.host ? '공유하면 현재 그룹 구성원이 활동, 시간, 공개 장소를 볼 수 있어요.' :
         '개설자가 만남을 공유할 때 내 이름도 그룹 기록에 표시돼요.'}</T>
       {sharing.data !== undefined && <Button

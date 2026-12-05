@@ -34,7 +34,7 @@ export function JourneyHistory({ meetings, photosEnabled }: { meetings: JourneyM
     </Row>
     {meetings.length === 50 && <T type="caption" color={colors.textSecondary}>최근 50개 만남을 보여줘요.</T>}
     {view === 'map' && <Card>
-      <T type="h3">함께 방문한 장소</T>
+      <T type="h3" accessibilityRole="header">함께 방문한 장소</T>
       {pins.length > 0 && <>
         <View style={{ height: mapHeight, borderRadius: 14, overflow: 'hidden', backgroundColor: colors.surfaceSubtle }}
           onLayout={({ nativeEvent }) => setMapWidth(nativeEvent.layout.width)}>
@@ -84,7 +84,7 @@ function MemoryEntry({ item, photosEnabled, showMap }: { item: JourneyMemory; ph
       <Badge icon={regular ? 'calendar' : 'zap'}>{regular ? '정규 만남' : '번개약속'}</Badge>
       <Badge icon={regular ? 'check' : 'users'}>{regular ? '참여 확인' : '참여자가 완료 표시'}</Badge>
     </Row>
-    <T type="h3">{journeyTitle(item)}</T>
+    <T type="h3" accessibilityRole="header">{journeyTitle(item)}</T>
     <T type="small">{dateLabel(item.startsAt)}</T>
     {item.place ? <T>{item.place}{item.address ? ` · ${item.address}` : ''}</T> : null}
     {showMap && <Button label="지도에서 장소 보기" variant="ghost" icon="map-pin" onPress={showMap} />}

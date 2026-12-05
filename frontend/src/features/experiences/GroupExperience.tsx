@@ -33,12 +33,12 @@ export default function GroupExperience() {
     </Row>
     {view === 'memory' ? <JourneyHistory meetings={group.memoryMeetings} photosEnabled={Boolean(flags.data?.memory_photos)} /> : view === 'plan' ? <Planner groupId={groupId} /> : <>
       {group.joinedLater && <Card>
-        <T type="h3">새로 합류하셨군요!</T>
+        <T type="h3" accessibilityRole="header">새로 합류하셨군요!</T>
         <T>함께한 기록에서 모임이 주로 무엇을 했는지 알아보고, 다음 약속에 참여해 보세요.</T>
         {flags.data?.group_memories && <Button label="지난 모임 기록 보기" variant="secondary" icon="map" onPress={() => setView('memory')} />}
       </Card>}
       <Card>
-        <T type="h3">우리 그룹의 만남</T>
+        <T type="h3" accessibilityRole="header">우리 그룹의 만남</T>
         <T>개설 {dateLabel(group.createdAt)}</T>
         {group.activatedAt ? <T>활동 시작 {dateLabel(group.activatedAt)} · 활동 {group.activeDays ?? 0}일</T> : null}
         <T>검증된 만남 {group.meetings}회 · 공개 장소 {journeyPlaces(group.memoryMeetings).length}곳</T>
@@ -48,14 +48,14 @@ export default function GroupExperience() {
         {flags.data?.availability && <NavRow href={{ pathname: '/availability', params: { groupId } }} title="그룹에 가능 시간 공유" icon="clock" />}
       </Card>
       <Card>
-        <T type="h3">함께하는 친구</T>
+        <T type="h3" accessibilityRole="header">함께하는 친구</T>
         {group.commonInterests.length > 0 && <T>공통 관심사 · {group.commonInterests.join(', ')}</T>}
         {group.members.map((person) => {
           const lifestyle = person.lifestyle.flatMap(({ key, value }) => lifestyleLabel(key, value) ?? []);
           return <Row key={person.id} style={{ alignItems: 'flex-start' }}>
             <Avatar path={person.photo} name={person.name} size={46} />
             <View style={{ flex: 1, gap: 4 }}>
-              <T type="h3">{person.name}</T>
+              <T type="h3" accessibilityRole="header">{person.name}</T>
               {person.bio ? <T>{person.bio}</T> : null}
               {person.interests.length > 0 && <T type="small">{person.interests.join(', ')}</T>}
               {lifestyle.length > 0 && <T type="small">{lifestyle.join(' · ')}</T>}
@@ -64,23 +64,23 @@ export default function GroupExperience() {
         })}
       </Card>
       {group.memoryMeetings.length > 0 && <Card>
-        <T type="h3">최근 그룹 활동</T>
+        <T type="h3" accessibilityRole="header">최근 그룹 활동</T>
         {group.memoryMeetings.slice(0, 3).map((item) => <Row key={item.id} style={{ flexWrap: 'wrap' }}>
           <Badge icon={item.kind === 'regular' ? 'check' : 'zap'}>{item.kind === 'regular' ? '정규' : '번개'}</Badge>
           <T>{journeyTitle(item)} · {dateLabel(item.startsAt)}</T>
         </Row>)}
         <Button label="함께한 기록 보기" variant="ghost" onPress={() => setView('memory')} />
       </Card>}
-      {group.shared.length > 0 && <Card><T type="h3">함께 보고 있는 놀거리</T>
+      {group.shared.length > 0 && <Card><T type="h3" accessibilityRole="header">함께 보고 있는 놀거리</T>
         {group.shared.map((item) => item.available ?
           <NavRow key={item.id} href={{ pathname: '/activity/[id]', params: { id: item.id } }} title={item.title} icon="compass" /> :
           <T key={item.id}>{item.title} · 이용 종료</T>)}
       </Card>}
-      {next.data && <Card><T type="h3">다음에 함께할 활동</T>
+      {next.data && <Card><T type="h3" accessibilityRole="header">다음에 함께할 활동</T>
         <NavRow href={{ pathname: '/activity/[id]', params: { id: next.data.id } }} title={next.data.title} subtitle={next.data.summary} icon="compass" />
       </Card>}
       <ErrorText error={next.error ?? quests.error ?? write.error} />
-      {quests.data?.length ? <Card><T type="h3">이번 달 그룹 퀘스트</T>
+      {quests.data?.length ? <Card><T type="h3" accessibilityRole="header">이번 달 그룹 퀘스트</T>
         {quests.data.map((quest) => <View key={quest.id} style={{ gap: 7 }}>
           <NavRow href={{ pathname: '/activity/[id]', params: { id: quest.activityId } }} title={quest.title} subtitle={quest.description} icon="flag" />
           {quest.completedAt ? <Badge icon="check">완료</Badge> :
@@ -105,13 +105,13 @@ function Planner({ groupId }: { groupId: string }) {
   const data = result.data;
   const choice = data.activities.find((item) => item.id === activityId);
   return <>
-    <Card><T type="h3">겹치는 시간</T>
+    <Card><T type="h3" accessibilityRole="header">겹치는 시간</T>
       {data.windows.length ? data.windows.map((slot) => <T key={slot.startsAt}>{dateLabel(slot.startsAt)} ~ {dateLabel(slot.endsAt)}
         {slot.budget !== null ? ` · 1인 ${won(slot.budget)} 이하` : ''}</T>) :
         <T>세 명 이상이 공유한 시간이 겹치면 표시돼요.</T>}
       <NavRow href={{ pathname: '/availability', params: { groupId } }} title="내 가능 시간 공유" icon="clock" />
     </Card>
-    <Card><T type="h3">활동과 준비</T>
+    <Card><T type="h3" accessibilityRole="header">활동과 준비</T>
       {activityId ? <Button label="다른 활동 보기" variant="ghost" onPress={() => setActivityId(undefined)} /> :
         data.activities.map((item) => <Button key={item.id} label={`${item.title} · ${activityBudget(item)}`} variant="secondary"
           onPress={() => setActivityId(item.id)} />)}
