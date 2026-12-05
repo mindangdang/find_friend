@@ -11,8 +11,9 @@ const apiPort = process.env.DONGNE_E2E_API_PORT;
 assert.ok(apiPort, 'Set DONGNE_E2E_API_PORT to the disposable Supabase API port.');
 const lightning = process.env.DONGNE_E2E_LIGHTNING === '1';
 const experience = lightning || process.env.DONGNE_E2E_EXPERIENCE === '1';
+const social = process.env.DONGNE_E2E_SOCIAL === '1';
 const captureScreenshots = process.env.DONGNE_E2E_SCREENSHOTS === '1';
-const screenshots = resolve('screenshots/local', lightning ? 'v5' : experience ? 'v4' : 'v3');
+const screenshots = resolve('screenshots/local', social ? 'v6.1' : lightning ? 'v5' : experience ? 'v4' : 'v3');
 const meetingPosition = { latitude: 37.555, longitude: 126.922, accuracy: 8 };
 const button = (page, name) => page.getByRole('button', { name, exact: typeof name === 'string' }).first();
 const heading = (page, name) => page.getByRole('heading', { name, exact: true }).first();
@@ -65,6 +66,79 @@ async function pickFromMap(page, name) {
   throw new Error(name + ' was not shown on the map.');
 }
 
+async function socialFlow() {
+  mkdirSync(screenshots, { recursive: true });
+  const browser = await chromium.launch({ channel: process.env.DONGNE_E2E_CHANNEL || 'chrome' });
+  const viewer = await browser.newPage({ viewport: { width: 360, height: 820 }, isMobile: true, hasTouch: true, colorScheme: 'light' });
+  const author = await browser.newPage({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, colorScheme: 'dark' });
+  const desktop = await browser.newPage({ viewport: { width: 1440, height: 900 }, colorScheme: 'dark' });
+  const pages = [viewer, author, desktop];
+  const errors = [];
+  try {
+    for (const page of pages) {
+      await page.route(/\/(?:functions|rest|auth)\/v1\//, (route) => {
+        const request = new URL(route.request().url());
+        if (!['localhost', '127.0.0.1'].includes(request.hostname) || request.port !== apiPort) return route.abort();
+        return route.continue();
+      });
+      page.on('pageerror', (error) => errors.push(error.message));
+    }
+    await Promise.all([
+      login(viewer, '지우로 시작하기', '가까운 동네 친구'),
+      login(author, '김서윤', '받은 그룹 초대'),
+    ]);
+    await login(desktop, '지우로 시작하기', '가까운 동네 친구');
+    await viewer.getByRole('button', { name: '추천 조건 설정', exact: true }).focus();
+    await viewer.keyboard.press('Enter');
+    await visible(heading(viewer, '추천 조건'));
+    await shot(viewer, '01-filters-mobile-light');
+    await button(viewer, '취소').click();
+    await open(author, '/story', heading(author, '내 스토리'));
+    const note = '주말에 가볍게 산책할래요?';
+    await author.getByLabel('지금 하고 싶은 말').fill(note);
+    await button(author, '새로운 친구').click();
+    await button(author, '말풍선 미리보기').click();
+    await shot(author, '02-story-preview-mobile-dark');
+    const publish = author.getByRole('button', { name: /^(스토리 게시|수정 저장)$/ });
+    await publish.click();
+    await visible(text(author, '스토리를 공개했어요.'));
+    const bubble = button(desktop, '김서윤의 스토리 보기');
+    await visible(bubble);
+    await shot(desktop, '03-story-map-desktop-dark');
+    await desktop.emulateMedia({ colorScheme: 'light' });
+    await shot(desktop, '06-story-map-desktop-light');
+    await bubble.click();
+    await visible(heading(desktop, '친구 프로필'));
+    await button(desktop, '닫기').click();
+    await button(viewer, '목록 보기').click();
+    await visible(text(viewer, note));
+    const peer = '10000000-0000-4000-8000-000000000002';
+    await open(viewer, '/profile/' + peer, text(viewer, '실제로 만난 기록'));
+    await visible(text(viewer, note));
+    await shot(viewer, '04-profile-mobile-light');
+    await open(viewer, '/settings?section=contacts', heading(viewer, '지인 차단'));
+    await viewer.getByLabel('차단할 전화번호').fill('+1 (202) 555-0102');
+    await button(viewer, '번호 차단').click();
+    await visible(text(viewer, '끝 두 자리 02'));
+    await shot(viewer, '05-contact-privacy-mobile-light');
+    await bubble.waitFor({ state: 'hidden' });
+    await button(viewer, '차단 해제').click();
+    await visible(text(viewer, '번호 차단을 해제했어요.'));
+    await visible(bubble);
+    await button(author, '스토리 삭제').click();
+    await button(author, '이 스토리 삭제 확인').click();
+    await bubble.waitFor({ state: 'hidden' });
+    assert.deepEqual(errors, []);
+    console.log('V6.1 browser passed filters, story preview, map, profile and bilateral contact privacy.');
+  } catch (error) {
+    await Promise.all(pages.map((page, index) =>
+      page.screenshot({ path: resolve(screenshots, `failure-session-${index + 1}.png`) }).catch(() => undefined)));
+    throw error;
+  } finally {
+    await browser.close();
+  }
+}
+
 async function main() {
   mkdirSync(screenshots, { recursive: true });
   const browser = await chromium.launch({ channel: process.env.DONGNE_E2E_CHANNEL || 'chrome' });
@@ -110,11 +184,15 @@ async function main() {
       await shot(b, '18-i-meeting-intent');
       await visible(a.getByText('러닝 할래요', { exact: true }).first());
       await shot(a, '19-e-map-intent');
+      await button(a, '추천 조건 설정').click();
       await button(a, '동성 친구').click();
+      await button(a, '조건 적용').click();
       await visible(a.getByRole('link', { name: '내 프로필에서 성별 설정' }));
       await visible(text(a, '이 조건에 맞는 친구가 없어요'));
       await shot(a, '23-same-gender-filter');
+      await button(a, '추천 조건 설정').click();
       await button(a, '모든 성별').click();
+      await button(a, '조건 적용').click();
       await visible(a.getByText('러닝 할래요', { exact: true }).first());
       await button(b, '공개 안 함').click();
       await button(b, '공개 끄기').click();
@@ -171,15 +249,22 @@ async function main() {
       await shot(a, '01-discovery-map');
       await button(a, '지도 확대').click();
       await button(a, '지도 축소').click();
-      for (const filter of ['30분 이내', '60분 이내', '90분 이내', '전체']) {
+      for (const filter of ['30분 이내', '60분 이내', '90분 이내']) {
+        await button(a, '추천 조건 설정').click();
         await button(a, filter).click();
         assert.equal(await button(a, filter).getAttribute('aria-pressed'), 'true');
+        await button(a, '조건 적용').click();
+        await visible(text(a, '±3세 · ' + filter));
       }
-      const interests = a.getByLabel('관심사', { exact: true });
-      const running = button(interests, '러닝');
+      await button(a, '추천 조건 설정').click();
+      const running = a.getByRole('button', { name: '러닝', exact: true }).last();
       await running.click();
       assert.equal(await running.getAttribute('aria-pressed'), 'true');
-      await button(interests, '모든 관심사').click();
+      await button(a, '취소').click();
+      await visible(text(a, '±3세 · 90분 이내'));
+      await button(a, '추천 조건 설정').click();
+      await button(a, '초기화').click();
+      await button(a, '조건 적용').click();
       await pickFromMap(a, '김서윤');
       assert.equal(await button(a, '그룹 만들기').isDisabled(), true);
       await button(a, '목록 보기').click();
@@ -424,4 +509,4 @@ async function main() {
   }
 }
 
-main().catch((error) => { console.error(error.stack || error.message); process.exitCode = 1; });
+(social ? socialFlow() : main()).catch((error) => { console.error(error.stack || error.message); process.exitCode = 1; });

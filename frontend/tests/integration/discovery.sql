@@ -19,6 +19,7 @@ begin
   update public.face_verifications set provider='test-face' where user_id=host or user_id=any(targets);
   insert into app_private.kakao_transit_consent
     select id,now() from unnest(array[host]||targets) id;
+  update public.private_user_data set max_travel_minutes=180 where user_id=any(array[host]||targets);
   update public.transit_time_cache set provider='kakao'
     where host in (from_id,to_id) and (from_id=any(targets) or to_id=any(targets));
 

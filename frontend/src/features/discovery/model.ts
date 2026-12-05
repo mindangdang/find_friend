@@ -56,7 +56,7 @@ export function clusterFaces(people: Person[]) {
 
 export const intentBubbleWidth = 108;
 export const intentBubbleHeight = 28;
-type MarkerPlacement = { x: number; y: number; width: number; height: number; intensity: number };
+type MarkerPlacement = { x: number; y: number; width: number; height: number; intensity: number; story?: unknown };
 type Box = { left: number; top: number; right: number; bottom: number };
 
 function intersects(a: Box, b: Box) {
@@ -69,8 +69,9 @@ export function placeIntentBubbles(markers: MarkerPlacement[], { width }: { widt
     top: marker.y - marker.height / 2 - 3, bottom: marker.y + marker.height / 2 + 4,
   }));
   const placed = new Set<MarkerPlacement>();
-  for (const marker of [...markers].sort((a, b) => b.intensity - a.intensity)) {
-    if (marker.intensity < 2) break;
+  for (const marker of [...markers].sort((a, b) => Number(Boolean(b.story)) - Number(Boolean(a.story)) || b.intensity - a.intensity)) {
+    if (placed.size >= 3) break;
+    if (!marker.story && marker.intensity < 2) continue;
     const bottom = marker.y - marker.height * .56;
     const box = { left: marker.x - intentBubbleWidth / 2, right: marker.x + intentBubbleWidth / 2,
       top: bottom - intentBubbleHeight, bottom };

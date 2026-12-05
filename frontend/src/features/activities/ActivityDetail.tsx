@@ -41,6 +41,7 @@ export default function ActivityDetail() {
     try { await Linking.openURL(url); } catch { setMessage('링크를 열지 못했어요. 잠시 후 다시 시도해 주세요.'); }
   }
   const eligibleGroups = groups.data?.filter((group) => ['ACTIVE', 'MEETING_SCHEDULED', 'VERIFIED'].includes(group.status)) ?? [];
+  const canPublish = flags.data?.activity_matching && self.data?.socialMode === 'I' && self.data.acceptingInvites;
   return <Screen back pageWidth={650}>
     <Row style={{ flexWrap: 'wrap' }}><Badge>{activity.kind === 'EVENT' ? '행사' : '활동 레시피'}</Badge>
       {activity.fixture && <Badge icon="info">개발 예시</Badge>}</Row>
@@ -67,6 +68,11 @@ export default function ActivityDetail() {
       {activity.safety ? <T>안전 · {activity.safety}</T> : null}
     </Card> : null}
     <Button label={activity.saved ? '저장 해제' : '위시리스트에 저장'} icon="bookmark" busy={write.isPending} onPress={() => change(activity.saved ? 'unsave' : 'save')} />
+    {canPublish && !activity.saved ? <View style={{ gap: 5 }}>
+      <T type="small" color={colors.textSecondary}>위시리스트 저장은 기본으로 나만 볼 수 있어요.</T>
+      <Button label="친구에게 공개하고 저장" variant="secondary" icon="users" busy={write.isPending}
+        onPress={() => change('save', { publicInterest: true }, '공개 위시리스트에 저장했어요.')} />
+    </View> : null}
     {flags.data?.activity_matching && self.data?.socialMode === 'I' && (self.data.acceptingInvites || activity.publicInterest) && activity.saved && <Card>
       <T type="h3">이 활동의 초대 받기</T>
       <T color={colors.textSecondary}>저장은 비공개예요. 관심을 공개하면 조건이 맞는 E 모드 친구의 이 활동 추천 목록에 보여요.</T>

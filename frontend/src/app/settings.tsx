@@ -1,8 +1,11 @@
+import { ContactPrivacy } from '@/features/contact-privacy/ContactPrivacy';
+import { LifestyleSettings } from '@/features/social-profile/ProfileDetails';
+import { PreferenceSettings } from '@/features/discovery/PreferenceSettings';
 import { TransitConsent } from '@/features/discovery/TransitConsent';
 import { ExperiencePreferences } from '@/features/experiences/Preferences';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
-import { Badge, Busy, Button, Card, useColors, Empty, ErrorText, Heading, Row, Screen, T } from '@/components/ui';
+import { Badge, Busy, Button, Card, useColors, Empty, ErrorText, Heading, NavRow, Row, Screen, T } from '@/components/ui';
 import { InviteToggle, ModeOptions } from '@/components/social-mode';
 import { DemoFaceForm, LocationForm, ProfileForm } from '@/components/profile-form';
 import { useCommand, useData } from '@/lib/api';
@@ -45,6 +48,13 @@ export default function Settings() {
         <T type="small" color={colors.textSecondary}>수신을 멈춰도 이미 받은 초대에 응답할 수 있어요.</T>
       </Card>}
     </> : section === 'profile' ? <><Heading title="프로필과 관심사 수정" /><ProfileForm self={data} /></> :
+      section === 'privacy' ? <><Heading title="개인정보 및 안전" /><Card>
+        <NavRow href="/settings?section=contacts" title="지인 차단" icon="shield" subtitle="전화번호로 서로의 친구 탐색을 제한해요." />
+        <NavRow href="/settings?section=blocks" title="차단한 사용자" icon="slash" />
+      </Card></> :
+      section === 'contacts' ? <ContactPrivacy /> :
+      section === 'lifestyle' ? <><Heading title="생활 패턴과 만남 기록" subtitle="원하는 항목만 입력하고 각각 공개 범위를 골라요." /><LifestyleSettings /></> :
+      section === 'recommendation' ? <PreferenceSettings /> :
       section === 'face' ? <><Heading title="사진 변경과 얼굴 재인증" subtitle="사진을 교체할 때마다 새 사진으로 얼굴 대조를 진행해요." />
         {mockMode ? <DemoFaceForm current={data.photo} /> : <Empty title="얼굴 인증 사업자 연결 대기 중" icon="user-check" />}</> :
       section === 'location' ? <><Heading title="거주 지역 변경" /><LocationForm initialRegion={data.region ?? ''}

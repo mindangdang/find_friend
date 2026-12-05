@@ -1,4 +1,4 @@
-import { useCallback, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { Fragment, useCallback, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { PanResponder, Pressable, StyleSheet, View, type GestureResponderEvent, type PanResponderGestureState } from 'react-native';
 import { Avatar } from '@/components/photos';
 import { Icon, IconButton, Row, T, useColors } from '@/components/ui';
@@ -34,7 +34,9 @@ export function AreaMap({ people, selected, onMarker }: Props) {
     const single = marker.people.length === 1;
     const intensity = faces[0].intent?.intensity ?? 0;
     const height = [56, 60, 66, 76][intensity];
-    return { marker, x, y, width: single ? height : 106, height, faces, single, intensity };
+    const storyteller = marker.people.find((person) => person.story);
+    return { marker, x, y, width: single ? height : 106, height, faces, single, intensity,
+      story: storyteller?.story, storyteller };
   }).filter(({ x, y, width, height }) => x >= width / 2 && y >= height / 2 && x <= size.width - width / 2 && y <= size.height - height / 2);
   const bubbles = placeIntentBubbles(visibleMarkers, size);
   const startPan = useCallback(() => { origin.current = currentCenter.current; }, []);
@@ -49,17 +51,17 @@ export function AreaMap({ people, selected, onMarker }: Props) {
     onPanResponderMove: movePan,
   }), [scale, zoom, startPan, movePan]);
 
-  return <View style={[styles.board, { borderColor: colors.border, backgroundColor: colors.surfaceSubtle }]}
+  return <View style={[styles.board, { borderColor: colors.border, backgroundColor: colors.mapBackground }]}
     onLayout={({ nativeEvent }) => setSize({ width: nativeEvent.layout.width, height: nativeEvent.layout.height })}>
     <View style={StyleSheet.absoluteFill} {...(publicPoints ? {} : pan.panHandlers)}>
       {!publicPoints && <SeoulBase viewBox={viewBox} />}
       <KakaoBase onPositions={setPublicPoints} control={control} />
       <View pointerEvents="box-none" style={StyleSheet.absoluteFill}>
       {scale > 0 && visibleMarkers.map((placement) => {
-        const { marker, x, y, width, height: diameter, faces, single, intensity } = placement;
+        const { marker, x, y, width, height: diameter, faces, single, intensity, story, storyteller } = placement;
         const active = marker.people.some(({ id }) => selected.some((person) => person.id === id));
         const [face, ...otherFaces] = faces;
-        return <Pressable key={marker.x + ':' + marker.y} accessibilityRole="button"
+        return <Fragment key={marker.x + ':' + marker.y}><Pressable accessibilityRole="button"
           accessibilityLabel={single ? `${face.nickname}, ${marker.name}에서 보기` : `${marker.name}, 친구 ${marker.people.length}명 보기`}
           accessibilityHint={face.intent ? `${face.nickname} · ${activityLabels[face.intent.activity]}` : undefined}
           accessibilityState={{ selected: active }} onPress={() => onMarker(marker.people, marker.name)}
@@ -74,8 +76,8 @@ export function AreaMap({ people, selected, onMarker }: Props) {
               <Avatar name={person.nickname} path={person.photo} size={33 + (person.intent?.intensity ?? 0) * 3} />
             </View>)}
           <Avatar name={face.nickname} path={face.photo} size={diameter - (single ? 8 : 16)} />
-          {bubbles.has(placement) && face.intent && <View pointerEvents="none" style={[styles.bubble, { backgroundColor: colors.surface, borderColor: colors.border }]}>
-            <T type="caption" numberOfLines={1}>{activityLabels[face.intent.activity]} 할래요</T>
+          {bubbles.has(placement) && !story && face.intent && <View pointerEvents="none" style={[styles.bubble, { bottom: '106%', backgroundColor: colors.surface, borderColor: colors.border }]}>
+            <T type="caption" numberOfLines={1}>{activityLabels[face.intent.activity] + ' 할래요'}</T>
           </View>}
           {!single && <View pointerEvents="none" style={[styles.count, { backgroundColor: colors.surface, borderColor: colors.borderStrong }]}>
             <T type="caption" style={{ fontWeight: '800' }}>{marker.people.length}명</T>
@@ -83,7 +85,14 @@ export function AreaMap({ people, selected, onMarker }: Props) {
           {active && <View style={[styles.check, { backgroundColor: colors.actionPrimary, borderColor: colors.surface }]}>
             <Icon name="check" size={11} color={colors.actionForeground} />
           </View>}
-        </Pressable>;
+        </Pressable>{bubbles.has(placement) && story && storyteller && <Pressable accessibilityRole="button"
+          accessibilityLabel={`${storyteller.nickname}의 스토리 보기`} accessibilityHint={story.text}
+          onPress={() => onMarker([storyteller], marker.name)}
+          style={[styles.story, { left: x - intentBubbleWidth / 2, top: y - diameter * 0.56 - 48 }]}>
+          <View style={[styles.bubble, { backgroundColor: colors.surface, borderColor: colors.border }]}>
+            <T type="caption" numberOfLines={1}>{story.text}</T>
+          </View>
+        </Pressable>}</Fragment>;
       })}
       </View>
     </View>
@@ -110,7 +119,8 @@ const styles = StyleSheet.create({
   marker: { position: 'absolute', justifyContent: 'center', alignItems: 'center',
     boxShadow: '0 3px 12px rgba(0,0,0,0.20)' },
   clusterFace: { position: 'absolute', borderWidth: 1, padding: 1, borderRadius: 40 },
-  bubble: { position: 'absolute', bottom: '106%', width: intentBubbleWidth, height: intentBubbleHeight,
+  story: { position: 'absolute', width: intentBubbleWidth, height: 48, alignItems: 'center', justifyContent: 'flex-end' },
+  bubble: { position: 'absolute', width: intentBubbleWidth, height: intentBubbleHeight,
     alignItems: 'center', justifyContent: 'center', borderWidth: 1, borderRadius: 11, paddingHorizontal: 6 },
   count: { position: 'absolute', right: -8, top: -3, paddingHorizontal: 5, borderRadius: 8, borderWidth: 1 },
   check: { position: 'absolute', bottom: -4, right: -5, borderRadius: 10, height: 18, width: 18, borderWidth: 1,

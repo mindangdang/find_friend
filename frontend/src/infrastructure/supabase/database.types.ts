@@ -844,6 +844,8 @@ export type Database = {
       };
       private_user_data: {
         Row: {
+          age_tolerance: number;
+          max_travel_minutes: number;
           accepting_invites: boolean;
           birth_date: string | null;
           created_at: string;
@@ -857,6 +859,8 @@ export type Database = {
         };
         ComputedFields: never;
         Insert: {
+          age_tolerance?: number;
+          max_travel_minutes?: number;
           accepting_invites?: boolean;
           birth_date?: string | null;
           created_at?: string;
@@ -869,6 +873,8 @@ export type Database = {
           user_id: string;
         };
         Update: {
+          age_tolerance?: number;
+          max_travel_minutes?: number;
           accepting_invites?: boolean;
           birth_date?: string | null;
           created_at?: string;
@@ -1136,6 +1142,13 @@ export type Database = {
       [_ in never]: never;
     };
     Functions: {
+      contact_privacy: { Args: { action: string; body?: Json }; Returns: Json };
+      discovery_preferences: { Args: { action: string; body?: Json }; Returns: Json };
+      invite_readiness: { Args: { action: string; body?: Json }; Returns: Json };
+      social_profile: { Args: { action: string; body?: Json }; Returns: Json };
+      social_story: { Args: { action: string; body?: Json }; Returns: Json };
+      can_read_group_message_at: { Args: { gid: string; sender: string; sent_at: string }; Returns: boolean };
+      group_journey_lightning: { Args: { mid: string; share?: boolean }; Returns: boolean };
       app_command: { Args: { action: string; body?: Json }; Returns: Json };
       app_query: { Args: { action: string; body?: Json }; Returns: Json };
       can_read_group_chat: { Args: { gid: string }; Returns: boolean };

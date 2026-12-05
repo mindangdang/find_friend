@@ -58,6 +58,7 @@ function Inbox({ me }: { me: Self }) {
     <View style={{ gap: 7 }}>
       <ModeLink mode="I" />
       <Card>
+        <NavRow href="/story" title="내 스토리" subtitle="지도와 프로필에 24시간 공개" icon="message-circle" />
         <NavRow href="/meeting-intent" title="오늘 뭐 하고 싶어요?" subtitle="만남 의사 표현" icon="clock" />
         <NavRow href={{ pathname: '/meetings', params: { section: 'lightning' } }} title="받은 번개약속 확인" icon="zap" />
       </Card>

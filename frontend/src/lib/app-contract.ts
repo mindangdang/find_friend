@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { idSchema, timeSchema } from '@/infrastructure/supabase/contracts';
 import { depositStatusSchema, meetingSchema } from '@/features/meetings/contract';
+import { routeState } from '@/features/discovery/route-contract';
 import type { Block, Deposit, Group, Invite, Meeting, Notice, Person, Profile, Review, Self, SocialMode } from './types';
 
 export const personCard = z.object({
@@ -76,7 +77,7 @@ export const queryResponse: { [Action in AppQuery]: z.ZodType<Responses[Action]>
   groups: z.array(group), group: group.nullable(),
   invites: z.array(z.object({
     id: idSchema, name: z.string(), description: z.string(), sender: z.string().nullable(),
-    senderProfile: personCard.nullable(), date: timeSchema, members: z.array(member),
+    senderProfile: personCard.nullable(), date: timeSchema, members: z.array(member), routeState,
   })),
   meetings: z.array(meetingSchema), meeting: meetingSchema.nullable(),
   deposits: z.array(z.object({
@@ -91,7 +92,7 @@ export const queryResponse: { [Action in AppQuery]: z.ZodType<Responses[Action]>
     created_at: timeSchema, read_at: timeSchema.nullable(),
   })),
   moderation: z.object({
-    reports: z.array(z.object({ id: idSchema, reason: z.string(), target_user: idSchema.nullable() })),
+    reports: z.array(z.object({ id: idSchema, reason: z.string(), target_user: idSchema.nullable(), storyEvidence: z.string().nullish() })),
     disputes: z.array(z.object({ id: idSchema, reason: z.string() })),
     noShows: z.array(z.object({ id: idSchema, title: z.string() })).optional(),
   }),

@@ -91,11 +91,12 @@ jobs:
             sleep 2
           done
           curl --silent --fail http://localhost:8081 > /dev/null
-          for mode in base lightning; do
+          for mode in base lightning social; do
             npm exec --yes --package=supabase@3.5.0 -- supabase db reset --workdir infrastructure > "$RUNNER_TEMP/reset-${mode}.log" 2>&1
             case "$mode" in
               base) npm run test:e2e ;;
               lightning) DONGNE_E2E_LIGHTNING=1 npm run test:e2e ;;
+              social) DONGNE_E2E_SOCIAL=1 npm run test:e2e ;;
             esac
           done
         env:

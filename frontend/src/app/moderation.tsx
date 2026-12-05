@@ -13,6 +13,7 @@ export default function Moderation() {
       result.data && <>
         {!result.data.reports.length && !result.data.disputes.length && !result.data.noShows?.length && <Empty title="검토할 요청이 없어요" />}
         {result.data.reports.map((item) => <Card key={item.id}><Badge icon="flag">신고</Badge><T>{item.reason}</T>
+          {item.storyEvidence ? <T type="small">{item.storyEvidence}</T> : null}
           <Row style={{ flexWrap: 'wrap' }}>
             <Button label="검토 완료" variant="secondary" compact disabled={update.isPending} onPress={() => review('review_report', item.id, 'RESOLVED')} />
             <Button label="기각" variant="ghost" compact disabled={update.isPending} onPress={() => review('review_report', item.id, 'DISMISSED')} />

@@ -29,7 +29,7 @@ function Routes() {
       event: '*', schema: 'public', table: 'chat_policy_revisions', filter: `viewer=eq.${uid}`,
     }, () => {
       useApp.getState().clear();
-      void Promise.all(['discovery_map', 'profile', 'groups', 'group_candidates', 'invites', 'notifications', 'chatPolicy', 'activity_detail', 'activity_feed', 'group_experience', 'memory_photos'].map((action) =>
+      void Promise.all(['discovery_map', 'profile', 'groups', 'group_candidates', 'invites', 'notifications', 'chatPolicy', 'activity_detail', 'activity_feed', 'group_experience', 'memory_photos', 'story_peer', 'social_profile', 'social_wishlist'].map((action) =>
         queryClient.resetQueries({ queryKey: [uid, action] })));
     }).subscribe();
     return () => { void supabase.removeChannel(channel); };
@@ -46,6 +46,7 @@ function Routes() {
         <Stack.Screen name="ai" />
       </Stack.Protected>
       <Stack.Screen name="availability" />
+      <Stack.Screen name="story" />
       <Stack.Screen name="group-experience" />
       <Stack.Screen name="content-admin" />
       <Stack.Screen name="create-group" options={{ presentation: 'modal' }} />

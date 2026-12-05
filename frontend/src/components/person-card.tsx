@@ -24,6 +24,7 @@ export const PersonCard = memo(function PersonCard({ person, selected, blocked, 
             {person.verified && <Icon name="check-circle" size={14} />}
           </Row>
           <T type="caption" color={colors.textSecondary}>{person.region}{person.minutes === null ? '' : ` · 대중교통 ${person.minutes}분 이내`}</T>
+          {person.story && <T type="small" numberOfLines={2}>{person.story.text}</T>}
           <Row style={{ flexWrap: 'wrap', gap: 4, marginTop: 2 }}>
             {person.intent && <Badge icon="clock">{activityLabels[person.intent.activity]}</Badge>}
             {tags.slice(0, 2).map((tag) => <Badge key={tag} icon={person.commonInterests.includes(tag) ? 'check' : undefined}>{tag}</Badge>)}

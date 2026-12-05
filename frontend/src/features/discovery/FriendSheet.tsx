@@ -4,6 +4,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { router } from 'expo-router';
 import { Avatar } from '@/components/photos';
 import { Badge, Button, IconButton, Row, T, useColors } from '@/components/ui';
+import { StoryPreview } from '@/features/social-stories/StoryPreview';
 import { activityLabels, intentLabels } from '@/features/meeting-intents/api';
 import { dateLabel } from '@/lib/format';
 import { useCommand } from '@/lib/api';
@@ -52,6 +53,7 @@ export function FriendSheet({ friends, name, selected, onToggle, onLightning, on
               <T>{intentLabels[friend.intent.intensity]}</T>
               <T type="caption" color={colors.textSecondary}>{dateLabel(friend.intent.startsAt)}부터 {dateLabel(friend.intent.endsAt)}까지</T>
             </View>}
+            {friend.story && <StoryPreview key={friend.story.id} story={friend.story} target={friend.id} />}
             <T>{friend.bio}</T>
             {Boolean(friend.commonActivities?.length) && <Row style={{ flexWrap: 'wrap' }}>
               {friend.commonActivities?.map((item) => <Badge key={item} icon="check">{item}</Badge>)}
@@ -60,7 +62,7 @@ export function FriendSheet({ friends, name, selected, onToggle, onLightning, on
               <T type="small" style={{ fontWeight: '800' }}>공통 관심사</T>
               <Row style={{ flexWrap: 'wrap' }}>{friend.commonInterests.map((tag) => <Badge key={tag}>{tag}</Badge>)}</Row>
             </View>}
-            {!onLightning && <Button label="전체 프로필 보기" variant="ghost" onPress={() => {
+            {<Button label="전체 프로필 보기" variant="ghost" onPress={() => {
               onClose();
               router.push({ pathname: '/profile/[id]', params: { id: friend.id } });
             }} />}

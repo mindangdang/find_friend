@@ -114,8 +114,7 @@ test('로컬 Supabase 정책과 가입부터 환불까지의 흐름', { timeout:
     const match = (n) => rows.find((row) => row.id === fixture(n));
     assert.equal(match(5)?.age - self.age, 3);
     assert.equal(match(7)?.minutes, 90);
-    assert.equal(match(8)?.minutes, 120);
-    for (const n of [6, 9, 10, 11]) {
+    for (const n of [6, 8, 9, 10, 11]) {
       assert.equal(match(n), undefined, 'Unexpected recommendation ' + n);
       assert.equal(await query(reference, 'profile', { id: fixture(n) }), null);
       assert.deepEqual(await data(reference.from('profiles').select('user_id').eq('user_id', fixture(n))), []);
@@ -132,6 +131,10 @@ test('로컬 Supabase 정책과 가입부터 환불까지의 흐름', { timeout:
     database(readFileSync(new URL('./discovery.sql', import.meta.url), 'utf8'));
   });
 
+  await t.test('V6.1 생활 패턴, 스토리, 위시리스트, 지인 차단과 초대 갱신', () => {
+    database(readFileSync(new URL('./social-v61.sql', import.meta.url), 'utf8'));
+  });
+
   await t.test('V5 양방향 경계, 성별 및 만남 의사 공개 범위', async () => {
     const lookup = async (body = {}, relationship = 'new') => (await data(rpc(reference, 'friend_discovery', relationship, body))).people;
     const pick = (people, slot) => people.find(({ id }) => id === fixture(slot));
@@ -140,6 +143,10 @@ test('로컬 Supabase 정책과 가입부터 환불까지의 흐름', { timeout:
       { minutes, from: fixture(8), to: fixture(1) });
     try {
       assert.equal(pick(await lookup({ minutes: 90 }), 8), undefined);
+      assert.equal(pick(await lookup({ minutes: 180 }), 8), undefined, 'Request filters cannot override saved limits');
+      await data(rpc(reference, 'discovery_preferences', 'set', { ageTolerance: 3, maxTravelMinutes: 180 }));
+      assert.equal(pick(await lookup({ minutes: 180 }), 8), undefined, 'Both users must allow the journey');
+      database("update public.private_user_data set max_travel_minutes=180 where user_id=:'uid';", { uid: fixture(8) });
       assert.equal(pick(await lookup({ minutes: 120 }), 8)?.minutes, 120);
       setRoute(180);
       assert.equal(pick(await lookup({ minutes: 180 }), 8)?.minutes, 180);
@@ -165,6 +172,8 @@ test('로컬 Supabase 정책과 가입부터 환불까지의 흐름', { timeout:
       assert.equal(pick(await lookup(), 2)?.intent, null);
     } finally {
       setRoute(91);
+      database("update public.private_user_data set max_travel_minutes=90 where user_id=:'uid';", { uid: fixture(8) });
+      await data(rpc(reference, 'discovery_preferences', 'set', { ageTolerance: 3, maxTravelMinutes: 90 }));
       await data(rpc(b, 'meeting_intent', 'clear'));
       await command(reference, 'clock', { reset: true });
     }

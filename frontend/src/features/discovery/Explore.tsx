@@ -4,7 +4,7 @@ import { FlatList, Pressable, ScrollView, StyleSheet, View } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Avatar } from '@/components/photos';
 import { PersonCard } from '@/components/person-card';
-import { Button, Choice, Empty, ErrorText, Heading, Icon, NavRow, Row, Screen, Skeleton, T, useColors } from '@/components/ui';
+import { Button, Choice, Empty, ErrorText, Heading, Icon, IconButton, NavRow, Row, Screen, Skeleton, T, useColors } from '@/components/ui';
 import { useActivity, useExperienceFlags } from '@/features/activities/api';
 import { feedback } from '@/design/theme';
 import { layout } from '@/design/tokens';
@@ -15,17 +15,19 @@ import { AreaMap } from './AreaMap';
 import { FriendSheet } from './FriendSheet';
 import { useDiscovery } from './api';
 import { useCurrentPeople } from './useCurrentPeople';
-import { hasMapCoverage, timeFilters } from './model';
+import { hasMapCoverage } from './model';
+import { emptyFilters, FilterSheet } from './FilterSheet';
+import { useDiscoveryPreferences } from './preferences';
 import { activityLabels } from '@/features/meeting-intents/api';
 
 export function Explore({ me, mode, activity, available }: { me: Self; mode: ReactNode; activity?: string; available?: boolean }) {
   const colors = useColors();
   const insets = useSafeAreaInsets();
-  const [tag, setTag] = useState<string | null>(null);
-  const [minutes, setMinutes] = useState(0);
+  const [filters, setFilters] = useState(emptyFilters);
+  const [showFilters, setShowFilters] = useState(false);
+  const { result: preferences } = useDiscoveryPreferences();
+  const { tag, minutes, sameGender, intentActivity } = filters;
   const [relationship, setRelationship] = useState<'new' | 'met'>('new');
-  const [sameGender, setSameGender] = useState(false);
-  const [intentActivity, setIntentActivity] = useState<string | null>(null);
   const [view, setView] = useState<'map' | 'list'>('map');
   const [sheet, setSheet] = useState<{ ids: string[]; name: string }>();
   const [routeUnavailable, setRouteUnavailable] = useState(false);
@@ -58,7 +60,7 @@ export function Explore({ me, mode, activity, available }: { me: Self; mode: Rea
     setSheet(undefined);
     router.push({ pathname: '/lightning-new', params: { target: person.id } });
   } : undefined;
-  const changeRelationship = (next: typeof relationship) => { setRelationship(next); setSheet(undefined); setMinutes(0); };
+  const changeRelationship = (next: typeof relationship) => { setRelationship(next); setSheet(undefined); setFilters(emptyFilters); };
   const dock = relationship === 'new' && selected.length > 0 ? <Row style={{ width: '100%', gap: 7, justifyContent: 'space-between', flexWrap: 'wrap' }}>
     <View style={{ flexShrink: 1, gap: 2 }}>
       <T type="small" accessibilityLiveRegion="polite" style={{ fontWeight: '800' }}>{selected.length}/5명 선택</T>
@@ -88,27 +90,22 @@ export function Explore({ me, mode, activity, available }: { me: Self; mode: Rea
       onPress={() => { useApp.getState().clear(); router.setParams({ activity: '', available: '' }); }} />
       : flags.data?.availability && relationship === 'new' ? <Button label="만날 수 있는 친구" variant="ghost" icon="clock"
         onPress={() => { useApp.getState().clear(); router.setParams({ available: 'yes' }); }} /> : null}
-    <ScrollView horizontal showsHorizontalScrollIndicator={false} accessibilityLabel="대중교통 이동 시간" contentContainerStyle={styles.filters}>
-      {timeFilters.map((item) => <Choice key={item.value} label={item.label} active={minutes === item.value} onPress={() => setMinutes(item.value)} />)}
-    </ScrollView>
-    <Row style={{ flexWrap: 'wrap' }}>
-      <Choice label="모든 성별" active={!sameGender} onPress={() => setSameGender(false)} />
-      <Choice label="동성 친구" active={sameGender} onPress={() => setSameGender(true)} />
+    <Row style={{ minHeight: 48, justifyContent: 'space-between' }}>
+      <T type="small" color={colors.textSecondary} style={{ flex: 1 }} accessibilityLiveRegion="polite">
+        {[relationship === 'new' && preferences.data ? `±${preferences.data.ageTolerance}세 · ${minutes ? Math.min(minutes, preferences.data.maxTravelMinutes) : preferences.data.maxTravelMinutes}분 이내` : '',
+          sameGender ? '동성 친구' : '', interests.find((item) => item.id === tag)?.label,
+          intentActivity && activityLabels[intentActivity as keyof typeof activityLabels]].filter(Boolean).join(' · ') || '기본 추천 조건'}
+      </T>
+      <IconButton label="추천 조건 설정" name="sliders" onPress={() => setShowFilters(true)} />
     </Row>
     {sameGender && !['여성', '남성'].includes(me.gender ?? '') && <NavRow href="/settings?section=profile" title="내 프로필에서 성별 설정" icon="user" />}
-    <ScrollView horizontal showsHorizontalScrollIndicator={false} accessibilityLabel="만나고 싶은 활동" contentContainerStyle={styles.filters}>
-      <Choice label="모든 활동" active={intentActivity === null} onPress={() => setIntentActivity(null)} />
-      {Object.entries(activityLabels).filter(([key]) => key !== 'other').map(([key, label]) =>
-        <Choice key={key} label={label} active={intentActivity === key} onPress={() => setIntentActivity(key)} />)}
-    </ScrollView>
-    {!scoped && <ScrollView horizontal showsHorizontalScrollIndicator={false} accessibilityLabel="관심사" contentContainerStyle={styles.filters}>
-      <Choice label="모든 관심사" active={tag === null} onPress={() => setTag(null)} />
-      {interests.map((interest) => <Choice key={interest.id} label={interest.label} active={tag === interest.id} onPress={() => setTag(interest.id)} />)}
-    </ScrollView>}
   </View>;
   const empty = recs.isPending ? <Skeleton count={2} /> : recs.error ? <ErrorText error={recs.error} retry={() => void recs.refetch()} /> :
     <Empty title={pendingRoutes ? routeUnavailable ? '이동 시간을 아직 확인할 수 없어요' : '대중교통 이동 시간을 확인하고 있어요' : '이 조건에 맞는 친구가 없어요'}
-      icon="users"><T color={colors.textSecondary}>{pendingRoutes ? '경로가 확인된 친구부터 보여 드려요.' : '이동 시간이나 관심사 조건을 바꿔 보세요.'}</T></Empty>;
+      icon="users"><T color={colors.textSecondary}>{pendingRoutes ? '경로가 확인된 친구부터 보여 드려요.' : '추천 조건을 확인하거나 놀거리를 둘러보세요.'}</T>
+      <Button label="추천 조건 확인" variant="ghost" onPress={() => setShowFilters(true)} />
+      <Button label="놀거리 둘러보기" variant="ghost" onPress={() => router.push('/activities')} />
+    </Empty>;
   const more = recs.hasNextPage ? <View>
     {recs.isFetchNextPageError && <ErrorText error={recs.error} />}
     <Button label="추천 친구 더 보기" icon="chevron-down" variant="ghost" onPress={() => void recs.fetchNextPage()} busy={recs.isFetchingNextPage} />
@@ -121,7 +118,7 @@ export function Explore({ me, mode, activity, available }: { me: Self; mode: Rea
       <AreaMap people={people} selected={relationship === 'new' ? selected : []} onMarker={(friends, name) => setSheet({ ids: friends.map(({ id }) => id), name })} />
       <Row style={{ alignItems: 'flex-start' }}>
         <Icon name="shield" size={15} color={colors.textSecondary} />
-        <T type="small" color={colors.textSecondary} style={{ flex: 1 }}>친구는 공개 생활권에 표시돼요. 사진이 클수록 더 적극적으로 만남을 원하고 있어요.</T>
+        <T type="small" color={colors.textSecondary} style={{ flex: 1 }}>친구는 공개 생활권에 표시돼요. 사진 크기는 만남 의사 강도예요. 말풍선에서 스토리를 읽을 수 있어요.</T>
       </Row>
       {people.some((person) => !hasMapCoverage(person.region)) && <Button label="서울 외 생활권 친구 목록 보기" variant="ghost" onPress={() => setView('list')} />}
       {people.length === 0 && empty}
@@ -133,11 +130,14 @@ export function Explore({ me, mode, activity, available }: { me: Self; mode: Rea
         return <PersonCard person={item} selected={checked} blocked={!checked && selected.length >= 5} onToggle={pick} onLightning={lightning}
           onInspect={lightning && ((person) => setSheet({ ids: [person.id], name: person.nickname }))} />;
       }} ListEmptyComponent={empty} ListFooterComponent={more} />}
+    {showFilters && <FilterSheet filters={filters} isNew={relationship === 'new'} scoped={scoped}
+      limit={preferences.data?.maxTravelMinutes} onClose={() => setShowFilters(false)} onApply={(next) => {
+        setFilters(next); setShowFilters(false); setSheet(undefined); useApp.getState().clear();
+      }} />}
     {sheet && openFriends.length > 0 && <FriendSheet name={sheet.name} friends={openFriends} selected={selected} onToggle={pick} onLightning={lightning} onClose={() => setSheet(undefined)} />}
   </Screen>;
 }
 
 const styles = StyleSheet.create({
   body: { width: '100%', maxWidth: layout.maxWidth + 160, alignSelf: 'center', paddingHorizontal: layout.gutter, paddingTop: 2, gap: 9 },
-  filters: { gap: 6, alignItems: 'center' },
 });
