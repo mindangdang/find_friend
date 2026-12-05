@@ -91,6 +91,22 @@ begin
     raise assert_failure using message='phone number accepted in application';
   exception when raise_exception then null;
   end;
+  update public.private_user_data set social_mode='E' where user_id=candidate;
+  assert public.group_recruitment('list',jsonb_build_object('criteria',activity))->'groups'
+    @> jsonb_build_array(jsonb_build_object('id',group_id));
+  group_data:=public.group_recruitment('detail',jsonb_build_object('groupId',group_id,'criteria',activity));
+  assert group_data->>'state'='eligible' and not (group_data->'group' ?| array['members','point','chat','meetings','deposits','availability']);
+  update public.transit_time_cache set expires_at=t-interval '1 second'
+    where (from_id,to_id) in ((candidate,host),(host,candidate));
+  assert public.group_recruitment('detail',jsonb_build_object('groupId',group_id,'criteria',activity))->>'state'='checking';
+  assert public.group_recruitment('refresh',jsonb_build_object('groupId',group_id,'criteria',activity))->>'state'='eligible';
+  begin
+    perform public.group_recruitment('apply',jsonb_build_object('groupId',group_id,'criteria',activity));
+    raise assert_failure using message='E browsing granted write permissions';
+  exception when raise_exception then null;
+  end;
+  assert public.group_recruitment('summary')->'pending'='0'::jsonb;
+  update public.private_user_data set social_mode='I' where user_id=candidate;
   application:=public.group_recruitment('apply',jsonb_build_object('groupId',group_id,'criteria',activity,'message','함께 공부해요'));
   application_id:=(application->>'id')::uuid;
   assert application->>'status'='PENDING';
@@ -104,6 +120,9 @@ begin
   end;
 
   perform set_config('request.jwt.claim.sub',host::text,true);
+  group_data:=public.group_recruitment('summary');
+  assert group_data->'pending'='3'::jsonb, 'The host sees all pending requests before processing them';
+  assert group_data->'openGroupIds' @> jsonb_build_array(group_id);
   perform public.group_recruitment('settings',jsonb_build_object('groupId',closed_id,'status','CLOSED'));
   update app_private.group_join_applications set expires_at=t-interval '1 second' where group_join_applications.group_id=expired_id;
   perform app_private.recruitment_maintenance();

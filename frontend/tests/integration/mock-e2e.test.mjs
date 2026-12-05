@@ -152,6 +152,10 @@ test('로컬 Supabase 정책과 가입부터 환불까지의 흐름', { timeout:
     database(readFileSync(new URL('./recruitment-v621.sql', import.meta.url), 'utf8'));
   });
 
+  await t.test('V6.2.2 통합 스토리의 동의, 지도, 상태 변경과 데이터 보존', () => {
+    database(readFileSync(new URL('./navigation-v622.sql', import.meta.url), 'utf8'));
+  });
+
   await t.test('V6.2.1 동시 승인·직접 초대의 정원 예약', () =>
     verifyRecruitmentReservations({ database, seed, fixture, data, rpc, command }));
 

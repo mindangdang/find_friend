@@ -100,7 +100,8 @@ async function runIntentScenarios({ browser, apiPort, screenshots, button, headi
       login(author, authorName, '받은 그룹 초대'),
     ]);
     await login(desktop, '지우로 시작하기', '가까운 동네 친구');
-    await author.getByRole('link', { name: '오늘 뭐 하고 싶어요?' }).click();
+    await author.getByRole('link', { name: '스토리 올리기' }).click();
+    await author.getByRole('link', { name: '상세 활동 의도 관리' }).click();
     await button(author, '만남 의사 추가').click();
     await button(author, '활동 분류 둘러보기').click();
     await button(author, '카공친구').click();
@@ -127,7 +128,7 @@ async function runIntentScenarios({ browser, apiPort, screenshots, button, headi
     await author.getByLabel('언제 무엇을 하고 싶어요?', { exact: true }).fill(requestText);
     await button(author, '조건 미리 채우기').click();
     await visible(text(author, fallbackNote));
-    await author.getByLabel('함께할 활동 검색', { exact: true }).fill('저녁 식사');
+    await author.getByRole('textbox', { name: '함께할 활동 검색', exact: true }).fill('저녁 식사');
     await button(author, '식사').click();
     await button(author, '조건 미리 채우기').click();
     await visible(text(author, reviewNote));
@@ -147,10 +148,10 @@ async function runIntentScenarios({ browser, apiPort, screenshots, button, headi
     await shot(author, '02-multiple-intents-mobile-dark');
 
     async function findPublished(page) {
-      await open(page, '/', heading(page, '가까운 동네 친구'));
-      await button(page, '함께할 활동 고르기').focus();
+      await open(page, '/', heading(page, '오늘, 누구와 무엇을 할까요?'));
+      await button(page, '함께할 활동 검색').focus();
       await page.keyboard.press('Enter');
-      const search = page.getByLabel('함께할 활동 검색', { exact: true });
+      const search = page.getByRole('textbox', { name: '함께할 활동 검색', exact: true });
       await search.fill('오르골 엽서 조립');
       await visible(text(page, '검색과 일치하는 활동이 없어요.'));
       await visible(button(page, '“오르골 엽서 조립” 직접 추가'));
@@ -171,11 +172,11 @@ async function runIntentScenarios({ browser, apiPort, screenshots, button, headi
     await shot(desktop, '04-activity-discovery-desktop-dark');
     await desktop.emulateMedia({ colorScheme: 'light' });
     await shot(desktop, '05-activity-discovery-desktop-light');
-    await button(desktop, '일반 친구 탐색').click();
+    await open(desktop, '/friends', heading(desktop, '가까운 동네 친구'));
     await visible(button(desktop, '함께할 활동 고르기'));
 
     await button(desktop, '함께할 활동 고르기').click();
-    await desktop.getByLabel('함께할 활동 검색', { exact: true }).fill('오르골 엽서 조립');
+    await desktop.getByRole('textbox', { name: '함께할 활동 검색', exact: true }).fill('오르골 엽서 조립');
     await button(desktop, '“오르골 엽서 조립” 직접 추가').click();
     await button(desktop, '이 활동으로 친구 찾기').click();
     await visible(text(desktop, '이 조건에 맞는 친구가 없어요'));
@@ -190,11 +191,14 @@ async function runIntentScenarios({ browser, apiPort, screenshots, button, headi
 
     const storyOpen = button(author, '스토리로 만남 의사 초안 만들기');
     await open(author, '/story', heading(author, '내 스토리'));
+    if (!await button(author, '스토리 편집').count()) await button(author, '직접 작성하기').click();
+    else await button(author, '스토리 편집').click();
     const storyField = author.getByLabel('지금 하고 싶은 말', { exact: true });
     await visible(storyField);
     const beforeStory = intentWrites.length;
     if (!await storyField.inputValue()) {
       await storyField.fill('주말에 동네 산책을 함께하고 싶어요.');
+      await button(author, '새로운 친구').click();
       await button(author, '말풍선 미리보기').click();
       await button(author, '스토리 게시').click();
       await visible(text(author, '스토리를 공개했어요.'));
@@ -204,7 +208,7 @@ async function runIntentScenarios({ browser, apiPort, screenshots, button, headi
     await storyOpen.click();
     const titleField = author.getByLabel('만남 제목', { exact: true });
     await titleField.fill(storyTitle);
-    const search = author.getByLabel('함께할 활동 검색', { exact: true });
+    const search = author.getByRole('textbox', { name: '함께할 활동 검색', exact: true });
     await search.fill('산책');
     await button(author, '산책').click();
     await button(author, '새로운 친구').click();

@@ -1,0 +1,142 @@
+const assert = require('node:assert/strict');
+const { prepare } = require('./recruitment-v621.cjs');
+
+const home = '오늘, 누구와 무엇을 할까요?';
+const meeting = '새로운 친구를 만나고 싶어요';
+const bored = '나 지금 심심해요';
+const group = '주말 동네 식사 모임';
+const storyRpc = '**/rest/v1/rpc/social_story';
+const link = (page, name) => page.getByRole('link', { name, exact: typeof name === 'string' }).first();
+
+async function runNavigationScenarios({ browser, apiPort, button, heading, text, visible, open, login, shot }) {
+  await prepare(apiPort);
+  const [author, viewer, desktop] = await Promise.all([
+    browser.newPage({ viewport: { width: 360, height: 820 }, isMobile: true, hasTouch: true, colorScheme: 'light' }),
+    browser.newPage({ viewport: { width: 390, height: 820 }, isMobile: true, hasTouch: true, colorScheme: 'dark' }),
+    browser.newPage({ viewport: { width: 1440, height: 900 }, colorScheme: 'dark' }),
+  ]);
+  const errors = [];
+  for (const page of [author, viewer, desktop]) {
+    page.on('pageerror', (error) => errors.push(error.message));
+    await page.route(/\/(?:functions|rest|auth)\/v1\//, (route) => {
+      const url = new URL(route.request().url());
+      if (!['localhost', '127.0.0.1'].includes(url.hostname) || url.port !== apiPort) {
+        errors.push('Expected the selected disposable Supabase.');
+        return route.abort();
+      }
+      return route.fallback();
+    });
+  }
+
+  await Promise.all([login(author, '김서윤'), login(viewer, '지우로 시작하기'), login(desktop, '이준호')]);
+  for (const [page, cta, screenshot] of [
+    [author, '스토리 올리기', '01-friend-home-i-light'],
+    [viewer, '가까운 친구 지도 열기', '02-friend-home-e-dark'],
+  ]) {
+    await visible(link(page, cta));
+    await visible(link(page, /받은 그룹 초대/));
+    await visible(link(page, /받은 번개약속/));
+    assert.equal(await button(page, '추천 조건 설정').count(), 0);
+    assert.ok(await link(page, cta).evaluate((element) => element.getBoundingClientRect().bottom <= innerHeight));
+    await shot(page, screenshot);
+  }
+  for (const title of ['받은 그룹 초대', '받은 번개약속']) {
+    await link(author, new RegExp(title)).click();
+    await visible(heading(author, title));
+    await author.goBack();
+    await visible(heading(author, home));
+  }
+
+  await link(author, '스토리 올리기').click();
+  await button(author, meeting).click();
+  assert.equal(await button(author, '스토리 게시').isDisabled(), true);
+  await button(author, '새로운 친구').click();
+  await button(author, '스토리 게시').click();
+  await visible(text(author, '스토리를 공개했어요.'));
+  await link(viewer, '가까운 친구 지도 열기').click();
+  await visible(button(viewer, '김서윤의 스토리 보기'));
+  await button(author, bored).click();
+  await visible(text(author, '게시하면 현재 스토리를 교체해요.'));
+  await button(author, '기존 스토리 교체하고 게시').click();
+  await visible(text(author, bored));
+  await shot(author, '03-story-presets-light');
+  await button(author, '스토리 편집').click();
+  await button(author, '시간 맞으면 만나요').click();
+  await button(author, '만났던 친구').click();
+  await button(author, '수정 저장').click();
+  const bubble = button(viewer, '김서윤의 스토리 보기');
+  await bubble.waitFor({ state: 'hidden', timeout: 30000 });
+  await button(author, '스토리 삭제').click();
+  await button(author, '이 스토리 삭제 확인').click();
+  await visible(text(author, '스토리를 삭제했어요.'));
+  const failWrite = (route) => route.request().postDataJSON()?.action === 'set'
+    ? route.abort() : route.fallback();
+  await author.route(storyRpc, failWrite);
+  const requestFailed = author.waitForEvent('requestfailed', { predicate: (request) => request.url().endsWith('/rpc/social_story') });
+  await button(author, bored).click();
+  await requestFailed;
+  await visible(author.getByRole('alert').first());
+  await author.unroute(storyRpc, failWrite);
+  await button(author, bored).click();
+  await visible(text(author, '스토리를 공개했어요.'));
+  await visible(text(author, '현재 스토리'));
+
+  await open(viewer, '/', heading(viewer, home));
+  await button(viewer, '함께할 활동 검색').focus();
+  await viewer.keyboard.press('Enter');
+  const field = viewer.getByRole('textbox', { name: '함께할 활동 검색', exact: true });
+  await field.fill('저녁 식사');
+  await button(viewer, '식사').click();
+  await button(viewer, '시간·빈도·예산 조건').click();
+  await button(viewer, '이 활동으로 친구 찾기').click();
+  await visible(button(viewer, '함께할 활동 수정'));
+  await viewer.goBack();
+  await visible(button(viewer, '식사 빼기'));
+  await visible(button(viewer, '세부 조건 접기'));
+
+  const setMode = async (page, name) => {
+    await page.getByRole('radio', { name, exact: true }).click();
+    const saved = page.waitForResponse((response) => response.url().endsWith('/rpc/app_command') &&
+      response.request().postDataJSON()?.action === 'social_preferences' && response.ok());
+    await button(page, '모드 저장').click();
+    await saved;
+    await visible(page.getByRole('radio', { name, checked: true }));
+    await button(page, '모드 저장').waitFor({ state: 'visible' });
+  };
+  await open(desktop, '/settings?section=social', heading(desktop, '친구 모드'));
+  await setMode(desktop, '먼저 다가가고 싶어요.');
+  await open(desktop, '/', link(desktop, '가까운 친구 지도 열기'));
+  await link(desktop, '모집 중인 그룹 보기').click();
+  await desktop.waitForURL('**/group-discovery');
+  await visible(heading(desktop, '모집 중인 그룹'));
+  await link(desktop, group + ' 살펴보기').click();
+  await desktop.waitForURL('**/group-recruitment/**');
+  await visible(heading(desktop, group));
+  await desktop.goBack();
+  await desktop.waitForURL('**/group-discovery', { timeout: 5000 });
+  await visible(link(desktop, group + ' 살펴보기'));
+  await link(desktop, group + ' 살펴보기').click();
+  const transfer = link(desktop, /I 모드로 전환해 신청하기/);
+  await visible(transfer);
+  assert.equal(await button(desktop, '그룹 참여 신청').count(), 0);
+  await shot(desktop, '04-recruitment-desktop-dark');
+  await transfer.click();
+  await setMode(desktop, '누군가 먼저 다가와 줬으면 좋겠어요.');
+  await desktop.goBack();
+  await visible(button(desktop, '그룹 참여 신청'));
+  await desktop.emulateMedia({ colorScheme: 'light' });
+  await desktop.locator('html').evaluate((element) => { element.style.zoom = '125%'; });
+  assert.ok(await button(desktop, '그룹 참여 신청').evaluate((element) => {
+    const { left, right } = element.getBoundingClientRect();
+    return left >= 0 && right <= innerWidth;
+  }));
+  await shot(desktop, '05-recruitment-desktop-light');
+  await open(desktop, '/groups', heading(desktop, '내 그룹'));
+  await open(desktop, '/meetings', heading(desktop, '약속'));
+  await button(desktop, '지난 약속').click();
+  await visible(desktop.getByRole('button', { name: '지난 약속', exact: true, pressed: true }));
+  assert.deepEqual(errors, []);
+  console.log('V6.2.2 browser passed home, inboxes, stories, failure retry, search history, E/I recruitment and appointments.');
+}
+
+module.exports = { runNavigationScenarios };

@@ -64,7 +64,7 @@ async function runRecruitmentScenarios({ browser, apiPort, screenshots, button, 
     await applicant.keyboard.press('Enter');
     await button(applicant, '즐겨찾기 추가').click();
     await visible(button(applicant, '즐겨찾기 해제'));
-    await button(applicant, '이 활동의 그룹 보기').click();
+    await button(applicant, '검색 조건으로 그룹 보기').click();
     await visible(heading(applicant, '모집 중인 그룹'));
     await visible(link(applicant, successful + ' 살펴보기'));
     assert.equal(await link(applicant, blocked + ' 살펴보기').count(), 0);
@@ -132,7 +132,7 @@ async function runRecruitmentScenarios({ browser, apiPort, screenshots, button, 
       const start = performance.now();
       await open(page, '/', button(page, dinner));
       elapsed.push(Math.round(performance.now() - start));
-      const browse = button(page, '모집 중인 그룹 보기');
+      const browse = link(page, '모집 중인 그룹 보기');
       await browse.scrollIntoViewIfNeeded();
       await visible(browse);
       assert.ok(await browse.evaluate((element) => {
@@ -151,4 +151,4 @@ async function runRecruitmentScenarios({ browser, apiPort, screenshots, button, 
   }
 }
 
-module.exports = { runRecruitmentScenarios };
+module.exports = { prepare, runRecruitmentScenarios };

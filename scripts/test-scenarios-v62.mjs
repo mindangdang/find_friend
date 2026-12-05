@@ -1,8 +1,8 @@
 import { spawnSync } from 'node:child_process';
 import { realpathSync } from 'node:fs';
 
-const recruitment = process.env.DONGNE_SCENARIOS_VERSION === '6.2.1';
-const browserVersion = recruitment ? 'DONGNE_E2E_V621' : 'DONGNE_E2E_V62';
+const version = process.env.DONGNE_SCENARIOS_VERSION ?? '6.2';
+const browserVersion = 'DONGNE_E2E_V' + version.replaceAll('.', '');
 const scenarios = new Map([
   ['backend', { script: 'test:backend' }],
   ['browser', { script: 'test:e2e', env: { [browserVersion]: '1' } }],
@@ -16,7 +16,7 @@ if (requested.some((scenario) => scenario !== 'all' && !scenarios.has(scenario))
 }
 
 const selected = new Set(requested.includes('all') ? scenarios.keys() : requested);
-if (recruitment && selected.has('db') && selected.has('browser')) {
+if (version !== '6.2' && selected.has('db') && selected.has('browser')) {
   const { DONGNE_TEST_STACK_DIR, DONGNE_E2E_STACK_DIR, DONGNE_TEST_API_PORT = '54321', DONGNE_E2E_API_PORT } = process.env;
   try {
     if (!DONGNE_TEST_STACK_DIR || !DONGNE_E2E_STACK_DIR || !DONGNE_E2E_API_PORT ||
@@ -24,7 +24,7 @@ if (recruitment && selected.has('db') && selected.has('browser')) {
       throw new Error();
     }
   } catch {
-    console.error('전체 V6.2.1 검사에는 서로 다른 임시 DB와 API 포트가 필요합니다. docs/TESTING.md를 참고해 주세요.');
+    console.error(`전체 V${version} 검사에는 서로 다른 임시 DB와 API 포트가 필요합니다. docs/TESTING.md를 참고해 주세요.`);
     process.exit(2);
   }
 }
