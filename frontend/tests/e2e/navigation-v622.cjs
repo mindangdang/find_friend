@@ -37,7 +37,9 @@ async function runNavigationScenarios({ browser, apiPort, button, heading, text,
     await visible(link(page, /받은 그룹 초대/));
     await visible(link(page, /받은 번개약속/));
     assert.equal(await button(page, '추천 조건 설정').count(), 0);
-    assert.ok(await link(page, cta).evaluate((element) => element.getBoundingClientRect().bottom <= innerHeight));
+    for (const target of [link(page, cta), link(page, /받은 그룹 초대/), link(page, /받은 번개약속/)]) {
+      assert.ok(await target.evaluate((element) => element.getBoundingClientRect().bottom <= innerHeight));
+    }
     await shot(page, screenshot);
   }
   for (const title of ['받은 그룹 초대', '받은 번개약속']) {
@@ -109,13 +111,26 @@ async function runNavigationScenarios({ browser, apiPort, button, heading, text,
   await link(desktop, '모집 중인 그룹 보기').click();
   await desktop.waitForURL('**/group-discovery');
   await visible(heading(desktop, '모집 중인 그룹'));
-  await link(desktop, group + ' 살펴보기').click();
+  await desktop.setViewportSize({ width: 1440, height: 310 });
+  const groupLink = link(desktop, group + ' 살펴보기');
+  await groupLink.scrollIntoViewIfNeeded();
+  const listScrollPosition = (element) => {
+    for (let parent = element.parentElement; parent; parent = parent.parentElement) {
+      if (parent.scrollHeight > parent.clientHeight && getComputedStyle(parent).overflowY === 'auto') return parent.scrollTop;
+    }
+    return window.scrollY;
+  };
+  const scrollTop = await groupLink.evaluate(listScrollPosition);
+  assert.ok(scrollTop > 0, 'The fixture scrolls the recruitment list.');
+  await groupLink.click();
   await desktop.waitForURL('**/group-recruitment/**');
   await visible(heading(desktop, group));
   await desktop.goBack();
   await desktop.waitForURL('**/group-discovery', { timeout: 5000 });
-  await visible(link(desktop, group + ' 살펴보기'));
-  await link(desktop, group + ' 살펴보기').click();
+  await visible(groupLink);
+  assert.equal(await groupLink.evaluate(listScrollPosition), scrollTop);
+  await desktop.setViewportSize({ width: 1440, height: 900 });
+  await groupLink.click();
   const transfer = link(desktop, /I 모드로 전환해 신청하기/);
   await visible(transfer);
   assert.equal(await button(desktop, '그룹 참여 신청').count(), 0);
