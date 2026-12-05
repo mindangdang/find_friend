@@ -8,7 +8,7 @@ import { requests, responses } from './contract';
 
 type Action = keyof typeof requests;
 type Body<A extends Action> = z.input<(typeof requests)[A]>;
-type Write = Exclude<Action, 'list' | 'detail' | 'manage' | 'mine'>;
+type Write = Exclude<Action, 'list' | 'detail' | 'manage' | 'mine' | 'summary'>;
 
 function run<A extends Action>(action: A, body: Body<NoInfer<A>>): Promise<z.output<(typeof responses)[A]>> {
   const request = requests[action].safeParse(body);
@@ -27,7 +27,7 @@ export function useRecruitmentList(criteria: IntentSearch | undefined, enabled: 
   });
 }
 
-export function useRecruitment<A extends 'detail' | 'mine' | 'manage'>(action: A, body: Body<NoInfer<A>>, enabled = true) {
+export function useRecruitment<A extends 'detail' | 'mine' | 'manage' | 'summary'>(action: A, body: Body<NoInfer<A>>, enabled = true) {
   const uid = useApp((state) => state.uid);
   return useQuery({
     queryKey: [uid, 'group_recruitment', action, body], enabled: Boolean(uid) && enabled,

@@ -1,11 +1,12 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { z } from 'zod';
-import { timeSchema, type RpcBody } from '@/infrastructure/supabase/contracts';
+import { idSchema, timeSchema, type RpcBody } from '@/infrastructure/supabase/contracts';
 import { rpcOutput } from '@/infrastructure/supabase/rpc';
 import { useApp } from '@/lib/api';
 import { storyCard, storyScope } from './contract';
 
-const ownSchema = z.object({ now: timeSchema, story: storyCard.extend({ scope: storyScope }).nullable(), canPost: z.boolean() });
+const ownSchema = z.object({ now: timeSchema, story: storyCard.extend({ scope: storyScope, version: idSchema }).nullable(),
+  savedScope: storyScope.nullish(), canPost: z.boolean() });
 
 export function useOwnStory(enabled = true) {
   const uid = useApp((state) => state.uid);

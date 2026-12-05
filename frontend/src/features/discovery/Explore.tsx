@@ -1,5 +1,5 @@
 import { router, useFocusEffect } from 'expo-router';
-import { useCallback, useRef, useState, type ElementRef, type ReactNode } from 'react';
+import { useCallback, useState } from 'react';
 import { FlatList, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Avatar } from '@/components/photos';
@@ -22,10 +22,9 @@ import { ActivityPicker, InterpretDraft } from '@/features/meeting-intents/Activ
 import { IntentConditions } from '@/features/meeting-intents/IntentConditions';
 import { emptySearch, searchSchema, type IntentSearch } from '@/features/meeting-intents/contract';
 import { activityLabels } from '@/features/meeting-intents/api';
-import { FriendSituations } from '@/features/situations/FriendSituations';
 import { recordSituation } from '@/features/situations/api';
 
-export function Explore({ me, mode, activity, available }: { me: Self; mode: ReactNode; activity?: string; available?: boolean }) {
+export function Explore({ me, initialSearch, activity, available }: { me: Self; initialSearch?: IntentSearch; activity?: string; available?: boolean }) {
   const colors = useColors();
   const insets = useSafeAreaInsets();
   const [filters, setFilters] = useState(emptyFilters);
@@ -36,11 +35,8 @@ export function Explore({ me, mode, activity, available }: { me: Self; mode: Rea
   const [view, setView] = useState<'map' | 'list'>('map');
   const [sheet, setSheet] = useState<{ ids: string[]; name: string }>();
   const [routeUnavailable, setRouteUnavailable] = useState(false);
-  const [intent, setIntent] = useState<IntentSearch>();
+  const [intent, setIntent] = useState(initialSearch);
   const [draft, setDraft] = useState<IntentSearch>();
-  const mapScroll = useRef<ElementRef<typeof ScrollView>>(null);
-  const listScroll = useRef<FlatList<Person>>(null);
-  const resultsY = useRef(0);
   const searchValid = !draft || searchSchema.safeParse(draft).success;
   const selected = useApp((state) => state.selected);
   const toggle = useApp((state) => state.toggle);
@@ -72,17 +68,7 @@ export function Explore({ me, mode, activity, available }: { me: Self; mode: Rea
     router.push({ pathname: '/lightning-new', params: { target: person.id } });
   } : undefined;
   const applyIntent = (value?: IntentSearch) => {
-    setIntent(value); setDraft(undefined); setSheet(undefined); useApp.getState().clear();
-  };
-  const scrollToResults = () => {
-    mapScroll.current?.scrollTo({ y: resultsY.current, animated: false });
-    listScroll.current?.scrollToOffset({ offset: resultsY.current, animated: false });
-  };
-  const showSituationResults = (search?: IntentSearch) => {
-    setRelationship('new');
-    setFilters(emptyFilters);
-    applyIntent(search);
-    if (search) recordSituation(me.id, 'friend_search');
+    setIntent(value); setDraft(undefined); setSheet(undefined); useApp.setState({ selected: [], intentSelection: undefined });
   };
   const changeRelationship = (next: typeof relationship) => {
     if (next === relationship) return;
@@ -104,12 +90,7 @@ export function Explore({ me, mode, activity, available }: { me: Self; mode: Rea
     }} />
   </Row> : undefined;
   const content = <View style={{ gap: 9, paddingBottom: 10 }}>
-    <Row style={{ justifyContent: 'space-between', flexWrap: 'wrap' }}>
-      {mode}
-    </Row>
-    {!scoped && <FriendSituations me={me} activeSearch={intent} onExplore={showSituationResults}
-      onShowResults={scrollToResults} onGeneralExplore={() => { showSituationResults(); scrollToResults(); }} />}
-    <View onLayout={(event) => { resultsY.current = event.nativeEvent.layout.y; }} style={{ gap: 9 }}>
+    <View style={{ gap: 9 }}>
       <Row style={{ justifyContent: 'space-between', flexWrap: 'wrap' }}>
         <Heading title={activity ? '이 활동을 같이할 친구' : available ? '만날 수 있는 친구' : relationship === 'met' ? '만났던 친구' : '가까운 동네 친구'} subtitle={details.data?.title} />
         <Button label={view === 'map' ? '목록 보기' : '지도 보기'} variant="ghost" compact icon={view === 'map' ? 'list' : 'map'}
@@ -139,9 +120,9 @@ export function Explore({ me, mode, activity, available }: { me: Self; mode: Rea
       {!mockMode && relationship === 'new' && <NavRow href="/settings?section=location" title="대중교통 추천 설정" icon="map-pin" />}
       {relationship === 'met' && <NavRow href="/meeting-intent" title="만남 의사 표현" subtitle="만났던 친구에게 만날 수 있는 시간을 알려요" icon="clock" />}
       {scoped ? <Button label="전체 친구 보기" variant="ghost" icon="arrow-left"
-        onPress={() => { useApp.getState().clear(); router.setParams({ activity: '', available: '' }); }} />
+        onPress={() => { useApp.setState({ selected: [], intentSelection: undefined }); router.setParams({ activity: '', available: '' }); }} />
         : flags.data?.availability && relationship === 'new' ? <Button label="만날 수 있는 친구" variant="ghost" icon="clock"
-          onPress={() => { useApp.getState().clear(); router.setParams({ available: 'yes' }); }} /> : null}
+          onPress={() => { useApp.setState({ selected: [], intentSelection: undefined }); router.setParams({ available: 'yes' }); }} /> : null}
       <Row style={{ minHeight: 48, justifyContent: 'space-between' }}>
         <T type="small" color={colors.textSecondary} style={{ flex: 1 }} accessibilityLiveRegion="polite">
           {[relationship === 'new' && preferences.data ? `±${preferences.data.ageTolerance}세 · ${minutes ? Math.min(minutes, preferences.data.maxTravelMinutes) : preferences.data.maxTravelMinutes}분 이내` : '',
@@ -170,10 +151,10 @@ export function Explore({ me, mode, activity, available }: { me: Self; mode: Rea
     {recs.isFetchNextPageError && <ErrorText error={recs.error} />}
     <Button label="추천 친구 더 보기" icon="chevron-down" variant="ghost" onPress={() => void recs.fetchNextPage()} busy={recs.isFetchingNextPage} />
   </View> : undefined;
-  const paddingBottom = Math.max(insets.bottom, 14) + layout.tabsHeight + (dock ? 140 : 25);
+  const paddingBottom = Math.max(insets.bottom, 14) + (dock ? 140 : 25);
   const openFriends = sheet ? people.filter((person) => sheet.ids.includes(person.id)) : [];
-  return <Screen location={me.region} scroll={false} dock={dock} dockAboveTabs>
-    {view === 'map' ? <ScrollView ref={mapScroll} style={{ flex: 1 }} contentContainerStyle={[styles.body, { paddingBottom }]} keyboardShouldPersistTaps="handled">
+  return <Screen back location={me.region} scroll={false} dock={dock}>
+    {view === 'map' ? <ScrollView style={{ flex: 1 }} contentContainerStyle={[styles.body, { paddingBottom }]} keyboardShouldPersistTaps="handled">
       {content}
       <AreaMap people={people} selected={relationship === 'new' ? selected : []} onMarker={(friends, name) => setSheet({ ids: friends.map(({ id }) => id), name })} />
       <Row style={{ alignItems: 'flex-start' }}>
@@ -183,7 +164,7 @@ export function Explore({ me, mode, activity, available }: { me: Self; mode: Rea
       {people.some((person) => !hasMapCoverage(person.region)) && <Button label="서울 외 생활권 친구 목록 보기" variant="ghost" onPress={() => setView('list')} />}
       {people.length === 0 && empty}
       {more}
-    </ScrollView> : <FlatList ref={listScroll} data={people} keyExtractor={(person) => person.id} initialNumToRender={7} keyboardShouldPersistTaps="handled"
+    </ScrollView> : <FlatList data={people} keyExtractor={(person) => person.id} initialNumToRender={7} keyboardShouldPersistTaps="handled"
       style={{ width: '100%', flex: 1 }} contentContainerStyle={[styles.body, { paddingBottom }]} ListHeaderComponent={content}
       renderItem={({ item }) => {
         const checked = selected.some((person) => person.id === item.id);
@@ -192,7 +173,7 @@ export function Explore({ me, mode, activity, available }: { me: Self; mode: Rea
       }} ListEmptyComponent={empty} ListFooterComponent={more} />}
     {showFilters && <FilterSheet filters={filters} isNew={relationship === 'new'} scoped={scoped || Boolean(intent)}
       limit={preferences.data?.maxTravelMinutes} onClose={() => setShowFilters(false)} onApply={(next) => {
-        setFilters(next); setShowFilters(false); setSheet(undefined); useApp.getState().clear();
+        setFilters(next); setShowFilters(false); setSheet(undefined); useApp.setState({ selected: [], intentSelection: undefined });
       }} />}
     {sheet && openFriends.length > 0 && <FriendSheet name={sheet.name} friends={openFriends} selected={selected} onToggle={pick} onLightning={lightning} onClose={() => setSheet(undefined)} />}
   </Screen>;

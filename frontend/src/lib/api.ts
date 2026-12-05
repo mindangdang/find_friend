@@ -10,13 +10,20 @@ import { apiKey, apiUrl, configured, mockMode } from './config';
 
 export { supabase };
 
-type AppStateData = { uid: string | null; ready: boolean; selected: Person[]; intentSelection?: IntentSearch; intentDraft?: IntentSearch; groupSearch?: IntentSearch; toggle: (person: Person) => void; clear: () => void };
+let searchSequence = 0;
+
+type AppStateData = { uid: string | null; ready: boolean; selected: Person[]; intentSelection?: IntentSearch; intentDraft?: IntentSearch; searches: Record<string, IntentSearch>; saveSearch: (criteria: IntentSearch) => string; toggle: (person: Person) => void; clear: () => void };
 export const useApp = create<AppStateData>((set) => ({
-  uid: null, ready: false, selected: [],
+  uid: null, ready: false, selected: [], searches: {},
+  saveSearch: (criteria) => {
+    const id = (searchSequence += 1).toString();
+    set(({ searches }) => ({ searches: { ...Object.fromEntries(Object.entries(searches).slice(-39)), [id]: criteria } }));
+    return id;
+  },
   toggle: (person) => set(({ selected }) => ({
     selected: selected.some(({ id }) => id === person.id) ? selected.filter(({ id }) => id !== person.id) : selected.length < 5 ? [...selected, person] : selected,
   })),
-  clear: () => set({ selected: [], intentSelection: undefined, intentDraft: undefined, groupSearch: undefined }),
+  clear: () => set({ selected: [], intentSelection: undefined, intentDraft: undefined, searches: {} }),
 }));
 export const queryClient = new QueryClient({ defaultOptions: { queries: { retry: 1, staleTime: 15000 } } });
 
@@ -56,7 +63,7 @@ export function useCommand() {
       if (!uid || uid !== useApp.getState().uid) return;
       if (action === 'block' || action === 'unblock') useApp.getState().clear();
       if (action === 'social_preferences') {
-        useApp.getState().clear();
+        useApp.setState({ selected: [], intentSelection: undefined });
         await queryClient.invalidateQueries({ queryKey: [uid, 'self'] });
       }
       if (action === 'send_message') {

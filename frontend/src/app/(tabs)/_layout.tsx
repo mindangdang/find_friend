@@ -9,7 +9,7 @@ import { layout } from '@/design/tokens';
 import { useApp, useData } from '@/lib/api';
 
 const tabs: { name: string; label: string; icon: IconName }[] = [
-  { name: 'index', label: '홈', icon: 'home' }, { name: 'activities', label: '놀거리', icon: 'compass' }, { name: 'groups', label: '그룹', icon: 'users' },
+  { name: 'index', label: '친구', icon: 'users' }, { name: 'activities', label: '놀거리', icon: 'compass' }, { name: 'groups', label: '그룹', icon: 'layers' },
   { name: 'meetings', label: '약속', icon: 'calendar' }, { name: 'me', label: '내 정보', icon: 'user' },
 ];
 

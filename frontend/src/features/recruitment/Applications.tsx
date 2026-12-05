@@ -15,7 +15,7 @@ export function ApplicationStatus({ item }: { item: Application }) {
         onPress={() => withdraw.mutate({ applicationId: item.id })} />
       <ErrorText error={withdraw.error} />
     </>}
-    {item.status === 'APPROVED' && <NavRow href="/groups?view=invites" title="받은 초대 확인" icon="mail" />}
+    {item.status === 'APPROVED' && <NavRow href="/friend-invites?kind=groups" title="받은 초대 확인" icon="mail" />}
     {item.status === 'JOINED' && <NavRow href={{ pathname: '/group/[id]', params: { id: item.groupId } }} title="내 그룹 열기" icon="users" />}
     {['DECLINED', 'EXPIRED', 'INVALIDATED', 'WITHDRAWN'].includes(item.status) &&
       <NavRow href="/group-discovery" title="다른 그룹 살펴보기" icon="compass" />}

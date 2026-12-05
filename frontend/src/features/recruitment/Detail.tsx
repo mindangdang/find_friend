@@ -3,18 +3,19 @@ import { useState } from 'react';
 import { Badge, Button, Card, Choice, Empty, ErrorText, Field, Heading, NavRow, Row, Screen, Skeleton, T, useColors } from '@/components/ui';
 import { useUniversalIntents } from '@/features/meeting-intents/api';
 import { idSchema } from '@/infrastructure/supabase/contracts';
-import { useApp } from '@/lib/api';
+import { useApp, useData } from '@/lib/api';
 import { useRecruitment, useRecruitmentWrite } from './api';
 import { ApplicationStatus } from './Applications';
 import { GroupPreview } from './Discovery';
 import { routeCriteria } from './contract';
 
 export default function Detail() {
-  const { id, criteria: param, fromSearch } = useLocalSearchParams<{ id: string; criteria?: string; fromSearch?: string }>();
+  const { id, criteria: param, searchId } = useLocalSearchParams<{ id: string; criteria?: string; searchId?: string }>();
   const colors = useColors();
   const uid = useApp((state) => state.uid);
-  const draft = useApp((state) => state.groupSearch);
-  const criteria = fromSearch === 'yes' ? draft : routeCriteria(param);
+  const draft = useApp((state) => searchId ? state.searches[searchId] : undefined);
+  const criteria = draft ?? routeCriteria(param);
+  const self = useData('self');
   const body = { groupId: id, criteria };
   const validId = idSchema.safeParse(id).success;
   const detail = useRecruitment('detail', body, validId);
@@ -53,7 +54,9 @@ export default function Detail() {
               !activeApplication && <NavRow href="/group-discovery" title="다른 그룹 살펴보기" icon="compass" />}
           </Empty>}
           {application && <Card><T type="h3">내 가입 신청</T><ApplicationStatus item={application} /></Card>}
-          {group && state === 'eligible' && !activeApplication && (!form ?
+          {group && self.data?.socialMode === 'E' && <NavRow push href="/settings?section=social"
+            title="I 모드로 전환해 신청하기" subtitle="모드를 바꾼 뒤 이 화면에서 신청할 수 있어요." icon="repeat" />}
+          {group && self.data?.socialMode === 'I' && state === 'eligible' && !activeApplication && (!form ?
             <Button label="그룹 참여 신청" icon="arrow-right" onPress={() => setForm(true)} /> : <Card>
               <T type="h3">그룹 참여 신청</T>
               {candidates.length > 0 && <>

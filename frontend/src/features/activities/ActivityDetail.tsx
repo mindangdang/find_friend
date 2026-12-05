@@ -4,6 +4,8 @@ import { Linking, View } from 'react-native';
 import { Badge, Button, Card, Empty, ErrorText, Field, Heading, Row, Screen, Skeleton, T, useColors } from '@/components/ui';
 import { activityBudget, useActivity, useExperienceFlags, useExperienceWrite } from '@/features/activities/api';
 import { useApp, useData } from '@/lib/api';
+import { emptySearch } from '@/features/meeting-intents/contract';
+import { openGroupSearch } from '@/features/recruitment/navigation';
 import { dateLabel } from '@/lib/format';
 
 export default function ActivityDetail() {
@@ -82,7 +84,11 @@ export default function ActivityDetail() {
         onPress={() => change('interest', { enabled: !activity.publicInterest })} />
     </Card>}
     {flags.data?.activity_matching && self.data?.socialMode === 'E' && <Button label="이 활동을 같이할 친구 찾기" variant="secondary" icon="users"
-      onPress={() => { useApp.getState().clear(); router.push({ pathname: '/', params: { activity: id } }); }} />}
+      onPress={() => { useApp.setState({ selected: [], intentSelection: undefined }); router.push({ pathname: '/friends', params: { activity: id } }); }} />}
+    {self.data?.socialMode && <Button label="이 활동의 모집 그룹 찾기" variant="secondary" icon="users"
+      onPress={() => openGroupSearch({ ...emptySearch(), activities: [{ label: activity.title.slice(0, 45) }],
+        durationMinutes: activity.duration >= 15 && activity.duration <= 480 ? activity.duration : undefined,
+        budgetMax: activity.costMax >= 0 && activity.costMax <= 10_000_000 ? activity.costMax : undefined })} />}
     <Button label="내 그룹에 공유하기" variant="secondary" icon="send" onPress={() => setShowGroups((value) => !value)} />
     {showGroups && <Card>
       {groups.isPending ? <Skeleton /> : groups.error ? <ErrorText error={groups.error} /> :

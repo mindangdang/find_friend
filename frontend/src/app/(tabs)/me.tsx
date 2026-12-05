@@ -36,23 +36,30 @@ export default function Me() {
         {interests.filter((interest) => self.interests.includes(interest.id)).map((interest) => <Badge key={interest.id}>{interest.label}</Badge>)}
       </Row>
     </View>
-    <View style={{ borderTopWidth: 1, borderTopColor: colors.border, paddingTop: 5 }}>
-      <NavRow href="/settings?section=social" title="친구 모드와 초대 수신" icon="repeat" subtitle={self.socialMode === 'E' ? 'E 모드 · 먼저 다가가기' :
-        self.socialMode === 'I' ? `I 모드 · 초대 수신 ${self.acceptingInvites ? '중' : '일시 중지'}` : '모드를 골라 주세요.'} />
+    <Card>
+      <T type="h3" accessibilityRole="header">프로필</T>
       <NavRow href="/settings?section=profile" title="프로필과 관심사 수정" icon="edit-2" />
       <NavRow href="/settings?section=lifestyle" title="생활 패턴과 만남 기록" icon="user-check" />
-      <NavRow href="/settings?section=recommendation" title="친구 추천 조건" icon="sliders" />
-      <NavRow href="/story" title="내 스토리" icon="message-circle" />
       <NavRow href="/settings?section=face" title="사진 변경과 얼굴 재인증" icon="camera" />
       <NavRow href="/settings?section=location" title="거주 지역 변경" icon="map-pin" />
-    </View>
-    <View style={{ borderTopWidth: 1, borderTopColor: colors.border, paddingTop: 5 }}>
-      <NavRow href="/settings?section=deposits" title="보증금·환불 내역" icon="credit-card" />
+    </Card>
+    <Card>
+      <T type="h3" accessibilityRole="header">친구와 추천</T>
+      <NavRow href="/settings?section=social" title="친구 모드와 초대 수신" icon="repeat" subtitle={self.socialMode === 'E' ? 'E 모드 · 먼저 다가가기' :
+        self.socialMode === 'I' ? `I 모드 · 초대 수신 ${self.acceptingInvites ? '중' : '일시 중지'}` : '모드를 골라 주세요.'} />
+      <NavRow href="/settings?section=recommendation" title="친구 추천 조건" icon="sliders" />
+    </Card>
+    <Card>
+      <T type="h3" accessibilityRole="header">개인정보와 알림</T>
       <NavRow href="/settings?section=privacy" title="개인정보 및 안전" icon="shield" />
       <NavRow href="/settings?section=push" title="알림 설정" icon="bell" />
+    </Card>
+    <Card>
+      <T type="h3" accessibilityRole="header">지원과 보증금</T>
+      <NavRow href="/settings?section=deposits" title="보증금·환불 내역" icon="credit-card" />
       <NavRow href="/settings?section=support" title="고객지원" icon="help-circle" />
       {self.admin && <NavRow href="/moderation" title="신고·이의제기 검토" icon="shield" />}
-    </View>
+    </Card>
     {mockMode && <Card>
       <Badge tone="attention" icon="tool">개발 도구</Badge>
       <NavRow href="/onboarding?accounts=1" title="테스트 계정 전환" icon="users" />

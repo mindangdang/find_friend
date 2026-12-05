@@ -210,9 +210,9 @@ export function Empty({ title, icon = 'inbox', children }: { title: string; icon
   </Card>;
 }
 
-export function NavRow({ href, title, subtitle, icon }: { href: Href; title: string; subtitle?: string; icon: IconName }) {
+export function NavRow({ href, title, subtitle, icon, push }: { href: Href; title: string; subtitle?: string; icon: IconName; push?: boolean }) {
   const colors = useColors();
-  return <Link href={href} asChild><Pressable>{({ pressed }) => <Row style={[styles.navRow, pressed && { opacity: 0.65 }]}>
+  return <Link href={href} push={push} asChild><Pressable>{({ pressed }) => <Row style={[styles.navRow, pressed && { opacity: 0.65 }]}>
     <View style={[styles.navIcon, { backgroundColor: colors.surfaceSubtle }]}><Icon name={icon} size={19} /></View>
     <View style={{ flex: 1, gap: 2 }}><T type="small" style={{ fontWeight: '700' }}>{title}</T>{Boolean(subtitle) && <T type="caption" color={colors.textSecondary}>{subtitle}</T>}</View>
     <Icon name="chevron-right" size={18} color={colors.textMuted} />

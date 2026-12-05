@@ -1,4 +1,4 @@
-import { useLocalSearchParams, useRouter } from 'expo-router';
+import { Redirect, useLocalSearchParams, useRouter } from 'expo-router';
 import { useEffect, useState } from 'react';
 import { Badge, Button, Card, Choice, Empty, ErrorText, Field, Heading, NavRow, Row, Screen, Skeleton, T, useColors } from '@/components/ui';
 import { useActivity } from '@/features/activities/api';
@@ -141,7 +141,7 @@ function IntentManager({ me, source }: { me: Self; source?: Draft }) {
       {result.data?.intents.length === 0 && <Empty title="아직 등록한 만남 의사가 없어요" icon="clock" />}
       {result.data?.intents.map((item) => <IntentItem key={item.id} item={item} onEdit={() => { write.reset(); setDraft({ existing: item }); }}
         change={(action) => reply(action, { id: item.id, revision: item.revision })} busy={write.isPending} />)}
-      <NavRow href="/meeting-intent?legacy=yes" title="빠른 만남 의사 설정" subtitle="짧게 만날 때 사용할 수 있어요." icon="clock" />
+      {me.socialMode === 'E' && <NavRow href="/meeting-intent?legacy=yes" title="만났던 친구에게 빠른 만남 의사 알리기" icon="clock" />}
     </>}
   </Screen>;
 }
@@ -153,9 +153,10 @@ export function IntentScreen() {
   const router = useRouter();
   const search = useApp((state) => state.intentDraft);
   const { result: story } = useOwnStory(fromStory === 'yes');
-  if (legacy === 'yes') return <QuickIntentScreen />;
   if (me.error || detail.error) return <Screen back><ErrorText error={me.error ?? detail.error} retry={() => void (me.error ? me.refetch() : detail.refetch())} /></Screen>;
   if (!me.data || activity && detail.isPending) return <Screen back><Skeleton /></Screen>;
+  if (legacy === 'yes' && me.data.socialMode === 'I') return <Redirect href="/story?kind=intent" />;
+  if (legacy === 'yes' || legacy === 'manage') return <QuickIntentScreen />;
   if (activity && !detail.data) return <Screen back><Empty title="연결할 놀거리를 찾지 못했어요" />
     <Button label="만남 의사 열기" onPress={() => router.setParams({ activity: '' })} /></Screen>;
   if (fromStory === 'yes' && story.isPending) return <Screen back><Skeleton /></Screen>;

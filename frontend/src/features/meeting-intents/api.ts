@@ -1,6 +1,6 @@
 import { useMutation, useQuery } from '@tanstack/react-query';
 import { z } from 'zod';
-import { timeSchema, type RpcBody } from '@/infrastructure/supabase/contracts';
+import { idSchema, timeSchema, type RpcBody } from '@/infrastructure/supabase/contracts';
 import { rpcOutput } from '@/infrastructure/supabase/rpc';
 import { queryClient } from '@/lib/api';
 import { catalogSchema, intentList } from './contract';
@@ -12,7 +12,7 @@ export const activityLabels = {
 
 export const intentScope = z.enum(['new', 'met', 'all']);
 export const intentCard = z.object({
-  intensity: z.union([z.literal(1), z.literal(2), z.literal(3)]),
+  storyId: idSchema.optional(), intensity: z.union([z.literal(1), z.literal(2), z.literal(3)]),
   activity: z.enum(['meet', 'food', 'coffee', 'fitness', 'run', 'pc', 'walk', 'movie', 'study', 'popup', 'other']), title: z.string().optional(), startsAt: timeSchema, endsAt: timeSchema,
 });
 export const intentState = z.object({ now: timeSchema, intent: intentCard.extend({ scope: intentScope }).nullable() });

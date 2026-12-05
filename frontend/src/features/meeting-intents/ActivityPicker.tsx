@@ -8,8 +8,8 @@ import { useIntentCatalog } from './api';
 import { activitySearchKey, appliedDraft, interpretedIntent, matchingActivities, termKey,
   type IntentCatalog, type IntentSearch, type IntentTerm } from './contract';
 
-export function ActivityPicker({ uid, value, onChange, onPreset }: {
-  uid: string; value: IntentSearch; onChange: (next: IntentSearch) => void; onPreset?: (preset: IntentCatalog['presets'][number]) => void;
+export function ActivityPicker({ uid, value, onChange, onPreset, searchFirst }: {
+  searchFirst?: boolean; uid: string; value: IntentSearch; onChange: (next: IntentSearch) => void; onPreset?: (preset: IntentCatalog['presets'][number]) => void;
 }) {
   const colors = useColors();
   const catalog = useIntentCatalog(uid);
@@ -47,15 +47,17 @@ export function ActivityPicker({ uid, value, onChange, onPreset }: {
       frequencyCondition: preset.frequency && preset.frequency !== 'undecided' ? 'preferred' : 'unknown' });
     onPreset?.(preset);
   };
+  const field = <Field label="함께할 활동 검색" placeholder="예: 카공, 저녁 식사, 러닝" value={input} maxLength={45}
+      autoCapitalize="none" onChangeText={(next) => { setInput(next); setResultLimit(8); }} />;
   return <Card>
-    {data && !input.trim() && presetOrder.length > 0 && <>
+    {searchFirst && field}
+    {data && !input.trim() && presetOrder.length > 0 && (!searchFirst || expanded) && <>
       <T type="h3">{preferred.length ? '추천 활동 시작점' : '일반 추천'}</T>
-      <Row style={{ flexWrap: 'wrap' }}>{presetOrder.slice(0, expanded ? 30 : 4).map((preset) =>
+      <Row style={{ flexWrap: 'wrap' }}>{presetOrder.slice(0, expanded ? 30 : searchFirst ? 0 : 4).map((preset) =>
         <Choice key={preset.id} label={preset.title} active={preset.activityIds.map((id) => id).join(',') === value.activities.map(termKey).join(',')}
           onPress={() => selectPreset(preset)} />)}</Row>
     </>}
-    <Field label="함께할 활동 검색" placeholder="예: 카공, 저녁 식사, 러닝" value={input} maxLength={45}
-      autoCapitalize="none" onChangeText={(next) => { setInput(next); setResultLimit(8); }} />
+    {!searchFirst && field}
     {catalog.isPending && <Skeleton />}
     {catalog.error && <ErrorText error={catalog.error} retry={() => void catalog.refetch()} />}
     {value.activities.length > 0 && <View style={{ gap: 5 }}>

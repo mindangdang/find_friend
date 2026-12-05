@@ -10,7 +10,7 @@ import { captureLocation, ensureLocationAccess } from '@/lib/location';
 
 export default function Checkin() {
   const colors = useColors();
-  const { id } = useLocalSearchParams<{ id: string }>();
+  const { id, from } = useLocalSearchParams<{ id: string; from?: string }>();
   const uid = useApp((state) => state.uid);
   const meeting = useMeeting(id);
   const update = useMeetingCommand();
@@ -55,7 +55,7 @@ export default function Checkin() {
     {checked ? <>
       <T>{m.myDeposit === 'REFUNDED' ? '정상 참석이 기록됐어요. 예치한 보증금은 전액 반환됐어요.' :
         '정상 참석이 기록됐어요. 예치한 보증금은 전액 반환돼요.'}</T>
-      <Button label="약속으로 돌아가기" onPress={() => router.canGoBack() ? router.back() :
+      <Button label="약속으로 돌아가기" onPress={() => from !== 'meetings' && router.canGoBack() ? router.back() :
         router.replace({ pathname: '/meeting/[id]', params: { id } })} />
     </> : <Card>
       <T type="h3">위치 사용 안내</T>

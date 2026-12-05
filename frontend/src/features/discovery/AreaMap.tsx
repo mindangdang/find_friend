@@ -89,8 +89,12 @@ export function AreaMap({ people, selected, onMarker }: Props) {
           accessibilityLabel={`${storyteller.nickname}의 스토리 보기`} accessibilityHint={story.text}
           onPress={() => onMarker([storyteller], marker.name)}
           style={[styles.story, { left: x - intentBubbleWidth / 2, top: y - diameter * 0.56 - 48 }]}>
-          <View style={[styles.bubble, { backgroundColor: colors.surface, borderColor: colors.border }]}>
-            <T type="caption" numberOfLines={1}>{story.text}</T>
+          <View style={[styles.bubble, { backgroundColor: colors.surface,
+            borderColor: story.kind === 'BORED_NOW' ? colors.actionPrimary : colors.border }]}>
+            <Row style={{ gap: 3 }}>
+              {story.kind !== 'TEXT' && <Icon name={story.kind === 'BORED_NOW' ? 'zap' : 'users'} size={13} />}
+              <T type="caption" numberOfLines={1} style={{ flexShrink: 1 }}>{story.text}</T>
+            </Row>
           </View>
         </Pressable>}</Fragment>;
       })}

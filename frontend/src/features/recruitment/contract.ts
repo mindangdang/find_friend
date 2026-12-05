@@ -36,7 +36,7 @@ const settings = group.extend({
 });
 export const requests = {
   list: z.object({ criteria: searchSchema.optional(), cursor: z.string().optional(), limit: z.int().min(1).max(20) }),
-  detail: target, refresh: target.extend({ applicationId: idSchema.optional() }), mine: z.strictObject({}), manage: group, consent: group.extend({ agreed: z.boolean() }),
+  detail: target, refresh: target.extend({ applicationId: idSchema.optional() }), mine: z.strictObject({}), summary: z.strictObject({}), manage: group, consent: group.extend({ agreed: z.boolean() }),
   settings, apply: target.extend({ intentId: idSchema.optional(), message: z.string().trim().max(120).optional() }),
   withdraw: application, review: application.extend({ decision: z.enum(['approve', 'decline']) }),
 };
@@ -44,7 +44,7 @@ export const responses = {
   list: z.object({ groups: z.array(cardSchema), nextCursor: z.string().nullable(), checking: z.boolean() }),
   detail: z.object({ group: cardSchema.nullable(), state: qualification, application: applicationSchema.nullable() }),
   refresh: z.object({ state: qualification }),
-  mine: z.array(applicationSchema),
+  mine: z.array(applicationSchema), summary: z.object({ pending: z.int().nonnegative(), openGroupIds: z.array(idSchema) }),
   manage: z.object({ canManage: z.boolean(), consent: z.boolean(), consentCount: z.int(), memberCount: z.int(),
     status: recruitmentStatus, activityIds: z.array(activityId), area: z.string().nullable(), frequency: frequency.nullable(),
     applications: z.array(applicationSchema) }),

@@ -1,36 +1,23 @@
-import { Badge, Card, Empty, ErrorText, NavRow, Skeleton, T } from '@/components/ui';
+import { Badge, Card, NavRow, Row } from '@/components/ui';
 import { activityLabels } from '@/features/meeting-intents/api';
 import { dateLabel } from '@/lib/format';
-import type { Self } from '@/lib/types';
-import { lightningLabels, useLightningList, type Lightning } from './api';
+import { invitationLabels, lightningLabels, type Lightning } from './api';
 
-const sections = [
-  { key: 'received', title: '받은 번개약속' }, { key: 'sent', title: '보낸 번개약속' },
-  { key: 'confirmed', title: '성립한 번개약속' }, { key: 'history', title: '지난 번개약속' },
-];
+export const pendingLightning = (item: Lightning) => item.status === 'PENDING' && item.myStatus === 'INVITED';
 
-function sectionFor(item: Lightning) {
+export function lightningSection(item: Lightning) {
   if (['EXPIRED', 'CANCELLED', 'COMPLETED'].includes(item.status) || ['EXPIRED', 'DECLINED', 'WITHDRAWN'].includes(item.myStatus ?? '')) return 'history';
   if (item.status === 'CONFIRMED' && (item.host || item.myStatus === 'ACCEPTED')) return 'confirmed';
-  return item.host ? 'sent' : 'received';
+  return pendingLightning(item) ? 'received' : 'waiting';
 }
 
-export function LightningList({ me }: { me: Self }) {
-  const list = useLightningList(me.id);
-  return <>
-    {me.socialMode === 'E' && <NavRow href="/lightning-new" title="번개약속 제안" subtitle="만났던 친구에게 초대 보내기" icon="zap" />}
-    {list.isPending ? <Skeleton /> : list.error ? <ErrorText error={list.error} retry={() => void list.refetch()} /> :
-      !list.data?.length ? <Empty title="번개약속이 아직 없어요" icon="zap" /> : sections.map(({ key, title }) => {
-        const entries = list.data.filter((item) => sectionFor(item) === key);
-        if (!entries.length) return null;
-        return <Card key={key}>
-          <T type="h3">{title}</T>
-          {entries.map((item) => <Card key={item.id}>
-            <Badge icon="zap">{lightningLabels[item.status]}</Badge>
-            <NavRow href={{ pathname: '/lightning/[id]', params: { id: item.id } }} title={activityLabels[item.activity]}
-              subtitle={`${item.venue} · ${dateLabel(item.startsAt)}`} icon="calendar" />
-          </Card>)}
-        </Card>;
-      })}
-  </>;
+export function LightningRow({ item }: { item: Lightning }) {
+  return <Card>
+    <Row style={{ flexWrap: 'wrap' }}>
+      <Badge icon="zap">{lightningLabels[item.status]}</Badge>
+      {item.status === 'PENDING' && item.myStatus === 'ACCEPTED' && <Badge>{invitationLabels.ACCEPTED}</Badge>}
+    </Row>
+    <NavRow href={{ pathname: '/lightning/[id]', params: { id: item.id } }} title={activityLabels[item.activity]}
+      subtitle={[item.venue, dateLabel(item.startsAt)].join(' · ')} icon="calendar" />
+  </Card>;
 }

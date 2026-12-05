@@ -1,4 +1,4 @@
-import { useLocalSearchParams } from 'expo-router';
+import { router, useLocalSearchParams } from 'expo-router';
 import { Badge, Button, Card, Empty, ErrorText, Heading, NavRow, Row, Screen, Skeleton, T, useColors } from '@/components/ui';
 import { useApp, useData } from '@/lib/api';
 import { frequencyLabels } from '@/features/meeting-intents/contract';
@@ -22,13 +22,13 @@ export function GroupPreview({ item }: { item: RecruitmentCard }) {
 }
 
 export default function Discovery() {
-  const { criteria: param, fromSearch } = useLocalSearchParams<{ criteria?: string; fromSearch?: string }>();
-  const draft = useApp((state) => state.groupSearch);
-  const criteria = fromSearch === 'yes' ? draft : routeCriteria(param);
+  const { criteria: param, searchId } = useLocalSearchParams<{ criteria?: string; searchId?: string }>();
+  const draft = useApp((state) => searchId ? state.searches[searchId] : undefined);
+  const criteria = draft ?? routeCriteria(param);
   const uid = useApp((state) => state.uid);
   const self = useData('self');
   const catalog = useIntentCatalog(uid ?? undefined);
-  const list = useRecruitmentList(criteria, self.data?.socialMode === 'I');
+  const list = useRecruitmentList(criteria, Boolean(self.data?.socialMode));
   const groups = list.data?.pages.flatMap((page) => page.groups) ?? [];
   const found = [...new Map(groups.map((group) => [group.id, group])).values()];
   const checking = list.data?.pages.some((page) => page.checking);
@@ -36,11 +36,15 @@ export default function Discovery() {
     catalog.data?.activities.find(({ id }) => id === activity.id)?.label ?? '').filter(Boolean);
   return <Screen back pageWidth={720}>
     <Heading title="모집 중인 그룹" subtitle={activityNames?.length ? activityNames.join(criteria?.combination === 'all' ? ' · ' : ' / ') : '함께하고 싶은 동네 그룹을 찾아보세요.'} />
+    {criteria && self.data?.socialMode === 'I' && <Button label="이 활동을 만남 의사로 등록" compact variant="secondary"
+      onPress={() => {
+        useApp.setState({ intentDraft: criteria });
+        router.push({ pathname: '/meeting-intent', params: { fromSearch: 'yes' } });
+      }} />}
     {self.isPending ? <Skeleton /> : self.error ? <ErrorText error={self.error} retry={() => void self.refetch()} /> :
-      self.data?.socialMode !== 'I' ? <Empty title="I 모드에서 그룹을 찾아볼 수 있어요" icon="users">
+      !self.data?.socialMode ? <Empty title="시작할 모드를 선택해 주세요" icon="users">
         <NavRow href="/settings?section=social" title="내 모드 설정" icon="settings" />
       </Empty> : <>
-        <NavRow href="/group-applications" title="내 가입 신청 확인" icon="clipboard" />
         {list.isPending ? <Skeleton /> : list.isError && !list.data ?
           <ErrorText error={list.error} retry={() => void list.refetch()} /> : <>
             {checking && <Card accessibilityLiveRegion="polite"><T type="small">일부 그룹과의 이동시간을 확인하고 있어요.</T>
@@ -51,7 +55,7 @@ export default function Discovery() {
               {group.meetingCount > 0 && <T type="small">확인된 그룹 만남 {group.meetingCount}회</T>}
               {Boolean(group.description) && <T type="small" numberOfLines={2}>{group.description}</T>}
               {group.reasons[0] ? <T type="small">{group.reasons[0]}</T> : null}
-              <NavRow href={{ pathname: '/group-recruitment/[id]', params: { id: group.id, criteria: param, fromSearch } }}
+              <NavRow push href={{ pathname: '/group-recruitment/[id]', params: { id: group.id, criteria: param, searchId } }}
                 title={group.name + ' 살펴보기'} icon="arrow-right" />
             </Card>)}
             {!found.length && !checking && !list.hasNextPage && <Empty title={criteria ? '이 활동에 맞는 모집 그룹이 없어요' : '지금 참여할 수 있는 그룹이 없어요'} icon="users">

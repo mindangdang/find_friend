@@ -47,6 +47,12 @@ function Routes() {
       </Stack.Protected>
       <Stack.Screen name="availability" />
       <Stack.Screen name="story" />
+      <Stack.Screen name="activity-search" />
+      <Stack.Screen name="friend-invites" />
+      <Stack.Screen name="friends" />
+      <Stack.Screen name="meeting-intent" />
+      <Stack.Screen name="lightning/[id]" />
+      <Stack.Screen name="lightning-new" />
       <Stack.Screen name="group-experience" />
       <Stack.Screen name="content-admin" />
       <Stack.Screen name="create-group" options={{ presentation: 'modal' }} />
