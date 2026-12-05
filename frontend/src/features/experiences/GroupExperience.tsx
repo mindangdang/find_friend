@@ -40,7 +40,7 @@ export default function GroupExperience() {
       <Card>
         <T type="h3">우리 그룹의 만남</T>
         <T>개설 {dateLabel(group.createdAt)}</T>
-        {group.activatedAt && <T>활동 시작 {dateLabel(group.activatedAt)} · 활동 {group.activeDays ?? 0}일</T>}
+        {group.activatedAt ? <T>활동 시작 {dateLabel(group.activatedAt)} · 활동 {group.activeDays ?? 0}일</T> : null}
         <T>검증된 만남 {group.meetings}회 · 공개 장소 {journeyPlaces(group.memoryMeetings).length}곳</T>
         {group.milestones.length > 0 && <Row style={{ flexWrap: 'wrap' }}>{group.milestones.map((label) => <Badge key={label} icon="flag">{label}</Badge>)}</Row>}
         {group.nextMeeting && <NavRow href={{ pathname: group.nextMeeting.kind === 'regular' ? '/meeting/[id]' : '/lightning/[id]', params: { id: group.nextMeeting.id } }}
