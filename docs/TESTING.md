@@ -24,10 +24,20 @@ DB 검사와 브라우저 검사는 테스트 그룹과 거래를 만듭니다. 
 
 | 명령 | 실행 흐름 | 결과는 어디서 보나요? |
 | --- | --- | --- |
-| `npm run test:db` | 기본 흐름과 함께 양방향 추천, 지인 차단·직접 조회, 생활 패턴·신뢰 집계, 위시리스트·스토리, 초대 갱신, 신규 구성원과 사진 공유 권한을 검사합니다. | 터미널에서 검사별 이름과 `pass`·`fail` 합계를 봅니다. 실패한 SQL은 같은 임시 DB에서 `psql`로 실행하면 단언의 위치가 나옵니다. |
+| `npm run test:db` | V6.2 활동 카탈로그와 그룹 조건, 기본 흐름과 양방향 추천, 지인 차단·직접 조회, 생활 패턴·신뢰 집계, 위시리스트·스토리, 초대 갱신, 신규 구성원과 사진 공유 권한을 검사합니다. | 터미널에서 검사별 이름과 `pass`·`fail` 합계를 봅니다. 실패한 SQL은 같은 임시 DB에서 `psql`로 실행하면 단언의 위치가 나옵니다. |
 | `npm run test:e2e` | 세 계정으로 지도 선택 → 조합 경로 확인 → 그룹 초대·채팅 → 세 번째 투표 → 예치 실패·재시도 → 체크인·환불을 진행합니다. | `Three independent browser sessions passed`와 `V3 discovery`가 나오면 통과입니다. |
 | `DONGNE_E2E_LIGHTNING=1 npm run test:e2e` | 활동 저장·공개부터 두 번째 만남, 퀘스트·추억 지도·모임 준비, 운영 권한, 만남 의사와 번개 초대까지 검증합니다. | 같은 완료 문구에 `V5 intent, discovery and targeted lightning invitations`가 나오면 통과입니다. |
 | `DONGNE_E2E_SOCIAL=1 npm run test:e2e` | 360px와 390px, 데스크톱에서 조건 필터, 스토리 미리보기·지도·프로필, 지인 차단 및 해제를 확인합니다. | `V6.1 browser passed` 문구를 확인합니다. 캡처를 켜면 `screenshots/local/v6.1/`에 저장합니다. |
+
+V6.2는 **`npm run test:scenarios:v62`**로 전체 실행합니다. 명령 뒤에 `-- db`, `-- browser`, `-- backend`를 붙여 필요한 범위만 확인할 수 있습니다.
+
+| 선택 | 실행 흐름 | 통과 기준 |
+| --- | --- | --- |
+| `db` | 표준 활동·별칭·운영자 권한, 조건 조합·만료·비공개, 초대 전후 상태를 서버에서 검사 | `V6.2 활동 카탈로그`와 `V6.2 복수 만남 의사`, `pass` 합계 및 `fail 0` |
+| `browser` | 독립 E/I 계정으로 의도 관리, 지도·목록, 자연어 초안, 스토리와 위시리스트 전환을 실제 조작 | `V6.2 browser passed` |
+| `backend` | 모의 Gemma로 한국어 구조화, 무효 ID, 입력 한도, 장애와 수동 입력 복구를 검사 | pytest의 실패 0건과 통과·건너뜀 요약 |
+
+범위별 수동 재현과 예상 서버 결과는 [V6.2 체험](SCENARIOS.md#v62-활동으로-친구-찾기)에서 확인합니다. 실제 모델은 아래 live 명령으로 별도 검사합니다.
 
 Chrome 대신 Chromium을 쓰려면 설치 후 원하는 브라우저 테스트 앞에 `DONGNE_E2E_CHANNEL=chromium`을 붙입니다.
 
@@ -61,23 +71,31 @@ DONGNE_TEST_STACK_DIR="$test_root/infrastructure" DONGNE_TEST_API_PORT=59621 DON
 DONGNE_E2E_URL=http://localhost:8087 DONGNE_E2E_API_PORT=59621 npm run test:e2e
 DONGNE_E2E_URL=http://localhost:8087 DONGNE_E2E_API_PORT=59621 DONGNE_E2E_LIGHTNING=1 npm run test:e2e
 DONGNE_E2E_URL=http://localhost:8087 DONGNE_E2E_API_PORT=59621 DONGNE_E2E_SOCIAL=1 DONGNE_E2E_SCREENSHOTS=1 npm run test:e2e
+DONGNE_E2E_URL=http://localhost:8087 DONGNE_E2E_API_PORT=59621 DONGNE_E2E_SCREENSHOTS=1 npm run test:scenarios:v62 -- browser
 DONGNE_E2E_URL=http://localhost:8087 DONGNE_E2E_AI_API_URL=http://127.0.0.1:8007 npm run test:e2e:ai
+```
+
+새 임시 스택에서 V6.2 전체를 확인하려면 DB와 브라우저 주소를 함께 지정합니다.
+
+```bash
+DONGNE_TEST_STACK_DIR="$test_root/infrastructure" DONGNE_TEST_API_PORT=59621 DONGNE_TEST_DB_PORT=59622 \
+  DONGNE_E2E_URL=http://localhost:8087 DONGNE_E2E_API_PORT=59621 npm run test:scenarios:v62
 ```
 
 </details>
 
 ## 실패 확인과 캡처
 
-- 브라우저 테스트가 화면 진행 중 실패하면 터미널의 오류 문구와 실패 지점을 먼저 봅니다. 각 브라우저 화면은 `screenshots/local/v3/`, `v4/`, `v5/`, `v6.1/` 중 해당 모드 폴더에 `failure-session-*.png`로 저장됩니다. 폴더의 파일 시각을 보면 이번 실행에서 남긴 캡처를 구분할 수 있습니다.
+- 브라우저 테스트가 화면 진행 중 실패하면 터미널의 오류 문구와 실패 지점을 먼저 봅니다. 각 브라우저 화면은 `screenshots/local/v3/`, `v4/`, `v5/`, `v6.1/`, `v6.2/` 중 해당 모드 폴더에 `failure-session-*.png`로 저장됩니다. 폴더의 파일 시각을 보면 이번 실행에서 남긴 캡처를 구분할 수 있습니다.
 - 성공 화면도 필요하면 명령 앞에 `DONGNE_E2E_SCREENSHOTS=1`을 붙입니다. 가로 넘침 검사는 캡처 설정과 상관없이 실행됩니다. 로컬 캡처는 Git에서 제외합니다.
-- GitHub의 **Actions → App checks**에서는 `quality`에서 정적 검사·테스트·의존성 감사·비밀값 검사·번들 생성을, `local-flows`에서 DB와 기본·번개·V6.1 브라우저 흐름의 결과를 봅니다. 캡처가 생성되면 실행 하단 **Artifacts**에서 받습니다. [검사 설정](../.github/workflows/checks.yml)
+- GitHub의 **Actions → App checks**에서는 `quality`에서 정적 검사·테스트·의존성 감사·비밀값 검사·번들 생성을, `local-flows`에서 DB와 기본·번개·V6.1·V6.2 브라우저 흐름의 결과를 봅니다. 캡처가 생성되면 실행 하단 **Artifacts**에서 받습니다. [검사 설정](../.github/workflows/checks.yml)
 
 ## 로컬 AI 검사
 
 | 명령 | 무엇을 확인하나요? | 어떻게 진행하고 확인하나요? |
 | --- | --- | --- |
 | `npm run test:backend` | 인증·Origin, 요청 검증, 토큰 한도, 스트림·장애·취소·동시 처리 | `npm run setup` 후 실행합니다. pytest가 항목별 실패 원인과 통과 건수를 표시합니다. 모의 모델을 사용합니다. |
-| `npm run test:ai:live` | 실제 Gemma 토큰 한도, 한국어 SSE와 취소 후 복구 | `npm run ai:start` 후 실행합니다. pytest의 `live` 테스트 두 개가 통과해야 합니다. 이 검사는 Supabase 인증을 모의 처리합니다. |
+| `npm run test:ai:live` | 실제 Gemma의 한국어 만남 의사 초안, 토큰 한도, SSE와 취소 후 복구 | `npm run ai:start` 후 실행합니다. pytest의 `live` 테스트 세 개가 통과해야 합니다. 이 검사는 Supabase 인증을 모의 처리합니다. |
 | `npm run test:e2e:ai` | 웹 진입, 스트리밍과 후속 질문, 복사, 중지·새 대화, 모델 재시작·재시도, 모바일 | 폐기 가능한 로컬 DB에 `npm run dev`로 연결한 뒤 별도 터미널에서 실행합니다. 브라우저가 모델을 종료·재시작하므로 공유 중인 모델에서는 실행을 피합니다. 마지막 `Real Gemma browser passed`가 통과 기준입니다. |
 | `npm run ai:bench` | 첫 토큰 지연과 전체 시간, 처리량, RAM, 두 건의 대기와 취소 자원 회수 | 모델을 켜고 다른 대화가 없을 때 실행합니다. 터미널의 JSON에서 단일·후속·동시·취소 측정값을 봅니다. |
 

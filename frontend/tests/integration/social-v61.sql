@@ -52,6 +52,8 @@ begin
   assert public.social_profile('mine')->'trust'->'rate'='null';
   perform public.experience_catalog_write('unsave',activity);
   perform public.experience_catalog_write('save',activity||'{"publicInterest":true}');
+  -- A cleared browser story keeps its original expiry. Start this expiry check with a new story.
+  delete from app_private.social_stories where user_id=author;
   story:=public.social_story('set','{"text":"산책 같이 갈래요?","scope":"new"}')->'story';
   assert (story->>'expiresAt')::timestamptz=t+interval '24 hours';
   assert (public.social_story('set','{"text":"커피도 좋아요","scope":"all"}')->'story'->>'expiresAt')=story->>'expiresAt';

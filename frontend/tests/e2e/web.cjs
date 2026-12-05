@@ -1,6 +1,7 @@
 const assert = require('node:assert/strict');
 const { mkdirSync, realpathSync } = require('node:fs');
 const { dirname, resolve } = require('node:path');
+const { runIntentScenarios } = require('./intents-v62.cjs');
 
 const playwright = process.env.PLAYWRIGHT_BIN;
 if (!playwright) throw new Error('Start Playwright with npm run test:e2e.');
@@ -12,8 +13,9 @@ assert.ok(apiPort, 'Set DONGNE_E2E_API_PORT to the disposable Supabase API port.
 const lightning = process.env.DONGNE_E2E_LIGHTNING === '1';
 const experience = lightning || process.env.DONGNE_E2E_EXPERIENCE === '1';
 const social = process.env.DONGNE_E2E_SOCIAL === '1';
+const v62 = process.env.DONGNE_E2E_V62 === '1';
 const captureScreenshots = process.env.DONGNE_E2E_SCREENSHOTS === '1';
-const screenshots = resolve('screenshots/local', social ? 'v6.1' : lightning ? 'v5' : experience ? 'v4' : 'v3');
+const screenshots = resolve('screenshots/local', v62 ? 'v6.2' : social ? 'v6.1' : lightning ? 'v5' : experience ? 'v4' : 'v3');
 const meetingPosition = { latitude: 37.555, longitude: 126.922, accuracy: 8 };
 const button = (page, name) => page.getByRole('button', { name, exact: typeof name === 'string' }).first();
 const heading = (page, name) => page.getByRole('heading', { name, exact: true }).first();
@@ -139,6 +141,16 @@ async function socialFlow() {
   }
 }
 
+async function intentFlow() {
+  mkdirSync(screenshots, { recursive: true });
+  const browser = await chromium.launch({ channel: process.env.DONGNE_E2E_CHANNEL || 'chrome' });
+  try {
+    await runIntentScenarios({ browser, apiPort, screenshots, button, heading, text, visible, open, login, shot });
+  } finally {
+    await browser.close();
+  }
+}
+
 async function main() {
   mkdirSync(screenshots, { recursive: true });
   const browser = await chromium.launch({ channel: process.env.DONGNE_E2E_CHANNEL || 'chrome' });
@@ -175,6 +187,7 @@ async function main() {
       await visible(a.getByRole('button', { name: /, .*보기$/ }).first());
       await b.getByRole('link', { name: '오늘 뭐 하고 싶어요?' }).click();
       await visible(heading(b, '만남 의사 표현'));
+      await b.getByRole('link', { name: '빠른 만남 의사 설정' }).click();
       await button(b, '지금도 만날 수 있어요').click();
       await button(b, '러닝').click();
       await button(b, '새로운 친구').click();
@@ -509,4 +522,4 @@ async function main() {
   }
 }
 
-(social ? socialFlow() : main()).catch((error) => { console.error(error.stack || error.message); process.exitCode = 1; });
+(v62 ? intentFlow() : social ? socialFlow() : main()).catch((error) => { console.error(error.stack || error.message); process.exitCode = 1; });
