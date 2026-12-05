@@ -8,6 +8,7 @@ from starlette.middleware.cors import CORSMiddleware
 
 from app.api.routes import router
 from app.core.settings import Settings
+from app.intents.service import IntentRateLimit
 from app.llm.client import LlmClient
 
 
@@ -27,6 +28,7 @@ def create_app(
             app.state.http = client
             app.state.llm = LlmClient(client, settings)
             app.state.slots = asyncio.Semaphore(settings.max_concurrent_requests)
+            app.state.intent_rate_limit = IntentRateLimit()
             yield
 
     app = FastAPI(lifespan=lifespan, docs_url=None, redoc_url=None, openapi_url=None)

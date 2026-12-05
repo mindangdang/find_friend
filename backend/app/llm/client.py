@@ -94,6 +94,29 @@ class LlmClient:
             raise ModelUnavailable
         return len(tokens)
 
+    async def structured(self, messages: list[dict[str, str]], schema: dict) -> str:
+        result = await self.http.post(
+            f"{self.settings.llm_base_url}/chat/completions",
+            headers=self.headers,
+            json={
+                "messages": messages,
+                "stream": False,
+                "cache_prompt": False,
+                "max_tokens": self.settings.max_output_tokens,
+                "temperature": 0,
+                "response_format": {"type": "json_object", "schema": schema},
+            },
+        )
+        try:
+            result.raise_for_status()
+            choice = result.json()["choices"][0]
+            content = choice["message"]["content"]
+            if choice["finish_reason"] != "stop" or not isinstance(content, str):
+                raise ModelUnavailable
+            return content
+        except (httpx.HTTPStatusError, IndexError, KeyError, TypeError, ValueError) as exc:
+            raise ModelUnavailable from exc
+
     @asynccontextmanager
     async def stream(self, messages: list[dict[str, str]]) -> AsyncIterator[AsyncIterator[str]]:
         async with self.http.stream(

@@ -1,5 +1,6 @@
 import asyncio
 import re
+from dataclasses import dataclass, field
 
 import httpx
 from fastapi import HTTPException, Request
@@ -11,7 +12,13 @@ AUTH_UNAVAILABLE = "로그인 상태를 확인할 수 없습니다. 잠시 후 �
 BEARER_TOKEN = re.compile(r"[a-zA-Z0-9._~+/-]+=*")
 
 
-async def require_session(request: Request) -> None:
+@dataclass(frozen=True)
+class Session:
+    user_id: str
+    token: str = field(repr=False)
+
+
+async def require_session(request: Request) -> Session:
     settings: Settings = request.app.state.settings
     if not settings.enabled:
         raise HTTPException(503, "로컬 AI 채팅이 꺼져 있습니다.")
@@ -23,12 +30,11 @@ async def require_session(request: Request) -> None:
     if len(authorization) == 1:
         scheme, _, token = authorization[0].partition(" ")
         if scheme.lower() == "bearer" and BEARER_TOKEN.fullmatch(token):
-            await verify_token(request.app.state.http, settings, token)
-            return
+            return await verify_token(request.app.state.http, settings, token)
     raise HTTPException(401, UNAUTHORIZED, headers={"WWW-Authenticate": "Bearer"})
 
 
-async def verify_token(http: httpx.AsyncClient, settings: Settings, token: str) -> None:
+async def verify_token(http: httpx.AsyncClient, settings: Settings, token: str) -> Session:
     try:
         async with asyncio.timeout(3):
             response = await http.get(
@@ -38,7 +44,7 @@ async def verify_token(http: httpx.AsyncClient, settings: Settings, token: str) 
         if response.status_code == 200:
             user = response.json()
             if isinstance(user, dict) and isinstance(user.get("id"), str) and user["id"]:
-                return
+                return Session(user["id"], token)
             raise ValueError("Invalid user response")
     except (TimeoutError, httpx.RequestError, ValueError):
         raise HTTPException(503, AUTH_UNAVAILABLE) from None

@@ -1,13 +1,16 @@
 import asyncio
+from typing import Annotated
 
 from fastapi import APIRouter, Depends, HTTPException, Request
 from pydantic import ValidationError
 from starlette.requests import ClientDisconnect
 from starlette.responses import Response
 
-from app.core.auth import require_session
+from app.core.auth import Session, require_session
+from app.intents.schemas import MAX_INTENT_BODY_BYTES, InterpretRequest, InterpretResponse
+from app.intents.service import interpret
 from app.llm.schemas import MAX_BODY_BYTES, ChatRequest
-from app.llm.service import TOO_LONG, ChatResponse
+from app.llm.service import TOO_LONG, ChatResponse, wait_for_disconnect
 
 router = APIRouter()
 protected = APIRouter(prefix="/api/v1/ai", dependencies=[Depends(require_session)])
@@ -28,22 +31,30 @@ async def status(request: Request, response: Response) -> dict[str, bool]:
     return {"ready": await request.app.state.llm.ready()}
 
 
-@protected.post("/chat")
-async def chat(request: Request) -> Response:
+async def read_json(request: Request, limit: int, too_long: str, format_error: str) -> bytearray:
     if request.headers.get("content-type", "").partition(";")[0].strip().lower() != (
         "application/json"
     ):
-        raise HTTPException(415, "JSON 형식으로 챗봇 메시지를 보내 주세요.")
+        raise HTTPException(415, format_error)
 
     body = bytearray()
     try:
         async with asyncio.timeout(5):
             async for chunk in request.stream():
-                if len(body) + len(chunk) > MAX_BODY_BYTES:
-                    raise HTTPException(413, TOO_LONG)
+                if len(body) + len(chunk) > limit:
+                    raise HTTPException(413, too_long)
                 body.extend(chunk)
     except TimeoutError:
         raise HTTPException(408, "메시지 전송 시간이 초과되었습니다.") from None
+    return body
+
+
+@protected.post("/chat")
+async def chat(request: Request) -> Response:
+    try:
+        body = await read_json(
+            request, MAX_BODY_BYTES, TOO_LONG, "JSON 형식으로 챗봇 메시지를 보내 주세요."
+        )
     except ClientDisconnect:
         return Response(status_code=400)
 
@@ -57,6 +68,43 @@ async def chat(request: Request) -> Response:
             raise HTTPException(413, TOO_LONG) from None
         raise HTTPException(422, "대화 메시지 형식을 확인해 주세요.") from None
     return ChatResponse(request.app.state.llm, request.app.state.slots, conversation)
+
+
+@protected.post("/intents/interpret", response_model=InterpretResponse)
+async def interpret_intent(
+    request: Request, response: Response, session: Annotated[Session, Depends(require_session)]
+) -> InterpretResponse | Response:
+    too_long = "문장이 너무 깁니다. 500자 이내로 입력해 주세요."
+    try:
+        body = await read_json(
+            request, MAX_INTENT_BODY_BYTES, too_long, "JSON 형식으로 만남 문장을 보내 주세요."
+        )
+        payload = InterpretRequest.model_validate_json(body)
+    except ClientDisconnect:
+        return Response(status_code=400)
+    except ValidationError as exc:
+        if any(
+            error["type"] == "string_too_long" and error["loc"] == ("text",)
+            for error in exc.errors(include_url=False, include_context=False, include_input=False)
+        ):
+            raise HTTPException(413, too_long) from None
+        raise HTTPException(422, "만남 문장과 시간대의 형식을 확인해 주세요.") from None
+
+    state = request.app.state
+    work = asyncio.create_task(
+        interpret(payload, state.llm, state.slots, state.intent_rate_limit, session)
+    )
+    disconnected = asyncio.create_task(wait_for_disconnect(request.receive))
+    try:
+        done, _ = await asyncio.wait((work, disconnected), return_when=asyncio.FIRST_COMPLETED)
+        if disconnected in done:
+            return Response(status_code=499)
+        response.headers["Cache-Control"] = "no-store"
+        return work.result()
+    finally:
+        for task in (work, disconnected):
+            task.cancel()
+        await asyncio.gather(work, disconnected, return_exceptions=True)
 
 
 router.include_router(protected)
