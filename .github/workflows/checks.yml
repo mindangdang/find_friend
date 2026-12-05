@@ -27,7 +27,7 @@ jobs:
       - run: npm run typecheck
       - run: npm run test:structure
       - run: npm test
-      - run: npm run test:mono
+      - run: npm run test:design
       - run: npm audit --omit=dev --audit-level=high
       - name: Scan Git history for credentials
         run: |

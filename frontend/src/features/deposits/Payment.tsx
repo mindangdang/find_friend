@@ -25,6 +25,9 @@ function PaymentReview({ meeting: m }: { meeting: Meeting }) {
   const [consent, setConsent] = useState(false);
   const [key, setKey] = useState(randomUUID);
   const failed = m.myDeposit === 'FAILED';
+  const statusTone = failed || m.myDeposit === 'FORFEITED' ? 'danger'
+    : m.myDeposit === 'HELD' || m.myDeposit === 'REFUNDED' ? 'success'
+    : m.myDeposit === 'UNPAID' ? 'neutral' : 'warning';
   const { canDeposit } = meetingActions(m, uid);
   const charge = (fail = false) => update.mutate({
     action: 'consent_and_pay', body: { meetingId: m.id, version: m.version, consent: true, key, fail },
@@ -36,7 +39,7 @@ function PaymentReview({ meeting: m }: { meeting: Meeting }) {
     <Card>
       <Row style={{ flexWrap: 'wrap' }}>
         {mockMode && <Badge icon="tool">테스트 결제</Badge>}
-        {m.myDeposit && <Badge tone={failed ? 'attention' : 'strong'}>{depositLabels[m.myDeposit]}</Badge>}
+        {m.myDeposit && <Badge tone={statusTone}>{depositLabels[m.myDeposit]}</Badge>}
       </Row>
       <T type="hero">{won(m.amount)}</T>
       <T type="h3">{m.place}</T>

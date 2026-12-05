@@ -36,12 +36,23 @@ export function Card({ style, ...props }: ViewProps) {
   return <View style={[styles.card, { borderColor: colors.border, backgroundColor: colors.surface }, style]} {...props} />;
 }
 
-export function Badge({ children, tone = 'neutral', icon }: { children: ReactNode; tone?: 'strong' | 'neutral' | 'attention'; icon?: IconName }) {
+export function Badge({ children, tone = 'neutral', icon }: {
+  children: ReactNode; tone?: 'strong' | 'neutral' | 'attention' | 'success' | 'warning' | 'danger'; icon?: IconName;
+}) {
   const colors = useColors();
-  const foreground = tone === 'strong' ? colors.actionForeground : tone === 'attention' ? colors.textPrimary : colors.textSecondary;
-  return <Row style={[styles.badge, { backgroundColor: tone === 'strong' ? colors.actionPrimary : colors.surfaceSubtle,
-    borderColor: tone === 'attention' ? colors.borderStrong : 'transparent' }]}>
-    {icon && <Icon name={icon} size={13} color={foreground} />}<T type="caption" color={foreground}>{children}</T>
+  const warning = { foreground: colors.warningForeground, background: colors.warningSurface, icon: 'clock' } as const;
+  const variants = {
+    neutral: { foreground: colors.textSecondary, background: colors.surfaceSubtle, icon: undefined },
+    strong: { foreground: colors.actionForeground, background: colors.actionPrimary, icon: undefined },
+    attention: warning,
+    warning,
+    success: { foreground: colors.successForeground, background: colors.successSurface, icon: 'check-circle' },
+    danger: { foreground: colors.dangerForeground, background: colors.dangerSurface, icon: 'alert-circle' },
+  } as const;
+  const { foreground, background } = variants[tone];
+  const indicator = icon ?? variants[tone].icon;
+  return <Row style={[styles.badge, { backgroundColor: background, borderColor: 'transparent' }]}>
+    {indicator && <Icon name={indicator} size={13} color={foreground} />}<T type="caption" color={foreground}>{children}</T>
   </Row>;
 }
 
@@ -49,14 +60,21 @@ export function Button({ label, onPress, icon, variant = 'primary', disabled = f
   label: string; onPress: () => void; icon?: IconName; variant?: 'primary' | 'secondary' | 'ghost' | 'danger'; disabled?: boolean; busy?: boolean; compact?: boolean;
 }) {
   const colors = useColors();
-  const foreground = variant === 'primary' && !disabled ? colors.actionForeground : colors.textPrimary;
-  const background = disabled ? colors.surfaceSubtle : variant === 'primary' ? colors.actionPrimary : variant === 'secondary' ? colors.surfaceSubtle : 'transparent';
+  const variants = {
+    primary: { foreground: colors.actionForeground, background: colors.actionPrimary, border: 'transparent' },
+    secondary: { foreground: colors.textPrimary, background: colors.surfaceSubtle, border: 'transparent' },
+    ghost: { foreground: colors.textPrimary, background: 'transparent', border: colors.border },
+    danger: { foreground: colors.dangerForeground, background: colors.dangerSurface, border: colors.dangerForeground },
+  };
+  const { foreground, background, border } = disabled
+    ? { foreground: colors.textMuted, background: colors.surfaceSubtle, border: 'transparent' }
+    : variants[variant];
   return <Pressable accessibilityRole="button" accessibilityLabel={label} accessibilityState={{ disabled: disabled || busy, busy }}
     disabled={disabled || busy} onPress={onPress}
-    style={({ pressed }) => [styles.button, compact && styles.compact, { backgroundColor: background, opacity: pressed ? 0.72 : 1,
-      borderColor: variant === 'danger' ? colors.borderStrong : variant === 'ghost' ? colors.border : 'transparent' }]}>
+    style={({ pressed }) => [styles.button, compact && styles.compact, { backgroundColor: background, borderColor: border },
+      pressed && { transform: [{ scale: 0.98 }] }]}>
     {busy ? <ActivityIndicator size="small" color={foreground} /> : (icon || variant === 'danger') && <Icon name={icon ?? 'alert-triangle'} size={17} color={foreground} />}
-    <T type="small" color={disabled ? colors.textMuted : foreground} style={{ fontWeight: '700', flexShrink: 1, textAlign: 'center' }}>{label}</T>
+    <T type="small" color={foreground} style={{ fontWeight: '700', flexShrink: 1, textAlign: 'center' }}>{label}</T>
   </Pressable>;
 }
 
@@ -156,7 +174,7 @@ export function Choice({ label, active, onPress, icon }: { label: string; active
   const colors = useColors();
   return <Pressable accessibilityRole="button" accessibilityLabel={label} accessibilityState={{ selected: active }} aria-pressed={active} onPress={onPress}
     style={({ pressed }) => [styles.choice, { backgroundColor: active ? colors.actionPrimary : colors.surface,
-      borderColor: active ? colors.actionPrimary : colors.border, opacity: pressed ? 0.72 : 1 }]}>
+      borderColor: active ? colors.actionPrimary : colors.border }, pressed && { transform: [{ scale: 0.98 }] }]}>
     {icon && <Icon name={icon} size={15} color={active ? colors.actionForeground : colors.textPrimary} />}
     <T type="small" color={active ? colors.actionForeground : colors.textPrimary} style={{ fontWeight: '700', flexShrink: 1 }}>{label}</T>
   </Pressable>;
@@ -165,10 +183,10 @@ export function Choice({ label, active, onPress, icon }: { label: string; active
 export function ErrorText({ error, retry }: { error: unknown; retry?: () => void }) {
   const colors = useColors();
   if (!error) return null;
-  return <Card style={{ borderColor: colors.borderStrong }}>
+  return <Card style={{ backgroundColor: colors.dangerSurface, borderColor: colors.dangerForeground }}>
     <Row style={{ alignItems: 'flex-start' }}>
-      <Icon name="alert-circle" size={17} />
-      <T accessibilityRole="alert" accessibilityLiveRegion="polite" style={{ flex: 1 }}>{error instanceof Error ? error.message : String(error)}</T>
+      <Icon name="alert-circle" size={17} color={colors.dangerForeground} />
+      <T color={colors.dangerForeground} accessibilityRole="alert" accessibilityLiveRegion="polite" style={{ flex: 1 }}>{error instanceof Error ? error.message : String(error)}</T>
     </Row>
     {retry && <Button variant="secondary" label="다시 시도" icon="refresh-cw" compact onPress={retry} />}
   </Card>;

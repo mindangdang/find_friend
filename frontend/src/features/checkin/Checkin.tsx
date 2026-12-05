@@ -44,7 +44,7 @@ export default function Checkin() {
     disabled={!consent} busy={locating || update.isPending} onPress={() => void check()} /> : undefined}>
     <Heading title="GPS 체크인" subtitle={m.title} />
     <Card>
-      <Badge tone={checked || eligible ? 'strong' : 'attention'} icon={checked ? 'check-circle' : 'clock'}>{status}</Badge>
+      <Badge tone={checked ? 'success' : eligible ? 'strong' : 'warning'} icon={checked ? 'check-circle' : 'clock'}>{status}</Badge>
       <Row><Icon name="map-pin" size={17} /><T type="h3" style={{ flex: 1 }}>{m.place}</T></Row>
       <T color={colors.textSecondary}>{m.address}</T>
       <T>{dateLabel(m.startsAt)}</T>

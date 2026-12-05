@@ -799,8 +799,7 @@ test('로컬 Supabase 정책과 가입부터 환불까지의 흐름', { timeout:
         const result = Buffer.from(await response.arrayBuffer());
         assert.ok(!result.includes('TESTGPS'));
         const { data: [red, green, blue] } = jpeg.decode(result);
-        assert.equal(red, green);
-        assert.equal(green, blue);
+        assert.ok(red > green + 100 && red > blue + 100, 'the uploaded red pixel keeps its color');
         assert.equal((await read(outsider, id)).status, 404);
         assert.equal((await send(b, { action: 'delete', photo: id })).status, 404);
         assert.equal((await send(b, { action: 'report', photo: id })).status, 200);

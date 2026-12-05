@@ -44,6 +44,5 @@ export function KakaoBase({ onPositions, control }: KakaoBaseProps) {
   if (!url) return null;
   return <iframe ref={iframe} src={url.href} title="카카오 서울 공개 생활권 지도" tabIndex={ready ? 0 : -1}
     sandbox="allow-scripts allow-same-origin" referrerPolicy="no-referrer"
-    style={{ border: 0, position: 'absolute', inset: 0, width: '100%', height: '100%', visibility: ready ? 'visible' : 'hidden',
-      filter: 'grayscale(1)' }} />;
+    style={{ border: 0, position: 'absolute', inset: 0, width: '100%', height: '100%', visibility: ready ? 'visible' : 'hidden' }} />;
 }
