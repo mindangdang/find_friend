@@ -1,7 +1,7 @@
 import { Link, router, useLocalSearchParams } from 'expo-router';
 import { Pressable, View } from 'react-native';
 import { InviteCard } from '@/components/invite-card';
-import { Badge, Button, Choice, Empty, ErrorText, Heading, Icon, Row, Screen, Skeleton, T, useColors } from '@/components/ui';
+import { Badge, Button, Choice, Empty, ErrorText, Heading, Icon, NavRow, Row, Screen, Skeleton, T, useColors } from '@/components/ui';
 import { useData } from '@/lib/api';
 import { daysLeft, groupLabels, timeLabel } from '@/lib/format';
 import type { Group } from '@/lib/types';
@@ -21,6 +21,11 @@ export default function Groups() {
       <Choice label={`받은 초대${invites.data?.length ? ' ' + invites.data.length : ''}`} active={viewingInvites}
         onPress={() => router.setParams({ view: 'invites' })} />
     </Row>
+    {self.data?.socialMode === 'I' && <Row style={{ flexWrap: 'wrap' }}>
+      <Button label="모집 중인 그룹 보기" variant="secondary" compact onPress={() => router.push('/group-discovery')} />
+      <Button label="내 가입 신청 확인" variant="ghost" compact onPress={() => router.push('/group-applications')} />
+    </Row>}
+    {self.data?.socialMode === 'E' && <NavRow href="/group-applications" title="받은 가입 신청 확인" icon="clipboard" />}
     {response.isPending ? <Skeleton /> : response.error ? <ErrorText error={response.error} retry={() => void response.refetch()} /> :
       viewingInvites ? invites.data?.length ? invites.data.map((invite) => <InviteCard key={invite.id} invite={invite} />) :
         <Empty title="받은 초대가 없어요" icon="mail" /> :

@@ -1,6 +1,7 @@
 const assert = require('node:assert/strict');
 const { mkdirSync, realpathSync } = require('node:fs');
 const { dirname, resolve } = require('node:path');
+const { runRecruitmentScenarios } = require('./recruitment-v621.cjs');
 const { runIntentScenarios } = require('./intents-v62.cjs');
 
 const playwright = process.env.PLAYWRIGHT_BIN;
@@ -13,9 +14,10 @@ assert.ok(apiPort, 'Set DONGNE_E2E_API_PORT to the disposable Supabase API port.
 const lightning = process.env.DONGNE_E2E_LIGHTNING === '1';
 const experience = lightning || process.env.DONGNE_E2E_EXPERIENCE === '1';
 const social = process.env.DONGNE_E2E_SOCIAL === '1';
+const v621 = process.env.DONGNE_E2E_V621 === '1';
 const v62 = process.env.DONGNE_E2E_V62 === '1';
 const captureScreenshots = process.env.DONGNE_E2E_SCREENSHOTS === '1';
-const screenshots = resolve('screenshots/local', v62 ? 'v6.2' : social ? 'v6.1' : lightning ? 'v5' : experience ? 'v4' : 'v3');
+const screenshots = resolve('screenshots/local', v621 ? 'v6.2.1' : v62 ? 'v6.2' : social ? 'v6.1' : lightning ? 'v5' : experience ? 'v4' : 'v3');
 const meetingPosition = { latitude: 37.555, longitude: 126.922, accuracy: 8 };
 const button = (page, name) => page.getByRole('button', { name, exact: typeof name === 'string' }).first();
 const heading = (page, name) => page.getByRole('heading', { name, exact: true }).first();
@@ -141,11 +143,11 @@ async function socialFlow() {
   }
 }
 
-async function intentFlow() {
+async function extendedFlow(run) {
   mkdirSync(screenshots, { recursive: true });
   const browser = await chromium.launch({ channel: process.env.DONGNE_E2E_CHANNEL || 'chrome' });
   try {
-    await runIntentScenarios({ browser, apiPort, screenshots, button, heading, text, visible, open, login, shot });
+    await run({ browser, apiPort, screenshots, button, heading, text, visible, open, login, shot });
   } finally {
     await browser.close();
   }
@@ -522,4 +524,4 @@ async function main() {
   }
 }
 
-(v62 ? intentFlow() : social ? socialFlow() : main()).catch((error) => { console.error(error.stack || error.message); process.exitCode = 1; });
+(v621 ? extendedFlow(runRecruitmentScenarios) : v62 ? extendedFlow(runIntentScenarios) : social ? socialFlow() : main()).catch((error) => { console.error(error.stack || error.message); process.exitCode = 1; });

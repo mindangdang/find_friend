@@ -1145,6 +1145,7 @@ export type Database = {
       contact_privacy: { Args: { action: string; body?: Json }; Returns: Json };
       discovery_preferences: { Args: { action: string; body?: Json }; Returns: Json };
       invite_readiness: { Args: { action: string; body?: Json }; Returns: Json };
+      situation_home: { Args: { action: string; body?: Json }; Returns: Json };
       social_profile: { Args: { action: string; body?: Json }; Returns: Json };
       social_story: { Args: { action: string; body?: Json }; Returns: Json };
       can_read_group_message_at: { Args: { gid: string; sender: string; sent_at: string }; Returns: boolean };
@@ -1174,6 +1175,7 @@ export type Database = {
       finish_push: { Args: { batch: Json }; Returns: undefined };
       friend_discovery: { Args: { action: string; body?: Json }; Returns: Json };
       intent_catalog: { Args: { action: string; body?: Json }; Returns: Json };
+      group_recruitment: { Args: { action: string; body?: Json }; Returns: Json }
       group_experience_read: { Args: { action: string; body?: Json }; Returns: Json };
       group_experience_write: { Args: { action: string; body?: Json }; Returns: Json };
       group_preflight: { Args: { body: Json }; Returns: Json };

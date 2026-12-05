@@ -4,6 +4,7 @@ import { Badge, Button, Card, Choice, Empty, ErrorText, Field, Heading, NavRow, 
 import { useActivity } from '@/features/activities/api';
 import { useOwnStory } from '@/features/social-stories/api';
 import { useApp, useData } from '@/lib/api';
+import { idSchema } from '@/infrastructure/supabase/contracts';
 import { dateLabel } from '@/lib/format';
 import type { Self } from '@/lib/types';
 import { intentLabels, useUniversalIntents, useUniversalIntentWrite } from './api';
@@ -146,7 +147,7 @@ function IntentManager({ me, source }: { me: Self; source?: Draft }) {
 }
 
 export function IntentScreen() {
-  const { legacy, activity, fromStory, fromSearch } = useLocalSearchParams<{ legacy?: string; activity?: string; fromStory?: string; fromSearch?: string }>();
+  const { legacy, activity, fromStory, fromSearch, title, presetEvent } = useLocalSearchParams<{ legacy?: string; activity?: string; fromStory?: string; fromSearch?: string; title?: string; presetEvent?: string }>();
   const me = useData('self');
   const detail = useActivity(activity);
   const router = useRouter();
@@ -161,6 +162,7 @@ export function IntentScreen() {
   const storyText = story.data?.story?.text;
   const source = detail.data ? { title: detail.data.title.slice(0, 60), eventId: detail.data.id, activityLabel: detail.data.title.slice(0, 45) }
     : fromStory === 'yes' ? { title: storyText?.slice(0, 60), storyText }
-    : fromSearch === 'yes' && search ? { search } : undefined;
+    : fromSearch === 'yes' && search ? { search, title: typeof title === 'string' ? title.slice(0, 60) : undefined,
+      eventId: typeof presetEvent === 'string' && idSchema.safeParse(presetEvent).success ? presetEvent : undefined } : undefined;
   return <IntentManager key={activity || (fromStory ? 'story' : fromSearch ? 'search' : 'intent-list')} me={me.data} source={source} />;
 }

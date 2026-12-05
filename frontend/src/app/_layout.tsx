@@ -29,7 +29,7 @@ function Routes() {
       event: '*', schema: 'public', table: 'chat_policy_revisions', filter: `viewer=eq.${uid}`,
     }, () => {
       useApp.getState().clear();
-      void Promise.all(['discovery_map', 'profile', 'groups', 'group_candidates', 'invites', 'notifications', 'chatPolicy', 'activity_detail', 'activity_feed', 'group_experience', 'memory_photos', 'story_peer', 'social_profile', 'social_wishlist'].map((action) =>
+      void Promise.all(['discovery_map', 'profile', 'groups', 'group_candidates', 'invites', 'notifications', 'chatPolicy', 'activity_detail', 'activity_feed', 'group_experience', 'memory_photos', 'story_peer', 'social_profile', 'social_wishlist', 'group_recruitment'].map((action) =>
         queryClient.resetQueries({ queryKey: [uid, action] })));
     }).subscribe();
     return () => { void supabase.removeChannel(channel); };
@@ -54,6 +54,10 @@ function Routes() {
       <Stack.Screen name="payment" options={{ presentation: 'modal' }} />
       <Stack.Screen name="checkin" options={{ presentation: 'modal' }} />
       <Stack.Screen name="group/[id]" />
+      <Stack.Screen name="group-discovery" />
+      <Stack.Screen name="group-applications" />
+      <Stack.Screen name="group-recruitment/[id]" />
+      <Stack.Screen name="group-recruitment-settings/[id]" />
       <Stack.Screen name="meeting/[id]" />
       <Stack.Screen name="profile/[id]" />
       <Stack.Screen name="report" />

@@ -7,6 +7,7 @@ import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import { createClient } from '@supabase/supabase-js';
 import { stackEnvironment } from '../../../scripts/local-env.mjs';
+import { verifyRecruitmentReservations } from './recruitment-concurrency.mjs';
 
 const isolated = process.env.DONGNE_TEST_STACK_DIR;
 if (!isolated) throw new Error('폐기 가능한 DB의 경로를 DONGNE_TEST_STACK_DIR에 지정해 주세요.');
@@ -142,6 +143,17 @@ test('로컬 Supabase 정책과 가입부터 환불까지의 흐름', { timeout:
   await t.test('V6.2 복수 만남 의사, 탐색과 그룹 수락 조건', () => {
     database(readFileSync(new URL('./intent-v62.sql', import.meta.url), 'utf8'));
   });
+
+  await t.test('V6.2.1 상황 카드, 운영 권한과 계정별 활동 기록', () => {
+    database(readFileSync(new URL('./situations-v621.sql', import.meta.url), 'utf8'));
+  });
+
+  await t.test('V6.2.1 그룹 공개, 신청, 참여와 기존 기록 보호', () => {
+    database(readFileSync(new URL('./recruitment-v621.sql', import.meta.url), 'utf8'));
+  });
+
+  await t.test('V6.2.1 동시 승인·직접 초대의 정원 예약', () =>
+    verifyRecruitmentReservations({ database, seed, fixture, data, rpc, command }));
 
   await t.test('V5 양방향 경계, 성별 및 만남 의사 공개 범위', async () => {
     const lookup = async (body = {}, relationship = 'new') => (await data(rpc(reference, 'friend_discovery', relationship, body))).people;

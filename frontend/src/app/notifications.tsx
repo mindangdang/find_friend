@@ -17,7 +17,7 @@ export default function Notifications() {
         <T>{item.body}</T><T type="caption" color={colors.textSecondary}>{dateLabel(item.created_at)}</T>
         <Button label={item.path ? '내용 보기' : '읽음 표시'} variant="ghost" compact
           disabled={update.isPending} onPress={() => update.mutate({ action: 'read_notification', body: { id: item.id } },
-            { onSuccess: () => { if (item.path?.match(/^\/(groups|(?:group|meeting|lightning)\/[a-f0-9-]+)$/)) router.push(item.path as Href); } })} />
+            { onSuccess: () => { if (item.path?.match(/^\/(groups|group-applications|(?:group|meeting|lightning|group-recruitment-settings)\/[a-f0-9-]+)$/)) router.push(item.path as Href); } })} />
       </Card>)}
   </Screen>;
 }

@@ -4,7 +4,7 @@ import { idSchema } from '@/infrastructure/supabase/contracts';
 import { rpcOutput } from '@/infrastructure/supabase/rpc';
 import { useApp } from '@/lib/api';
 
-const trustSchema = z.object({
+export const trustSchema = z.object({
   identity: z.boolean(), face: z.boolean(), meetings: z.int().nonnegative(), repeats: z.int().nonnegative(),
   recent: z.boolean(), rate: z.int().min(0).max(100).nullable(),
 });

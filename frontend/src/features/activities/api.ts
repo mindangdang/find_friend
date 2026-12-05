@@ -60,7 +60,7 @@ export function useExperienceWrite(rpc: WriteRpc) {
     onMutate: () => useApp.getState().uid,
     onSuccess: async (_result, { action }, uid) => {
       if (!uid || uid !== useApp.getState().uid || action === 'view' || action === 'report') return;
-      const names = new Set(['activity_detail', 'activity_feed', 'discovery_map', 'social_wishlist', 'group_experience', 'groups', 'group', 'chat',
+      const names = new Set(['activity_detail', 'activity_feed', 'discovery_map', 'social_wishlist', 'situation_home', 'intent_catalog', 'group_experience', 'groups', 'group', 'chat',
         'meetings', 'meeting', 'invites', 'notifications']);
       await queryClient.invalidateQueries({ predicate: ({ queryKey }) => queryKey[0] === uid && names.has(String(queryKey[1])) });
     },

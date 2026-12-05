@@ -10,13 +10,13 @@ import { apiKey, apiUrl, configured, mockMode } from './config';
 
 export { supabase };
 
-type AppStateData = { uid: string | null; ready: boolean; selected: Person[]; intentSelection?: IntentSearch; intentDraft?: IntentSearch; toggle: (person: Person) => void; clear: () => void };
+type AppStateData = { uid: string | null; ready: boolean; selected: Person[]; intentSelection?: IntentSearch; intentDraft?: IntentSearch; groupSearch?: IntentSearch; toggle: (person: Person) => void; clear: () => void };
 export const useApp = create<AppStateData>((set) => ({
   uid: null, ready: false, selected: [],
   toggle: (person) => set(({ selected }) => ({
     selected: selected.some(({ id }) => id === person.id) ? selected.filter(({ id }) => id !== person.id) : selected.length < 5 ? [...selected, person] : selected,
   })),
-  clear: () => set({ selected: [], intentSelection: undefined, intentDraft: undefined }),
+  clear: () => set({ selected: [], intentSelection: undefined, intentDraft: undefined, groupSearch: undefined }),
 }));
 export const queryClient = new QueryClient({ defaultOptions: { queries: { retry: 1, staleTime: 15000 } } });
 

@@ -54,7 +54,7 @@ export function useUniversalIntentWrite(uid: string) {
       rpcOutput('universal_intent', action, body, intentList),
     onSuccess: (data) => {
       queryClient.setQueryData([uid, 'universal_intent'], data);
-      for (const key of ['intent_catalog', 'discovery_map', 'profile', 'lightning']) {
+      for (const key of ['intent_catalog', 'situation_home', 'discovery_map', 'profile', 'lightning']) {
         void queryClient.invalidateQueries({ queryKey: [uid, key] });
       }
     },

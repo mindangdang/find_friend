@@ -91,17 +91,20 @@ jobs:
             sleep 2
           done
           curl --silent --fail http://localhost:8081 > /dev/null
-          for mode in base lightning social v62; do
+          for mode in base lightning social v62 v621; do
             npm exec --yes --package=supabase@3.5.0 -- supabase db reset --workdir infrastructure > "$RUNNER_TEMP/reset-${mode}.log" 2>&1
             case "$mode" in
               base) npm run test:e2e ;;
               lightning) DONGNE_E2E_LIGHTNING=1 npm run test:e2e ;;
               social) DONGNE_E2E_SOCIAL=1 npm run test:e2e ;;
               v62) npm run test:scenarios:v62 -- browser ;;
+              v621) npm run test:scenarios:v621 -- browser ;;
             esac
           done
         env:
           CI: 'true'
+          DONGNE_TEST_STACK_DIR: infrastructure
+          DONGNE_E2E_SCREENSHOTS: '1'
           DONGNE_E2E_CHANNEL: chromium
           DONGNE_E2E_API_PORT: '54321'
       - uses: actions/upload-artifact@v7

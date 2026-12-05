@@ -159,6 +159,9 @@ function GroupContent({ id, uid }: { id: string; uid: string | null }) {
   if (settings || !activated) return <Screen back>
     {summary}
     {settings ? <>
+      {!['EXPIRED', 'DISBANDED'].includes(item.status) && <NavRow
+        href={{ pathname: '/group-recruitment-settings/[id]', params: { id } }}
+        title="모집 설정과 가입 신청" icon="users" />}
       <Card><T type="h3">그룹 구성원</T>
         {item.members.map((member) => <Row key={member.id} style={{ justifyContent: 'space-between', flexWrap: 'wrap' }}>
           <T>{member.nickname}{member.id === uid ? ' (나)' : ''}</T>

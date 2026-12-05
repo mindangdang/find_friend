@@ -3,6 +3,7 @@ import { View } from 'react-native';
 import { Button, Card, Choice, ErrorText, Field, Row, Skeleton, T, useColors } from '@/components/ui';
 import { supabase } from '@/infrastructure/supabase/client';
 import { getLocalAiOrigin } from '@/features/ai/config';
+import { recordSituation } from '@/features/situations/api';
 import { useIntentCatalog } from './api';
 import { activitySearchKey, appliedDraft, interpretedIntent, matchingActivities, termKey,
   type IntentCatalog, type IntentSearch, type IntentTerm } from './contract';
@@ -26,7 +27,10 @@ export function ActivityPicker({ uid, value, onChange, onPreset }: {
     const key = termKey(item);
     const chosen = value.activities.some((a) => termKey(a) === key);
     onChange({ ...value, activities: chosen ? value.activities.filter((a) => termKey(a) !== key) : [...value.activities, item].slice(0, 5) });
-    if (!chosen && needle) setInput('');
+    if (!chosen) {
+      recordSituation(uid, needle ? 'search' : 'picker', 'id' in item ? { id: item.id, kind: 'activity' } : undefined);
+      if (needle) setInput('');
+    }
   };
   const preferred = [...new Set([...(data?.recentActivityIds ?? []), ...(data?.personalizedActivityIds ?? []),
     ...(data?.wishlistActivityIds ?? []), ...(data?.nearbyActivityIds ?? [])])];
@@ -37,6 +41,7 @@ export function ActivityPicker({ uid, value, onChange, onPreset }: {
     return relevance(b) - relevance(a);
   });
   const selectPreset = (preset: IntentCatalog['presets'][number]) => {
+    recordSituation(uid, 'picker', { id: preset.id, kind: 'preset' });
     onChange({ ...value, activities: preset.activityIds.map((id) => ({ id })), combination: preset.combination ?? 'all',
       frequency: preset.frequency ?? 'undecided',
       frequencyCondition: preset.frequency && preset.frequency !== 'undecided' ? 'preferred' : 'unknown' });

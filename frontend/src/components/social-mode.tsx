@@ -5,7 +5,7 @@ import { Icon, T, useColors } from './ui';
 
 const modes = [
   { id: 'E', title: '먼저 다가가고 싶어요.', subtitle: '친구를 초대해서 그룹을 만들어요.' },
-  { id: 'I', title: '누군가 먼저 다가와 줬으면 좋겠어요.', subtitle: '내 프로필을 열고 그룹 초대를 기다려요.' },
+  { id: 'I', title: '누군가 먼저 다가와 줬으면 좋겠어요.', subtitle: '그룹을 찾아 참여를 신청하거나 초대를 받아요.' },
 ] as const;
 
 export function ModeOptions({ value, onChange }: { value: SocialMode | null; onChange: (mode: SocialMode) => void }) {

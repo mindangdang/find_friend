@@ -8,6 +8,7 @@ import { useCommand, useData } from '@/lib/api';
 import { useExperienceFlags } from '@/features/activities/api';
 import { brandCopy } from '@/lib/config';
 import { Explore } from '@/features/discovery/Explore';
+import { FriendSituations } from '@/features/situations/FriendSituations';
 import { dateLabel } from '@/lib/format';
 import type { Self, SocialMode } from '@/lib/types';
 
@@ -17,8 +18,8 @@ export default function Home() {
   const me = self.data;
   if (!me) return <Screen>{self.error ? <ErrorText error={self.error} retry={() => void self.refetch()} /> : <Skeleton />}</Screen>;
   if (!me.socialMode) return <ChooseMode me={me} />;
-  return me.socialMode === 'E' ? <Explore key={params.activity ?? params.available ?? 'all'} me={me} activity={params.activity}
-    available={params.available === 'yes'} mode={<ModeLink mode="E" />} /> : <Inbox me={me} />;
+  return me.socialMode === 'E' ? <Explore key={me.id + ':' + (params.activity ?? params.available ?? 'all')} me={me} activity={params.activity}
+    available={params.available === 'yes'} mode={<ModeLink mode="E" />} /> : <Inbox key={me.id} me={me} />;
 }
 
 function ChooseMode({ me }: { me: Self }) {
@@ -40,7 +41,7 @@ function ModeLink({ mode }: { mode: SocialMode }) {
     onPress={() => router.push('/settings?section=social')}
     style={({ pressed }) => [styles.mode, { opacity: pressed ? 0.68 : 1 }]}>
     <View><Badge tone="strong">{mode} 모드</Badge></View>
-    <T type="caption" color={colors.textSecondary}>{mode === 'E' ? '먼저 다가가기' : '초대 기다리기'}</T>
+    <T type="caption" color={colors.textSecondary}>{mode === 'E' ? '먼저 다가가기' : '그룹 찾아보기'}</T>
     <Icon name="chevron-right" size={15} color={colors.textSecondary} />
   </Pressable>;
 }
@@ -57,6 +58,7 @@ function Inbox({ me }: { me: Self }) {
   return <Screen location={me.region}>
     <View style={{ gap: 7 }}>
       <ModeLink mode="I" />
+      <FriendSituations me={me} />
       <Card>
         <NavRow href="/story" title="내 스토리" subtitle="지도와 프로필에 24시간 공개" icon="message-circle" />
         <NavRow href="/meeting-intent" title="오늘 뭐 하고 싶어요?" subtitle="만남 의사 표현" icon="clock" />

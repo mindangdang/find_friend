@@ -3,8 +3,9 @@ import { supabase } from './client';
 import type { RpcBody } from './contracts';
 
 export type JsonRpc = 'app_query' | 'app_command' | 'experience_catalog' | 'experience_catalog_write'
-  | 'meeting_intent' | 'universal_intent' | 'intent_catalog' | 'friend_discovery' | 'lightning_read' | 'lightning_write' | 'transit_consent'
+  | 'group_recruitment' | 'meeting_intent' | 'universal_intent' | 'intent_catalog' | 'friend_discovery' | 'lightning_read' | 'lightning_write' | 'transit_consent'
   | 'contact_privacy' | 'discovery_preferences' | 'invite_readiness' | 'social_profile' | 'social_story'
+  | 'situation_home'
   | 'group_experience_read' | 'group_experience_write' | 'content_operation' | 'content_operation_write';
 
 export async function rpcOutput<Schema extends z.ZodType>(

@@ -17,6 +17,7 @@
     "test:e2e": "npm exec --yes --package=playwright@1.65.2 -- sh -c 'PLAYWRIGHT_BIN=$(command -v playwright) node frontend/tests/e2e/web.cjs'",
     "test:db": "node --test --test-force-exit frontend/tests/integration/mock-e2e.test.mjs",
     "test:scenarios:v62": "node scripts/test-scenarios-v62.mjs",
+    "test:scenarios:v621": "DONGNE_SCENARIOS_VERSION=6.2.1 node scripts/test-scenarios-v62.mjs",
     "test:structure": "node scripts/check-imports.mjs",
     "test:design": "node --test scripts/check-design.mjs",
     "setup:local": "node scripts/local-env.mjs",
