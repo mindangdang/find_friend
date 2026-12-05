@@ -11,7 +11,7 @@
 | `npm run test:unit` | 일정·예치 요약, 지도 배치, API 응답 검증 등 빠른 단위 검사 | Jest의 `PASS`, `FAIL`, 마지막 테스트 수를 봅니다. |
 | `npm test` | 단위 검사와 인증 웹훅, 카카오 경로 응답, React Native의 JSX 텍스트 규칙 | Jest와 Node 테스트 요약을 봅니다. 실패하면 해당 검사 이름과 오류가 표시됩니다. |
 | `npm run test:structure` | 코드가 서로 순환 참조하거나 기능 모듈이 화면 경로를 가져오는지 확인 | 터미널에 검사한 파일 수가 나옵니다. 실패하면 가져오기 경로를 봅니다. |
-| `npm run test:mono` | 앱 소스와 설정이 무채색을 유지하는지 확인 | 터미널에 검사한 파일 수가 나옵니다. 실패하면 색상 값과 파일을 봅니다. |
+| `npm run test:design` | 라이트·다크의 텍스트·컨트롤 대비, 키보드 포커스, 이미지 원본 색 | Node 테스트 요약의 4개 항목이 통과해야 합니다. |
 | `cd frontend && npx expo-doctor` | Expo 설정과 의존성 버전이 호환되는지 확인 | 마지막 통과 건수와 실패한 항목을 봅니다. |
 | `cd frontend && npx expo export --platform all` | iOS·Android·웹 번들 생성 | 터미널의 내보내기 완료 메시지와 `dist/`를 봅니다. |
 
@@ -24,9 +24,10 @@ DB 검사와 브라우저 검사는 테스트 그룹과 거래를 만듭니다. 
 
 | 명령 | 실행 흐름 | 결과는 어디서 보나요? |
 | --- | --- | --- |
-| `npm run test:db` | 테스트 계정과 DB 권한으로 추천·공개 범위, 그룹 정원·동시성, 투표·예치·환불, 활동·사진·콘텐츠, 번개약속과 작업 대기열을 검사합니다. | 터미널에서 검사별 이름과 `pass`·`fail` 합계를 봅니다. 실패하면 `not ok` 바로 아래 단언과 위치를 확인합니다. |
+| `npm run test:db` | 기본 흐름과 함께 양방향 추천, 지인 차단·직접 조회, 생활 패턴·신뢰 집계, 위시리스트·스토리, 초대 갱신, 신규 구성원과 사진 공유 권한을 검사합니다. | 터미널에서 검사별 이름과 `pass`·`fail` 합계를 봅니다. 실패한 SQL은 같은 임시 DB에서 `psql`로 실행하면 단언의 위치가 나옵니다. |
 | `npm run test:e2e` | 세 계정으로 지도 선택 → 조합 경로 확인 → 그룹 초대·채팅 → 세 번째 투표 → 예치 실패·재시도 → 체크인·환불을 진행합니다. | `Three independent browser sessions passed`와 `V3 discovery`가 나오면 통과입니다. |
 | `DONGNE_E2E_LIGHTNING=1 npm run test:e2e` | 활동 저장·공개부터 두 번째 만남, 퀘스트·추억 지도·모임 준비, 운영 권한, 만남 의사와 번개 초대까지 검증합니다. | 같은 완료 문구에 `V5 intent, discovery and targeted lightning invitations`가 나오면 통과입니다. |
+| `DONGNE_E2E_SOCIAL=1 npm run test:e2e` | 360px와 390px, 데스크톱에서 조건 필터, 스토리 미리보기·지도·프로필, 지인 차단 및 해제를 확인합니다. | `V6.1 browser passed` 문구를 확인합니다. 캡처를 켜면 `screenshots/local/v6.1/`에 저장합니다. |
 
 Chrome 대신 Chromium을 쓰려면 설치 후 원하는 브라우저 테스트 앞에 `DONGNE_E2E_CHANNEL=chromium`을 붙입니다.
 
@@ -59,6 +60,7 @@ test_root=/tmp/첫-터미널에-표시된-폴더
 DONGNE_TEST_STACK_DIR="$test_root/infrastructure" DONGNE_TEST_API_PORT=59621 DONGNE_TEST_DB_PORT=59622 npm run test:db
 DONGNE_E2E_URL=http://localhost:8087 DONGNE_E2E_API_PORT=59621 npm run test:e2e
 DONGNE_E2E_URL=http://localhost:8087 DONGNE_E2E_API_PORT=59621 DONGNE_E2E_LIGHTNING=1 npm run test:e2e
+DONGNE_E2E_URL=http://localhost:8087 DONGNE_E2E_API_PORT=59621 DONGNE_E2E_SOCIAL=1 DONGNE_E2E_SCREENSHOTS=1 npm run test:e2e
 DONGNE_E2E_URL=http://localhost:8087 DONGNE_E2E_AI_API_URL=http://127.0.0.1:8007 npm run test:e2e:ai
 ```
 
@@ -66,9 +68,9 @@ DONGNE_E2E_URL=http://localhost:8087 DONGNE_E2E_AI_API_URL=http://127.0.0.1:8007
 
 ## 실패 확인과 캡처
 
-- 브라우저 테스트가 화면 진행 중 실패하면 터미널의 오류 문구와 실패 지점을 먼저 봅니다. 각 브라우저 화면은 `screenshots/local/v3/`, `v4/`, `v5/` 중 해당 모드 폴더에 `failure-session-*.png`로 저장됩니다. 폴더의 파일 시각을 보면 이번 실행에서 남긴 캡처를 구분할 수 있습니다.
+- 브라우저 테스트가 화면 진행 중 실패하면 터미널의 오류 문구와 실패 지점을 먼저 봅니다. 각 브라우저 화면은 `screenshots/local/v3/`, `v4/`, `v5/`, `v6.1/` 중 해당 모드 폴더에 `failure-session-*.png`로 저장됩니다. 폴더의 파일 시각을 보면 이번 실행에서 남긴 캡처를 구분할 수 있습니다.
 - 성공 화면도 필요하면 명령 앞에 `DONGNE_E2E_SCREENSHOTS=1`을 붙입니다. 가로 넘침 검사는 캡처 설정과 상관없이 실행됩니다. 로컬 캡처는 Git에서 제외합니다.
-- GitHub의 **Actions → App checks**에서는 `quality`에서 정적 검사·테스트·의존성 감사·비밀값 검사·번들 생성을, `local-flows`에서 DB와 브라우저 두 흐름의 결과를 봅니다. 캡처가 생성되면 실행 하단 **Artifacts**에서 받습니다. [검사 설정](../.github/workflows/checks.yml)
+- GitHub의 **Actions → App checks**에서는 `quality`에서 정적 검사·테스트·의존성 감사·비밀값 검사·번들 생성을, `local-flows`에서 DB와 기본·번개·V6.1 브라우저 흐름의 결과를 봅니다. 캡처가 생성되면 실행 하단 **Artifacts**에서 받습니다. [검사 설정](../.github/workflows/checks.yml)
 
 ## 로컬 AI 검사
 

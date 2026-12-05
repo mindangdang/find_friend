@@ -232,4 +232,3 @@ begin
   end if;
   return jsonb_build_object('allowed',true);
 end $$;
-
