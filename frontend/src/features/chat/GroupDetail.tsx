@@ -145,7 +145,7 @@ function GroupContent({ id, uid }: { id: string; uid: string | null }) {
     <T type="small" color={colors.textSecondary}>구성원 · {item.members.map((member) => member.nickname).join(', ')}</T>
     {next && <NavRow href={{ pathname: '/meeting/[id]', params: { id: next.id } }} title={next.title} subtitle={dateLabel(next.startsAt)} icon="calendar" />}
     <Row style={{ flexWrap: 'wrap' }}>
-      {activated && flags.data?.activities && <Button label="우리 그룹의 만남" variant="ghost" compact icon="map"
+      {activated && flags.data?.activities && <Button label="그룹 소개와 기록" variant="ghost" compact icon="map"
         onPress={() => router.push({ pathname: '/group-experience', params: { groupId: id } })} />}
       {item.canChat && self.data?.socialMode === 'E' && <Button label="약속 제안하기" variant="secondary" compact icon="calendar" onPress={() => router.push({ pathname: '/propose', params: { groupId: id } })} />}
       {item.status === 'VERIFIED' && self.data?.socialMode === 'E' && <Button label="이 그룹에서 번개약속 제안" variant="ghost" compact

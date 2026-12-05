@@ -2,6 +2,7 @@ import { useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
 import { Avatar } from '@/components/photos';
 import { Badge, Button, Card, Empty, ErrorText, Heading, Icon, Row, Screen, Skeleton, T, useColors } from '@/components/ui';
+import { useLightningSharing } from '@/features/experiences/lightning-sharing';
 import { activityLabels } from '@/features/meeting-intents/api';
 import { useData } from '@/lib/api';
 import { dateLabel, won } from '@/lib/format';
@@ -13,6 +14,9 @@ function Detail({ item, me }: { item: Lightning; me: Self }) {
   const colors = useColors();
   const [editing, setEditing] = useState(false);
   const [confirmCancel, setConfirmCancel] = useState(false);
+  const [confirmShare, setConfirmShare] = useState(false);
+  const canShare = item.status === 'COMPLETED' && item.affirmed;
+  const { status: sharing, change: share } = useLightningSharing(me.id, item.id, canShare);
   const write = useLightningWrite(me.id);
   const act = (action: LightningAction) => write.mutate({ action, body: { id: item.id, version: item.version } });
   const ongoing = item.status === 'PENDING' || item.status === 'CONFIRMED';
@@ -65,6 +69,19 @@ function Detail({ item, me }: { item: Lightning; me: Self }) {
     {['CONFIRMED', 'COMPLETED'].includes(item.status) && !beforeStart && (item.host || item.myStatus === 'ACCEPTED') && (item.affirmed
       ? <T>내 만남 확인이 저장됐어요.</T>
       : <Button label="만났어요" busy={write.isPending} onPress={() => act('complete')} />)}
+    {canShare && <Card>
+      <T type="h3">그룹 기록에 공유</T>
+      <T type="small">{item.host ? '공유하면 현재 그룹 구성원이 활동, 시간, 공개 장소를 볼 수 있어요.' :
+        '개설자가 만남을 공유할 때 내 이름도 그룹 기록에 표시돼요.'}</T>
+      {sharing.data !== undefined && <Button
+        label={sharing.data ? '그룹 기록 공유 철회' : confirmShare ? '그룹 기록에 공유 확인' : '그룹 기록에 공유'}
+        variant="secondary" busy={share.isPending}
+        onPress={() => {
+          if (!sharing.data && !confirmShare) { setConfirmShare(true); return; }
+          share.mutate(!sharing.data, { onSuccess: () => setConfirmShare(false) });
+        }} />}
+      <ErrorText error={sharing.error ?? share.error} retry={sharing.error ? () => void sharing.refetch() : undefined} />
+    </Card>}
     <ErrorText error={write.error} />
   </>;
 }

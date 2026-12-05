@@ -50,7 +50,7 @@ Deno.serve(async (request) => {
     if (!auth?.startsWith('Bearer ')) return json({ error: 'Unauthorized' }, 401);
     const { data: user, error: authError } = await client.auth.getUser(auth.slice(7));
     if (authError || !user.user) return json({ error: 'Unauthorized' }, 401);
-    if (['list', 'upload'].includes(action) ? !uuid.test(mid ?? '') : !['read', 'delete', 'report'].includes(action) || !uuid.test(photo ?? '')) {
+    if (['list', 'upload'].includes(action) ? !uuid.test(mid ?? '') : !['read', 'delete', 'report', 'withdraw', 'restore'].includes(action) || !uuid.test(photo ?? '')) {
       return json({ error: 'Invalid photo request' }, 400);
     }
     const access = (operation: string, id = photo) => client.rpc('manage_memory_photo', {

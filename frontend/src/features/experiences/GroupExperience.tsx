@@ -1,16 +1,14 @@
 import { router, useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
 import { View } from 'react-native';
-import { Circle, Text as SvgText } from 'react-native-svg';
-import { Badge, Button, Card, Choice, Empty, ErrorText, Field, Heading, NavRow, Row, Screen, Skeleton, T, useColors } from '@/components/ui';
+import { Badge, Button, Card, Choice, Empty, ErrorText, Heading, NavRow, Row, Screen, Skeleton, T } from '@/components/ui';
 import { activityBudget, useExperienceFlags, useExperienceWrite } from '@/features/activities/api';
-import { useGroupExperience, type memorySchema } from '@/features/experiences/api';
-import { MemoryPhotos } from '@/features/experiences/MemoryPhotos';
-import { SeoulBase } from '@/features/maps/SeoulBase';
+import { useGroupExperience } from '@/features/experiences/api';
+import { Avatar } from '@/components/photos';
+import { lifestyleLabel } from '@/features/social-profile/lifestyle';
+import { journeyPlaces } from './journey-places';
+import { JourneyHistory, journeyTitle } from './JourneyHistory';
 import { dateLabel, won } from '@/lib/format';
-import type { z } from 'zod';
-
-type Memory = z.infer<typeof memorySchema>;
 
 export default function GroupExperience() {
   const { groupId } = useLocalSearchParams<{ groupId: string }>();
@@ -27,19 +25,52 @@ export default function GroupExperience() {
   if (!result.data) return <Screen back><Empty title="열 수 없는 그룹이에요" /></Screen>;
   const group = result.data;
   return <Screen back pageWidth={660}>
-    <Heading title={group.name} subtitle="함께한 시간과 다음 약속" />
+    <Heading title={group.name} subtitle={group.description || undefined} />
     <Row style={{ flexWrap: 'wrap' }}>
-      <Choice label="둘러보기" active={view === 'overview'} onPress={() => setView('overview')} />
-      {flags.data?.group_memories && <Choice label="추억 지도" active={view === 'memory'} onPress={() => setView('memory')} />}
+      <Choice label="그룹 소개" active={view === 'overview'} onPress={() => setView('overview')} />
+      {flags.data?.group_memories && <Choice label="함께한 기록" active={view === 'memory'} onPress={() => setView('memory')} />}
       {flags.data?.group_planner && <Choice label="모임 준비" active={view === 'plan'} onPress={() => setView('plan')} />}
     </Row>
-    {view === 'memory' ? <MemoryMap meetings={group.memoryMeetings} photosEnabled={Boolean(flags.data?.memory_photos)} /> : view === 'plan' ? <Planner groupId={groupId} /> : <>
-      <Card><T type="h3">우리 그룹의 만남</T><T>인증 {group.meetings}회 · 공개 장소 {group.places}곳 · 활동 {group.activities}개</T>
+    {view === 'memory' ? <JourneyHistory meetings={group.memoryMeetings} photosEnabled={Boolean(flags.data?.memory_photos)} /> : view === 'plan' ? <Planner groupId={groupId} /> : <>
+      {group.joinedLater && <Card>
+        <T type="h3">새로 합류하셨군요!</T>
+        <T>함께한 기록에서 모임이 주로 무엇을 했는지 알아보고, 다음 약속에 참여해 보세요.</T>
+        {flags.data?.group_memories && <Button label="지난 모임 기록 보기" variant="secondary" icon="map" onPress={() => setView('memory')} />}
+      </Card>}
+      <Card>
+        <T type="h3">우리 그룹의 만남</T>
+        <T>개설 {dateLabel(group.createdAt)}</T>
+        {group.activatedAt && <T>활동 시작 {dateLabel(group.activatedAt)} · 활동 {group.activeDays ?? 0}일</T>}
+        <T>검증된 만남 {group.meetings}회 · 공개 장소 {journeyPlaces(group.memoryMeetings).length}곳</T>
         {group.milestones.length > 0 && <Row style={{ flexWrap: 'wrap' }}>{group.milestones.map((label) => <Badge key={label} icon="flag">{label}</Badge>)}</Row>}
-        {group.nextMeeting && <NavRow href={{ pathname: '/meeting/[id]', params: { id: group.nextMeeting.id } }}
-          title={group.nextMeeting.title} subtitle={dateLabel(group.nextMeeting.startsAt)} icon="calendar" />}
+        {group.nextMeeting && <NavRow href={{ pathname: group.nextMeeting.kind === 'regular' ? '/meeting/[id]' : '/lightning/[id]', params: { id: group.nextMeeting.id } }}
+          title={journeyTitle(group.nextMeeting)} subtitle={`다음 약속 · ${dateLabel(group.nextMeeting.startsAt)}`} icon="calendar" />}
         {flags.data?.availability && <NavRow href={{ pathname: '/availability', params: { groupId } }} title="그룹에 가능 시간 공유" icon="clock" />}
       </Card>
+      <Card>
+        <T type="h3">함께하는 친구</T>
+        {group.commonInterests.length > 0 && <T>공통 관심사 · {group.commonInterests.join(', ')}</T>}
+        {group.members.map((person) => {
+          const lifestyle = person.lifestyle.flatMap(({ key, value }) => lifestyleLabel(key, value) ?? []);
+          return <Row key={person.id} style={{ alignItems: 'flex-start' }}>
+            <Avatar path={person.photo} name={person.name} size={46} />
+            <View style={{ flex: 1, gap: 4 }}>
+              <T type="h3">{person.name}</T>
+              {person.bio ? <T>{person.bio}</T> : null}
+              {person.interests.length > 0 && <T type="small">{person.interests.join(', ')}</T>}
+              {lifestyle.length > 0 && <T type="small">{lifestyle.join(' · ')}</T>}
+            </View>
+          </Row>;
+        })}
+      </Card>
+      {group.memoryMeetings.length > 0 && <Card>
+        <T type="h3">최근 그룹 활동</T>
+        {group.memoryMeetings.slice(0, 3).map((item) => <Row key={item.id} style={{ flexWrap: 'wrap' }}>
+          <Badge icon={item.kind === 'regular' ? 'check' : 'zap'}>{item.kind === 'regular' ? '정규' : '번개'}</Badge>
+          <T>{journeyTitle(item)} · {dateLabel(item.startsAt)}</T>
+        </Row>)}
+        <Button label="함께한 기록 보기" variant="ghost" onPress={() => setView('memory')} />
+      </Card>}
       {group.shared.length > 0 && <Card><T type="h3">함께 보고 있는 놀거리</T>
         {group.shared.map((item) => item.available ?
           <NavRow key={item.id} href={{ pathname: '/activity/[id]', params: { id: item.id } }} title={item.title} icon="compass" /> :
@@ -63,57 +94,6 @@ export default function GroupExperience() {
       </Card> : null}
     </>}
   </Screen>;
-}
-
-function MemoryMap({ meetings, photosEnabled }: { meetings: Memory[]; photosEnabled: boolean }) {
-  const colors = useColors();
-  const [selected, setSelected] = useState<string>();
-  const active = meetings.find((item) => item.id === selected);
-  const pins = [...new Map(meetings.filter(({ lat, lon }) => lat !== null && lon !== null && lat >= 37.42 && lat <= 37.71 && lon >= 126.75 && lon <= 127.19)
-    .map((item) => [`${item.lat}:${item.lon}`, item])).values()];
-  if (!meetings.length) return <Empty title="인증된 만남이 여기에 쌓여요" icon="map" />;
-  return <>
-    <Card><T type="h3">추억 지도</T>
-      {pins.length ? <>
-        <View accessibilityLabel="서울 공개 장소 개략도" style={{ height: 230, borderRadius: 14, overflow: 'hidden', backgroundColor: colors.surfaceSubtle }}>
-          <SeoulBase viewBox="0 0 960 740">{pins.map((pin) => {
-            // The Seoul outline is a local schematic. Project only curated public venue coordinates.
-            const x = ((pin.lon! - 126.75) / 0.44) * 875 + 40;
-            const y = ((37.71 - pin.lat!) / 0.29) * 660 + 40;
-            return <Circle key={pin.id} cx={x} cy={y} r={25} fill={colors.actionPrimary} stroke={colors.surface} strokeWidth={3} />;
-          })}{pins.map((pin, index) => <SvgText key={pin.id} x={((pin.lon! - 126.75) / 0.44) * 875 + 40}
-            y={((37.71 - pin.lat!) / 0.29) * 660 + 48} fill={colors.actionForeground} fontSize={23} textAnchor="middle">{index + 1}</SvgText>)}</SeoulBase>
-        </View>
-        <T type="caption" color={colors.textSecondary}>geoBoundaries · City Population (CC BY 3.0)</T>
-        {pins.map((pin, index) => <Button key={pin.id} label={`${index + 1}. ${pin.place}`} variant="ghost" icon="map-pin" onPress={() => setSelected(pin.id)} />)}
-      </> : <T color={colors.textSecondary}>지도에 연결된 서울 공개 장소가 없어요. 인증된 만남은 아래에서 볼 수 있어요.</T>}
-    </Card>
-    {(active ? [active, ...meetings.filter((item) => item.id !== active.id)] : meetings).map((item) => <MemoryEntry key={item.id} item={item} photosEnabled={photosEnabled} />)}
-  </>;
-}
-
-function MemoryEntry({ item, photosEnabled }: { item: Memory; photosEnabled: boolean }) {
-  const [showPhotos, setShowPhotos] = useState(false);
-  const [note, setNote] = useState(item.note ?? '');
-  const [revisit, setRevisit] = useState(Boolean(item.revisit));
-  const write = useExperienceWrite('group_experience_write');
-  return <Card>
-    <NavRow href={{ pathname: '/meeting/[id]', params: { id: item.id } }} title={item.title} subtitle={dateLabel(item.startsAt)} icon="calendar" />
-    {item.place ? <T>{item.place}</T> : null}
-    {item.note ? <T>{item.note}</T> : null}
-    {item.revisit && <Badge icon="bookmark">다시 가고 싶은 곳</Badge>}
-    {photosEnabled && <Button label={showPhotos ? '그룹 사진 접기' : '그룹 사진 보기'} variant="ghost" onPress={() => setShowPhotos(!showPhotos)} />}
-    {photosEnabled && showPhotos && <MemoryPhotos meetingId={item.id} />}
-    {item.canWrite && <>
-      <Field label="그룹에 남길 한 줄 기록" maxLength={300} value={note} onChangeText={setNote} multiline />
-      <Choice label="다시 가고 싶어요" active={revisit} onPress={() => setRevisit(!revisit)} />
-      <Button label="공동 기록 저장" variant="secondary" disabled={!note.trim()} busy={write.isPending} onPress={() =>
-        write.mutate({ action: 'memory_save', body: { meetingId: item.id, note, revisit } })} />
-      {item.note ? <Button label="내 기록 삭제" variant="ghost" busy={write.isPending} onPress={() =>
-        write.mutate({ action: 'memory_delete', body: { meetingId: item.id } }, { onSuccess: () => { setNote(''); setRevisit(false); } })} /> : null}
-      <ErrorText error={write.error} />
-    </>}
-  </Card>;
 }
 
 function Planner({ groupId }: { groupId: string }) {

@@ -7,17 +7,24 @@ import { activitySchema } from '@/features/activities/api';
 
 export const windowSchema = z.object({ startsAt: z.string(), endsAt: z.string(), budget: z.int().nullable() });
 export const memorySchema = z.object({
-  id: idSchema, title: z.string(), startsAt: z.string(), place: z.string().nullable(), activity: z.string().nullable(),
+  kind: z.enum(['regular', 'lightning']), id: idSchema, title: z.string(), startsAt: z.string(), address: z.string().nullable(), place: z.string().nullable(), activity: z.string().nullable(),
   lat: z.number().nullable(), lon: z.number().nullable(), note: z.string().nullable(), revisit: z.boolean().nullable(), canWrite: z.boolean(),
+  attendees: z.array(z.object({ id: idSchema, name: z.string() })),
 });
+export type JourneyMemory = z.infer<typeof memorySchema>;
+export const journeyLifestyleSchema = z.object({ key: z.string(), value: z.string(), common: z.boolean() });
 const schemas = {
   availability: windowSchema.partial().extend({
     now: z.string(), startsAt: z.string().nullable(), endsAt: z.string().nullable(),
   }),
   overview: z.object({
-    name: z.string(), createdAt: z.string(), meetings: z.int(), places: z.int(), activities: z.int(), finishedQuests: z.int(),
+    name: z.string(), description: z.string(), createdAt: z.string(), activatedAt: z.string().nullable(),
+    joinedLater: z.boolean().nullable(), activeDays: z.int().nonnegative().nullable(),
+    members: z.array(z.object({ id: idSchema, name: z.string(), photo: z.string().nullable(), bio: z.string(),
+      interests: z.array(z.string()), lifestyle: z.array(journeyLifestyleSchema) })),
+    commonInterests: z.array(z.string()), meetings: z.int(), places: z.int(), activities: z.int(), finishedQuests: z.int(),
     milestones: z.array(z.string()), shared: z.array(z.object({ id: idSchema, title: z.string(), available: z.boolean() })),
-    nextMeeting: z.object({ id: idSchema, title: z.string(), startsAt: z.string() }).nullable(), memoryMeetings: z.array(memorySchema),
+    nextMeeting: z.object({ id: idSchema, title: z.string(), startsAt: z.string(), kind: z.enum(['regular', 'lightning']) }).nullable(), memoryMeetings: z.array(memorySchema),
   }),
   suggestion: activitySchema.nullable(),
   quests: z.array(z.object({
@@ -41,6 +48,7 @@ export function useGroupExperience<Action extends keyof typeof schemas>(action: 
   return useQuery<Result, Error>({
     queryKey: [uid, 'group_experience', action, body],
     enabled: Boolean(uid) && enabled,
+    ...(action === 'overview' ? { gcTime: 0, refetchInterval: 15000 } : {}),
     queryFn: () => rpcOutput('group_experience_read', action, body, schemas[action]) as Promise<Result>,
   });
 }

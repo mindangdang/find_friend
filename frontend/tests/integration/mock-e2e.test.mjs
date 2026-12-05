@@ -764,6 +764,10 @@ test('로컬 Supabase 정책과 가입부터 환불까지의 흐름', { timeout:
       }
     });
 
+    await t.test('V6.1 그룹 기록과 늦게 합류한 구성원의 접근 범위', () => {
+      database(readFileSync(new URL('./group-journey.sql', import.meta.url), 'utf8'));
+    });
+
     await t.test('V4 추억 사진의 업로드, 비회원·차단 접근과 삭제', async () => {
       const send = async (actor, search, bytes) => {
         const { session } = await data(actor.auth.getSession());
@@ -802,6 +806,14 @@ test('로컬 Supabase 정책과 가입부터 환불까지의 흐름', { timeout:
         assert.ok(red > green + 100 && red > blue + 100, 'the uploaded red pixel keeps its color');
         assert.equal((await read(outsider, id)).status, 404);
         assert.equal((await send(b, { action: 'delete', photo: id })).status, 404);
+        assert.equal((await send(b, { action: 'withdraw', photo: id })).status, 404);
+        assert.equal((await send(a, { action: 'withdraw', photo: id })).status, 200);
+        assert.equal((await read(a, id)).status, 200);
+        assert.equal((await read(b, id)).status, 404);
+        assert.deepEqual((await (await list(b)).json()).photos, []);
+        assert.equal((await (await list(a)).json()).photos[0].shared, false);
+        assert.equal((await send(a, { action: 'restore', photo: id })).status, 200);
+        assert.equal((await read(b, id)).status, 200);
         assert.equal((await send(b, { action: 'report', photo: id })).status, 200);
         await command(b, 'block', { userId: aId });
         assert.equal((await read(b, id)).status, 404);

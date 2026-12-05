@@ -9,7 +9,9 @@ import { idSchema } from '@/infrastructure/supabase/contracts';
 import { queryClient, supabase, useApp } from '@/lib/api';
 import { apiKey, apiUrl } from '@/lib/config';
 
-const gallerySchema = z.object({ canUpload: z.boolean(), photos: z.array(z.object({ id: idSchema, mine: z.boolean() })) });
+const gallerySchema = z.object({ canUpload: z.boolean(), photos: z.array(z.object({ id: idSchema, mine: z.boolean(), shared: z.boolean() })) });
+
+type PhotoAction = 'delete' | 'report' | 'withdraw' | 'restore';
 
 async function photoRequest(params: Record<string, string>, bytes?: Uint8Array<ArrayBuffer>) {
   const { data } = await supabase.auth.getSession();
@@ -53,10 +55,10 @@ export function MemoryPhotos({ meetingId }: { meetingId: string }) {
   const key = [uid, 'memory_photos', meetingId];
   const [consent, setConsent] = useState(false);
   const [selected, setSelected] = useState<string>();
-  const [confirm, setConfirm] = useState(false);
+  const [confirm, setConfirm] = useState<PhotoAction>();
   const [feedback, setFeedback] = useState('');
   const gallery = useQuery({
-    queryKey: key, enabled: Boolean(uid), gcTime: 0,
+    queryKey: key, enabled: Boolean(uid), gcTime: 0, refetchInterval: 15000,
     queryFn: async () => gallerySchema.parse(await (await photoRequest({ action: 'list', meeting: meetingId })).json()),
   });
   const active = gallery.data?.photos.find((item) => item.id === selected);
@@ -65,7 +67,7 @@ export function MemoryPhotos({ meetingId }: { meetingId: string }) {
     queryFn: () => photoDataUrl(active!.id),
   });
   const change = useMutation({
-    mutationFn: async (action: 'upload' | 'delete' | 'report') => {
+    mutationFn: async (action: 'upload' | PhotoAction) => {
       setFeedback('');
       if (action === 'upload') {
         const bytes = await choosePrivatePhoto();
@@ -78,28 +80,35 @@ export function MemoryPhotos({ meetingId }: { meetingId: string }) {
       if (!changed) return;
       if (action === 'delete') setSelected(undefined);
       if (action === 'report') setFeedback('사진 신고를 접수했어요.');
+      if (action === 'withdraw') setFeedback('이제 나만 볼 수 있어요.');
+      if (action === 'restore') setFeedback('그룹에 다시 공유했어요.');
       if (action === 'upload') setConsent(false);
-      setConfirm(false);
+      setConfirm(undefined);
       await queryClient.invalidateQueries({ queryKey: key });
     },
   });
+  const ask = (action: PhotoAction) => confirm === action ? change.mutate(action) : setConfirm(action);
   if (gallery.isPending) return <Skeleton count={1} />;
   if (gallery.error) return <ErrorText error={gallery.error} retry={() => void gallery.refetch()} />;
   return <>
     {gallery.data?.photos.length ? <Row style={{ flexWrap: 'wrap' }}>{gallery.data.photos.map((item, index) =>
-      <Choice key={item.id} label={`그룹 사진 ${index + 1}`} active={selected === item.id}
-        onPress={() => { setSelected(selected === item.id ? undefined : item.id); setConfirm(false); setFeedback(''); }} />)}</Row> :
+      <Choice key={item.id} label={item.shared ? `그룹 사진 ${index + 1}` : `나만 보는 사진 ${index + 1}`} active={selected === item.id}
+        onPress={() => { setSelected(selected === item.id ? undefined : item.id); setConfirm(undefined); setFeedback(''); }} />)}</Row> :
       <T color={colors.textSecondary}>공유한 사진이 아직 없어요.</T>}
     {active && <>
       {photo.isPending && <Skeleton count={1} />}
       {photo.data && <Image source={photo.data} contentFit="contain" cachePolicy="none" alt="그룹에 공유한 추억 사진"
         style={{ width: '100%', height: 190 }} />}
       <ErrorText error={photo.error} />
-      {active.mine ?
-        <Button label={confirm ? '사진 삭제 확인' : '내 사진 삭제'} variant="ghost" busy={change.isPending}
-          onPress={() => confirm ? change.mutate('delete') : setConfirm(true)} /> :
-        <Button label={confirm ? '사진 신고 확인' : '사진 신고'} variant="ghost" busy={change.isPending}
-          onPress={() => confirm ? change.mutate('report') : setConfirm(true)} />}
+      {active.mine ? <Row style={{ flexWrap: 'wrap' }}>
+        <Button label={confirm === 'delete' ? '사진 삭제 확인' : '내 사진 삭제'} variant="ghost" busy={change.isPending}
+          onPress={() => ask('delete')} />
+        {active.shared ? <Button label={confirm === 'withdraw' ? '공유 철회 확인' : '공유 철회'} variant="ghost" busy={change.isPending}
+          onPress={() => ask('withdraw')} /> :
+          <Button label={confirm === 'restore' ? '그룹에 다시 공유 확인' : '그룹에 다시 공유'} variant="ghost" busy={change.isPending}
+            onPress={() => ask('restore')} />}
+      </Row> : <Button label={confirm === 'report' ? '사진 신고 확인' : '사진 신고'} variant="ghost" busy={change.isPending}
+        onPress={() => ask('report')} />}
     </>}
     {gallery.data?.canUpload && <>
       <T color={colors.textSecondary}>그룹 구성원과만 공유돼요. 사진 속 사람 모두에게 동의를 받은 뒤 올려 주세요.</T>
