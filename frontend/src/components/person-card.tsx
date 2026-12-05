@@ -4,6 +4,7 @@ import { Pressable, StyleSheet, View } from 'react-native';
 import { Avatar } from './photos';
 import { Badge, Button, Icon, Row, T, useColors } from './ui';
 import { activityLabels } from '@/features/meeting-intents/api';
+import { reasonLabels } from '@/features/meeting-intents/contract';
 import type { Person } from '@/lib/types';
 
 export const PersonCard = memo(function PersonCard({ person, selected, blocked, onToggle, onInspect, onLightning }: {
@@ -11,6 +12,7 @@ export const PersonCard = memo(function PersonCard({ person, selected, blocked, 
   onInspect?: (person: Person) => void; onLightning?: (person: Person) => void;
 }) {
   const colors = useColors();
+  const match = person.intents?.[0];
   const tags = person.commonInterests.length ? person.commonInterests : person.interests;
   return <Row style={[styles.entry, { borderBottomColor: colors.border }]}>
     <Pressable accessibilityRole="button" accessibilityLabel={person.nickname + ' 프로필 보기'}
@@ -26,9 +28,10 @@ export const PersonCard = memo(function PersonCard({ person, selected, blocked, 
           <T type="caption" color={colors.textSecondary}>{person.region}{person.minutes === null ? '' : ` · 대중교통 ${person.minutes}분 이내`}</T>
           {person.story && <T type="small" numberOfLines={2}>{person.story.text}</T>}
           <Row style={{ flexWrap: 'wrap', gap: 4, marginTop: 2 }}>
-            {person.intent && <Badge icon="clock">{activityLabels[person.intent.activity]}</Badge>}
+            {match ? <Badge icon="clock">{match.title}</Badge> : person.intent && <Badge icon="clock">{person.intent.title ?? activityLabels[person.intent.activity]}</Badge>}
             {tags.slice(0, 2).map((tag) => <Badge key={tag} icon={person.commonInterests.includes(tag) ? 'check' : undefined}>{tag}</Badge>)}
           </Row>
+          {match?.reason && <T type="small" color={colors.textSecondary}>{reasonLabels[match.reason]}</T>}
         </View>
       </Row>
     </Pressable>

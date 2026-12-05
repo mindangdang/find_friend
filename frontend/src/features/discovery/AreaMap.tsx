@@ -63,7 +63,7 @@ export function AreaMap({ people, selected, onMarker }: Props) {
         const [face, ...otherFaces] = faces;
         return <Fragment key={marker.x + ':' + marker.y}><Pressable accessibilityRole="button"
           accessibilityLabel={single ? `${face.nickname}, ${marker.name}에서 보기` : `${marker.name}, 친구 ${marker.people.length}명 보기`}
-          accessibilityHint={face.intent ? `${face.nickname} · ${activityLabels[face.intent.activity]}` : undefined}
+          accessibilityHint={face.intent ? `${face.nickname} · ${(face.intent.title ?? activityLabels[face.intent.activity])}` : undefined}
           accessibilityState={{ selected: active }} onPress={() => onMarker(marker.people, marker.name)}
           style={[styles.marker, { left: x - width / 2, top: y - diameter / 2, width, height: diameter, borderRadius: diameter / 2,
             borderColor: active || intensity >= 2 ? colors.actionPrimary : colors.borderStrong,
@@ -77,7 +77,7 @@ export function AreaMap({ people, selected, onMarker }: Props) {
             </View>)}
           <Avatar name={face.nickname} path={face.photo} size={diameter - (single ? 8 : 16)} />
           {bubbles.has(placement) && !story && face.intent && <View pointerEvents="none" style={[styles.bubble, { bottom: '106%', backgroundColor: colors.surface, borderColor: colors.border }]}>
-            <T type="caption" numberOfLines={1}>{activityLabels[face.intent.activity] + ' 할래요'}</T>
+            <T type="caption" numberOfLines={1}>{(face.intent.title ?? activityLabels[face.intent.activity]) + ' 할래요'}</T>
           </View>}
           {!single && <View pointerEvents="none" style={[styles.count, { backgroundColor: colors.surface, borderColor: colors.borderStrong }]}>
             <T type="caption" style={{ fontWeight: '800' }}>{marker.people.length}명</T>

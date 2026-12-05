@@ -6,6 +6,7 @@ import { Avatar } from '@/components/photos';
 import { Badge, Button, IconButton, Row, T, useColors } from '@/components/ui';
 import { StoryPreview } from '@/features/social-stories/StoryPreview';
 import { activityLabels, intentLabels } from '@/features/meeting-intents/api';
+import { IntentSummary } from '@/features/meeting-intents/IntentSummary';
 import { dateLabel } from '@/lib/format';
 import { useCommand } from '@/lib/api';
 import type { Person } from '@/lib/types';
@@ -48,8 +49,8 @@ export function FriendSheet({ friends, name, selected, onToggle, onLightning, on
               </View>
             </Row>
             <Row style={{ flexWrap: 'wrap' }}><Badge icon="check-circle">본인·얼굴 인증</Badge><Badge>{onLightning ? '함께 만났던 친구' : 'I 모드'}</Badge></Row>
-            {friend.intent && <View>
-              <T type="h3">{activityLabels[friend.intent.activity]}</T>
+            {friend.intents?.length ? <IntentSummary items={friend.intents} /> : friend.intent && <View>
+              <T type="h3">{friend.intent.title ?? activityLabels[friend.intent.activity]}</T>
               <T>{intentLabels[friend.intent.intensity]}</T>
               <T type="caption" color={colors.textSecondary}>{dateLabel(friend.intent.startsAt)}부터 {dateLabel(friend.intent.endsAt)}까지</T>
             </View>}

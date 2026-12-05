@@ -12,24 +12,25 @@ export default function Propose() {
   const { groupId, meetingId, activity, suggestedAt } = useLocalSearchParams<{ groupId: string; meetingId?: string; activity?: string; suggestedAt?: string }>();
   const detail = useActivity(meetingId ? undefined : activity);
   const self = useData('self');
+  const group = useData('group', { id: groupId }, Boolean(groupId) && !meetingId);
   const existing = useData('meeting', { id: meetingId }, Boolean(meetingId));
-  if (self.isPending || (meetingId && existing.isPending) || (activity && !meetingId && detail.isFetching && !detail.data)) return <Screen back><Busy /></Screen>;
-  if (self.error || existing.error) return <Screen back><ErrorText error={self.error ?? existing.error} retry={() => void (self.error ? self.refetch() : existing.refetch())} /></Screen>;
+  if (self.isPending || (groupId && !meetingId && group.isPending) || (meetingId && existing.isPending) || (activity && !meetingId && detail.isFetching && !detail.data)) return <Screen back><Busy /></Screen>;
+  if (self.error || existing.error || group.error) return <Screen back><ErrorText error={self.error ?? existing.error ?? group.error} retry={() => void (self.error ? self.refetch() : existing.error ? existing.refetch() : group.refetch())} /></Screen>;
   if (!meetingId && self.data?.socialMode !== 'E') return <Screen back><Empty title="새 약속은 E 모드에서 제안할 수 있어요" /></Screen>;
   if (!groupId || (meetingId && !existing.data)) return <Screen back><Empty title="열 수 없는 약속이에요" /></Screen>;
   if (activity && !meetingId && !detail.data?.hasPublicPlace) return <Screen back><Empty title="이 활동에는 약속을 제안할 공개 장소가 없어요" />
     <ErrorText error={detail.error} /></Screen>;
   return <ProposalForm key={meetingId ?? activity ?? groupId} groupId={groupId} existing={existing.data}
-    activity={detail.data ?? undefined} suggestedAt={suggestedAt} now={self.data?.now} />;
+    activity={detail.data ?? undefined} intentTitle={group.data?.intentTitle} suggestedAt={suggestedAt} now={self.data?.now} />;
 }
 
-function ProposalForm({ groupId, existing, now, activity, suggestedAt }: {
-  groupId: string; existing?: Meeting | null; now?: string; activity?: Activity; suggestedAt?: string;
+function ProposalForm({ groupId, existing, now, activity, suggestedAt, intentTitle }: {
+  groupId: string; existing?: Meeting | null; now?: string; activity?: Activity; suggestedAt?: string; intentTitle?: string;
 }) {
   const colors = useColors();
   const update = useCommand();
   const catalog = useExperienceWrite('experience_catalog_write');
-  const [title, setTitle] = useState(existing?.title ?? activity?.title ?? '');
+  const [title, setTitle] = useState(existing?.title ?? activity?.title ?? intentTitle?.slice(0, 60) ?? '');
   const [place, setPlace] = useState(existing?.place ?? activity?.place ?? '');
   const [address, setAddress] = useState(existing?.address ?? activity?.address ?? '');
   const [lat, setLat] = useState(existing ? String(existing.lat) : '');

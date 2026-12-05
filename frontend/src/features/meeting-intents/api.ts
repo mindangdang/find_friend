@@ -3,6 +3,7 @@ import { z } from 'zod';
 import { timeSchema, type RpcBody } from '@/infrastructure/supabase/contracts';
 import { rpcOutput } from '@/infrastructure/supabase/rpc';
 import { queryClient } from '@/lib/api';
+import { catalogSchema, intentList } from './contract';
 
 export const activityLabels = {
   meet: '가볍게 만나기', food: '밥 먹기', coffee: '커피', fitness: '운동', run: '러닝',
@@ -12,7 +13,7 @@ export const activityLabels = {
 export const intentScope = z.enum(['new', 'met', 'all']);
 export const intentCard = z.object({
   intensity: z.union([z.literal(1), z.literal(2), z.literal(3)]),
-  activity: z.enum(['meet', 'food', 'coffee', 'fitness', 'run', 'pc', 'walk', 'movie', 'study', 'popup']), startsAt: timeSchema, endsAt: timeSchema,
+  activity: z.enum(['meet', 'food', 'coffee', 'fitness', 'run', 'pc', 'walk', 'movie', 'study', 'popup', 'other']), title: z.string().optional(), startsAt: timeSchema, endsAt: timeSchema,
 });
 export const intentState = z.object({ now: timeSchema, intent: intentCard.extend({ scope: intentScope }).nullable() });
 export type IntentCard = z.infer<typeof intentCard>;
@@ -33,6 +34,29 @@ export function useSaveIntent(uid: string) {
       queryClient.setQueryData([uid, 'meeting_intent'], data);
       void queryClient.invalidateQueries({ queryKey: [uid, 'discovery_map'] });
       void queryClient.invalidateQueries({ queryKey: [uid, 'lightning'] });
+    },
+  });
+}
+
+export function useIntentCatalog(uid?: string) {
+  return useQuery({ queryKey: [uid, 'intent_catalog'], enabled: Boolean(uid), staleTime: 30000,
+    queryFn: () => rpcOutput('intent_catalog', 'list', {}, catalogSchema) });
+}
+
+export function useUniversalIntents(uid?: string) {
+  return useQuery({ queryKey: [uid, 'universal_intent'], enabled: Boolean(uid), refetchInterval: 30000,
+    queryFn: () => rpcOutput('universal_intent', 'list', {}, intentList) });
+}
+
+export function useUniversalIntentWrite(uid: string) {
+  return useMutation({
+    mutationFn: ({ action, body }: { action: 'save' | 'pause' | 'reactivate' | 'delete'; body: RpcBody }) =>
+      rpcOutput('universal_intent', action, body, intentList),
+    onSuccess: (data) => {
+      queryClient.setQueryData([uid, 'universal_intent'], data);
+      for (const key of ['intent_catalog', 'discovery_map', 'profile', 'lightning']) {
+        void queryClient.invalidateQueries({ queryKey: [uid, key] });
+      }
     },
   });
 }

@@ -20,6 +20,7 @@ function GroupForm({ activity }: { activity?: Activity }) {
   const colors = useColors();
   const me = useData('self');
   const selected = useApp((state) => state.selected);
+  const intent = useApp((state) => state.intentSelection);
   const clear = useApp((state) => state.clear);
   const update = useCommand();
   const catalog = useExperienceWrite('experience_catalog_write');
@@ -28,7 +29,7 @@ function GroupForm({ activity }: { activity?: Activity }) {
   const [sent, setSent] = useState<{ id: string; count: number }>();
 
   const preflight = useGroupPreflight(selected.map((person) => person.id),
-    !sent && me.data?.socialMode === 'E' && selected.length >= 2);
+    !sent && me.data?.socialMode === 'E' && selected.length >= 2, undefined, intent);
   const ready = !preflight.error && preflight.data?.state === 'ready';
 
   if (sent) return <Screen back pageWidth={565}>
@@ -58,12 +59,12 @@ function GroupForm({ activity }: { activity?: Activity }) {
       feedback('success');
     };
     if (activity) catalog.mutate({ action: 'create_group', body: { ...body, id: activity.id } }, { onSuccess, onError: () => void preflight.refetch() });
-    else update.mutate({ action: 'create_group', body }, { onSuccess, onError: () => void preflight.refetch() });
+    else update.mutate({ action: 'create_group', body: { ...body, intent } }, { onSuccess, onError: () => void preflight.refetch() });
   }
 
   return <Screen back pageWidth={565} dock={<Button label="그룹 초대 보내기" icon="send" busy={update.isPending || catalog.isPending}
     disabled={!name.trim() || !ready} onPress={submit} />}>
-    <Heading title="새 그룹 만들기" subtitle={activity?.title ?? '친구들에게 어떤 모임인지 알려주세요.'} />
+    <Heading title="새 그룹 만들기" subtitle={activity?.title ?? preflight.data?.intentPlan?.label ?? '친구들에게 어떤 모임인지 알려주세요.'} />
     <Card>
       <Row style={{ justifyContent: 'space-between' }}>
         <T type="h3">초대할 친구</T><Badge tone="strong">{selected.length}명</Badge>

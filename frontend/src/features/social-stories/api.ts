@@ -7,11 +7,11 @@ import { storyCard, storyScope } from './contract';
 
 const ownSchema = z.object({ now: timeSchema, story: storyCard.extend({ scope: storyScope }).nullable(), canPost: z.boolean() });
 
-export function useOwnStory() {
+export function useOwnStory(enabled = true) {
   const uid = useApp((state) => state.uid);
   const cache = useQueryClient();
   const key = [uid, 'story_mine'];
-  const result = useQuery({ queryKey: key, enabled: Boolean(uid), refetchInterval: 30000,
+  const result = useQuery({ queryKey: key, enabled: Boolean(uid) && enabled, refetchInterval: 30000,
     queryFn: () => rpcOutput('social_story', 'get', {}, ownSchema) });
   const save = useMutation({
     mutationFn: ({ action, body }: { action: 'set' | 'clear'; body?: RpcBody }) => rpcOutput('social_story', action, body ?? {}, ownSchema),

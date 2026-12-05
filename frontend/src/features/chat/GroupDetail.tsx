@@ -137,6 +137,7 @@ function GroupContent({ id, uid }: { id: string; uid: string | null }) {
 
   const summary = <View style={{ gap: 11, paddingBottom: 8 }}>
     <Heading title={item.name} subtitle={item.description} />
+    {Boolean(item.intentTitle) && <Badge icon="calendar">{item.intentTitle}</Badge>}
     <Row style={{ flexWrap: 'wrap', gap: 5 }}>
       <Badge icon="users">{groupLabels[item.status]} · {item.memberCount}명</Badge>
       {remaining !== null && !['VERIFIED', 'EXPIRED', 'DISBANDED'].includes(item.status) &&

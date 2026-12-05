@@ -49,6 +49,7 @@ export function InviteCard({ invite }: { invite: Invite }) {
     </Row>
     <View style={{ gap: 3 }}>
       <T type="h2" accessibilityRole="header">{invite.name}</T>
+      {Boolean(invite.intentTitle) && <Badge icon="calendar">{invite.intentTitle}</Badge>}
       {Boolean(invite.description) && <T color={colors.textSecondary}>{invite.description}</T>}
     </View>
     {sender ? <Pressable accessibilityRole="button" accessibilityLabel={`${sender.nickname} 프로필 보기`} onPress={() => router.push({

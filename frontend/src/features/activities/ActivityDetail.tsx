@@ -68,6 +68,8 @@ export default function ActivityDetail() {
       {activity.safety ? <T>안전 · {activity.safety}</T> : null}
     </Card> : null}
     <Button label={activity.saved ? '저장 해제' : '위시리스트에 저장'} icon="bookmark" busy={write.isPending} onPress={() => change(activity.saved ? 'unsave' : 'save')} />
+    {activity.saved && <Button label="저장한 놀거리로 만남 의사 초안 만들기" variant="secondary" icon="clock"
+      onPress={() => router.push({ pathname: '/meeting-intent', params: { activity: activity.id } })} />}
     {canPublish && !activity.saved ? <View style={{ gap: 5 }}>
       <T type="small" color={colors.textSecondary}>위시리스트 저장은 기본으로 나만 볼 수 있어요.</T>
       <Button label="친구에게 공개하고 저장" variant="secondary" icon="users" busy={write.isPending}

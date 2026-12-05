@@ -1173,6 +1173,7 @@ export type Database = {
       finish_memory_photo_cleanup: { Args: { photos: string[] }; Returns: undefined };
       finish_push: { Args: { batch: Json }; Returns: undefined };
       friend_discovery: { Args: { action: string; body?: Json }; Returns: Json };
+      intent_catalog: { Args: { action: string; body?: Json }; Returns: Json };
       group_experience_read: { Args: { action: string; body?: Json }; Returns: Json };
       group_experience_write: { Args: { action: string; body?: Json }; Returns: Json };
       group_preflight: { Args: { body: Json }; Returns: Json };
@@ -1186,6 +1187,7 @@ export type Database = {
         Returns: Json;
       };
       meeting_intent: { Args: { action: string; body?: Json }; Returns: Json };
+      universal_intent: { Args: { action: string; body?: Json }; Returns: Json };
       pending_memory_photo_cleanup: { Args: Record<PropertyKey, never>; Returns: string[] };
       record_face: {
         Args: { photo: string; ref: string; source: string; uid: string };

@@ -3,10 +3,11 @@ import { z } from 'zod';
 import { Badge, Button, Card, Choice, ErrorText, Field, Heading, Row, Screen, Skeleton, T } from '@/components/ui';
 import { activitySchema } from '@/features/activities/api';
 import { dateLabel, parseSeoul, seoulInput } from '@/lib/format';
+import { IntentCatalogDesk } from './IntentCatalogDesk';
 import { flagSchema, jobSchema, metricsSchema, reportSchema, sourceSchema, useContentOperation, useOperationItem, useOperationWrite, type EditableActivity } from './api';
 
 const queueSchema = z.array(activitySchema);
-const tabs = [['queue', '검토 대기열'], ['sources', '출처'], ['jobs', '수집 작업'], ['reports', '콘텐츠 신고'], ['metrics', '지표와 공개 설정']] as const;
+const tabs = [['queue', '검토 대기열'], ['catalog', '만남 활동 카탈로그'], ['sources', '출처'], ['jobs', '수집 작업'], ['reports', '콘텐츠 신고'], ['metrics', '지표와 공개 설정']] as const;
 const statusLabels: Record<string, string> = {
   DRAFT: '초안', INGESTED: '수집됨', NEEDS_REVIEW: '검토 대기', VERIFIED: '검증됨', PUBLISHED: '게시 중',
   EXPIRED: '기한 종료', CANCELLED: '행사 취소', ARCHIVED: '보관',
@@ -58,6 +59,7 @@ export function ContentDesk({ superAdmin }: { superAdmin: boolean }) {
         {queue.data?.length === 25 && offset < 500 && <Button label="다음 페이지" variant="ghost" onPress={() => setOffset((page) => page + 25)} />}
       </Row>}
     </>}
+    {tab === 'catalog' && <IntentCatalogDesk />}
     {tab === 'sources' && <Card><T type="h3">등록된 출처</T>
       {sources.data?.map((item) => <T key={item.id}>{item.title} · {item.license} · {item.host ?? '내부 작성'} · {item.enabled ? '사용 중' : '중지'}</T>)}
     </Card>}

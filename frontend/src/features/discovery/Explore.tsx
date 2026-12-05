@@ -18,6 +18,9 @@ import { useCurrentPeople } from './useCurrentPeople';
 import { hasMapCoverage } from './model';
 import { emptyFilters, FilterSheet } from './FilterSheet';
 import { useDiscoveryPreferences } from './preferences';
+import { ActivityPicker, InterpretDraft } from '@/features/meeting-intents/ActivityPicker';
+import { IntentConditions } from '@/features/meeting-intents/IntentConditions';
+import { emptySearch, searchSchema, type IntentSearch } from '@/features/meeting-intents/contract';
 import { activityLabels } from '@/features/meeting-intents/api';
 
 export function Explore({ me, mode, activity, available }: { me: Self; mode: ReactNode; activity?: string; available?: boolean }) {
@@ -31,13 +34,16 @@ export function Explore({ me, mode, activity, available }: { me: Self; mode: Rea
   const [view, setView] = useState<'map' | 'list'>('map');
   const [sheet, setSheet] = useState<{ ids: string[]; name: string }>();
   const [routeUnavailable, setRouteUnavailable] = useState(false);
+  const [intent, setIntent] = useState<IntentSearch>();
+  const [draft, setDraft] = useState<IntentSearch>();
+  const searchValid = !draft || searchSchema.safeParse(draft).success;
   const selected = useApp((state) => state.selected);
   const toggle = useApp((state) => state.toggle);
   const details = useActivity(activity);
   const flags = useExperienceFlags();
-  const recs = useDiscovery(me.id, { relationship, tag, activity, available, minutes, sameGender, intentActivity });
+  const recs = useDiscovery(me.id, { relationship, tag, activity, available, minutes, sameGender, intentActivity: intent ? null : intentActivity, intent });
   const scoped = Boolean(activity || available);
-  const people = useCurrentPeople(recs.data?.pages).filter((person) => !intentActivity || person.intent?.activity === intentActivity);
+  const people = useCurrentPeople(recs.data?.pages).filter((person) => intent ? Boolean(person.intents?.length) : !intentActivity || person.intent?.activity === intentActivity);
   const pendingRoutes = Boolean(recs.data?.pages[0]?.checkingRoutes);
 
   useFocusEffect(useCallback(() => {
@@ -60,7 +66,13 @@ export function Explore({ me, mode, activity, available }: { me: Self; mode: Rea
     setSheet(undefined);
     router.push({ pathname: '/lightning-new', params: { target: person.id } });
   } : undefined;
-  const changeRelationship = (next: typeof relationship) => { setRelationship(next); setSheet(undefined); setFilters(emptyFilters); };
+  const applyIntent = (value?: IntentSearch) => {
+    setIntent(value); setDraft(undefined); setSheet(undefined); useApp.getState().clear();
+  };
+  const changeRelationship = (next: typeof relationship) => {
+    if (next === relationship) return;
+    setRelationship(next); setFilters(emptyFilters); applyIntent();
+  };
   const dock = relationship === 'new' && selected.length > 0 ? <Row style={{ width: '100%', gap: 7, justifyContent: 'space-between', flexWrap: 'wrap' }}>
     <View style={{ flexShrink: 1, gap: 2 }}>
       <T type="small" accessibilityLiveRegion="polite" style={{ fontWeight: '800' }}>{selected.length}/5명 선택</T>
@@ -71,7 +83,10 @@ export function Explore({ me, mode, activity, available }: { me: Self; mode: Rea
         </Pressable>)}
       </Row>
     </View>
-    <Button label="그룹 만들기" icon="arrow-right" compact disabled={selected.length < 2} onPress={() => router.push({ pathname: '/create-group', params: { activity } })} />
+    <Button label="그룹 만들기" icon="arrow-right" compact disabled={selected.length < 2} onPress={() => {
+      useApp.setState({ intentSelection: intent ? { ...intent, sameGender } : undefined });
+      router.push({ pathname: '/create-group', params: { activity } });
+    }} />
   </Row> : undefined;
   const content = <View style={{ gap: 9, paddingBottom: 10 }}>
     <Row style={{ justifyContent: 'space-between', flexWrap: 'wrap' }}>
@@ -84,6 +99,24 @@ export function Explore({ me, mode, activity, available }: { me: Self; mode: Rea
       <Choice label="새로운 친구" active={relationship === 'new'} onPress={() => changeRelationship('new')} />
       <Choice label="만났던 친구" active={relationship === 'met'} onPress={() => changeRelationship('met')} />
     </Row>}
+    {!scoped && relationship === 'new' && <>
+      <Row style={{ flexWrap: 'wrap' }}>
+        <Button label={intent ? '함께할 활동 수정' : '함께할 활동 고르기'} variant={intent ? 'secondary' : 'primary'} compact
+          icon="search" onPress={() => setDraft(draft ? undefined : intent ?? emptySearch())} />
+        {intent && <Button label="일반 친구 탐색" variant="ghost" compact onPress={() => applyIntent()} />}
+      </Row>
+      {!draft && intent && <T type="small" color={colors.textSecondary}>지도와 목록에 선택한 활동과 맞는 만남 의사를 표시해요.</T>}
+      {draft && <>
+        <ActivityPicker uid={me.id} value={draft} onChange={setDraft} />
+        <InterpretDraft value={draft} onChange={setDraft} />
+        <IntentConditions value={draft} onChange={setDraft} forSearch />
+        {!searchValid && draft.activities.length > 0 && <T accessibilityLiveRegion="polite" color={colors.textSecondary}>
+          소요 시간은 15~480분, 인원은 3~6명, 예산은 1,000만 원 이하로 설정해 주세요.
+        </T>}
+        <Button label="이 활동으로 친구 찾기" disabled={!searchValid}
+          onPress={() => { setFilters({ ...filters, intentActivity: null }); applyIntent(draft); }} />
+      </>}
+    </>}
     {!mockMode && relationship === 'new' && <NavRow href="/settings?section=location" title="대중교통 추천 설정" icon="map-pin" />}
     {relationship === 'met' && <NavRow href="/meeting-intent" title="만남 의사 표현" subtitle="만났던 친구에게 만날 수 있는 시간을 알려요" icon="clock" />}
     {scoped ? <Button label="전체 친구 보기" variant="ghost" icon="arrow-left"
@@ -94,7 +127,7 @@ export function Explore({ me, mode, activity, available }: { me: Self; mode: Rea
       <T type="small" color={colors.textSecondary} style={{ flex: 1 }} accessibilityLiveRegion="polite">
         {[relationship === 'new' && preferences.data ? `±${preferences.data.ageTolerance}세 · ${minutes ? Math.min(minutes, preferences.data.maxTravelMinutes) : preferences.data.maxTravelMinutes}분 이내` : '',
           sameGender ? '동성 친구' : '', interests.find((item) => item.id === tag)?.label,
-          intentActivity && activityLabels[intentActivity as keyof typeof activityLabels]].filter(Boolean).join(' · ') || '기본 추천 조건'}
+          !intent && intentActivity && activityLabels[intentActivity as keyof typeof activityLabels]].filter(Boolean).join(' · ') || '기본 추천 조건'}
       </T>
       <IconButton label="추천 조건 설정" name="sliders" onPress={() => setShowFilters(true)} />
     </Row>
@@ -103,7 +136,14 @@ export function Explore({ me, mode, activity, available }: { me: Self; mode: Rea
   const empty = recs.isPending ? <Skeleton count={2} /> : recs.error ? <ErrorText error={recs.error} retry={() => void recs.refetch()} /> :
     <Empty title={pendingRoutes ? routeUnavailable ? '이동 시간을 아직 확인할 수 없어요' : '대중교통 이동 시간을 확인하고 있어요' : '이 조건에 맞는 친구가 없어요'}
       icon="users"><T color={colors.textSecondary}>{pendingRoutes ? '경로가 확인된 친구부터 보여 드려요.' : '추천 조건을 확인하거나 놀거리를 둘러보세요.'}</T>
-      <Button label="추천 조건 확인" variant="ghost" onPress={() => setShowFilters(true)} />
+      {intent ? <>
+        <Button label="활동과 시간 조건 수정" variant="ghost" onPress={() => setDraft(intent)} />
+        <Button label="만남 의사 초안에 담기" variant="ghost" onPress={() => {
+          useApp.setState({ intentDraft: intent });
+          router.push({ pathname: '/meeting-intent', params: { fromSearch: 'yes' } });
+        }} />
+      </>
+        : <Button label="추천 조건 확인" variant="ghost" onPress={() => setShowFilters(true)} />}
       <Button label="놀거리 둘러보기" variant="ghost" onPress={() => router.push('/activities')} />
     </Empty>;
   const more = recs.hasNextPage ? <View>
@@ -130,7 +170,7 @@ export function Explore({ me, mode, activity, available }: { me: Self; mode: Rea
         return <PersonCard person={item} selected={checked} blocked={!checked && selected.length >= 5} onToggle={pick} onLightning={lightning}
           onInspect={lightning && ((person) => setSheet({ ids: [person.id], name: person.nickname }))} />;
       }} ListEmptyComponent={empty} ListFooterComponent={more} />}
-    {showFilters && <FilterSheet filters={filters} isNew={relationship === 'new'} scoped={scoped}
+    {showFilters && <FilterSheet filters={filters} isNew={relationship === 'new'} scoped={scoped || Boolean(intent)}
       limit={preferences.data?.maxTravelMinutes} onClose={() => setShowFilters(false)} onApply={(next) => {
         setFilters(next); setShowFilters(false); setSheet(undefined); useApp.getState().clear();
       }} />}

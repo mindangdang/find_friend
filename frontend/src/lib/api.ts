@@ -4,18 +4,19 @@ import { z } from 'zod';
 import { supabase } from '@/infrastructure/supabase/client';
 import { rpcOutput } from '@/infrastructure/supabase/rpc';
 import { commandResponse, queryResponse, type AppCommand, type AppQuery, type AppQueryBody } from './app-contract';
+import type { IntentSearch } from '@/features/meeting-intents/contract';
 import type { Person } from './types';
 import { apiKey, apiUrl, configured, mockMode } from './config';
 
 export { supabase };
 
-type AppStateData = { uid: string | null; ready: boolean; selected: Person[]; toggle: (person: Person) => void; clear: () => void };
+type AppStateData = { uid: string | null; ready: boolean; selected: Person[]; intentSelection?: IntentSearch; intentDraft?: IntentSearch; toggle: (person: Person) => void; clear: () => void };
 export const useApp = create<AppStateData>((set) => ({
   uid: null, ready: false, selected: [],
   toggle: (person) => set(({ selected }) => ({
     selected: selected.some(({ id }) => id === person.id) ? selected.filter(({ id }) => id !== person.id) : selected.length < 5 ? [...selected, person] : selected,
   })),
-  clear: () => set({ selected: [] }),
+  clear: () => set({ selected: [], intentSelection: undefined, intentDraft: undefined }),
 }));
 export const queryClient = new QueryClient({ defaultOptions: { queries: { retry: 1, staleTime: 15000 } } });
 
@@ -28,7 +29,7 @@ export function observeSession() {
     const uid = session?.user.id ?? null;
     if (uid !== useApp.getState().uid) {
       queryClient.clear();
-      useApp.setState({ selected: [] });
+      useApp.getState().clear();
     }
     useApp.setState({ uid, ready: true });
   });

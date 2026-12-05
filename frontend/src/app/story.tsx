@@ -1,3 +1,4 @@
+import { router } from 'expo-router';
 import { useState } from 'react';
 import { Button, Card, Choice, Empty, ErrorText, Field, Heading, Row, Screen, Skeleton, T, useColors } from '@/components/ui';
 import { useOwnStory } from '@/features/social-stories/api';
@@ -40,6 +41,8 @@ export default function StoryScreen() {
             save.mutate({ action: 'set', body: current }, { onSuccess: () => { setDraft(undefined); setPreview(false); } })} />
         </> : <Button label="말풍선 미리보기" icon="eye" disabled={!current.text.trim() || count > 80} onPress={() => setPreview(true)} />}
       </Card>}
+    {story && result.data?.canPost && <Button label="스토리로 만남 의사 초안 만들기" variant="secondary"
+      onPress={() => router.push({ pathname: '/meeting-intent', params: { fromStory: 'yes' } })} />}
     {story && <Button label={confirm ? '이 스토리 삭제 확인' : '스토리 삭제'} variant="danger" busy={save.isPending}
       onPress={() => confirm ? save.mutate({ action: 'clear' }, { onSuccess: () => {
         setDraft(undefined); setPreview(false); setConfirm(false);

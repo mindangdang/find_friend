@@ -3,13 +3,14 @@ import { useEffect } from 'react';
 import { z } from 'zod';
 import { storyCard } from '@/features/social-stories/contract';
 import { intentCard } from '@/features/meeting-intents/api';
+import { publicIntent, type IntentSearch } from '@/features/meeting-intents/contract';
 import { personCard } from '@/lib/app-contract';
 import { timeSchema } from '@/infrastructure/supabase/contracts';
 import { rpcOutput } from '@/infrastructure/supabase/rpc';
 import { supabase } from '@/infrastructure/supabase/client';
 
 const personSchema = personCard.extend({
-  commonActivities: z.array(z.string()), intent: intentCard.nullable(), story: storyCard.nullable().optional(),
+  commonActivities: z.array(z.string()), intents: z.array(publicIntent).optional(), intent: intentCard.nullable(), story: storyCard.nullable().optional(),
 });
 const pageSchema = z.object({
   now: timeSchema, people: z.array(personSchema).max(24), nextOffset: z.int().nullable(), checkingRoutes: z.boolean(),
@@ -18,7 +19,7 @@ type Page = z.infer<typeof pageSchema> & { receivedAt: number };
 
 type Filters = {
   relationship: 'new' | 'met'; tag: string | null; activity?: string; available?: boolean;
-  minutes: number; sameGender: boolean; intentActivity: string | null;
+  minutes: number; sameGender: boolean; intentActivity: string | null; intent?: IntentSearch;
 };
 
 let subscriptionNumber = 0;
@@ -32,7 +33,7 @@ export function useDiscoveryRevisions(uid: string | null, active: boolean | unde
       void cache.cancelQueries({ queryKey: key }).then(() => {
         cache.setQueriesData<InfiniteData<Page>>({ queryKey: key }, (previous) => previous && ({
           ...previous, pages: previous.pages.map((page) => ({
-            ...page, people: page.people.map((person) => ({ ...person, intent: null, story: null })),
+            ...page, people: page.people.map((person) => ({ ...person, intent: null, intents: [], story: null })),
           })),
         }));
         void cache.invalidateQueries({ queryKey: key });

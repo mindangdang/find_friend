@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { idSchema, timeSchema } from '@/infrastructure/supabase/contracts';
 import { depositStatusSchema, meetingSchema } from '@/features/meetings/contract';
+import { publicIntent, type IntentSearch } from '@/features/meeting-intents/contract';
 import { routeState } from '@/features/discovery/route-contract';
 import type { Block, Deposit, Group, Invite, Meeting, Notice, Person, Profile, Review, Self, SocialMode } from './types';
 
@@ -10,9 +11,11 @@ export const personCard = z.object({
   interests: z.array(z.string()), commonInterests: z.array(z.string()),
 });
 
+export const intentPlan = z.object({ label: z.string(), startsAt: timeSchema.nullable(), endsAt: timeSchema.nullable(),
+  durationMinutes: z.int().positive(), purpose: z.string().nullable() });
 const member = z.object({ id: idSchema, nickname: z.string() });
 const group = z.object({
-  id: idSchema, name: z.string(), description: z.string(), creator: idSchema.nullable(),
+  id: idSchema, intentTitle: z.string().optional(), name: z.string(), description: z.string(), creator: idSchema.nullable(),
   status: z.enum(['FORMING', 'ACTIVE', 'MEETING_SCHEDULED', 'VERIFIED', 'EXPIRED', 'DISBANDED']),
   deadline: timeSchema.nullable(), activatedAt: timeSchema.nullable(), canChat: z.boolean(),
   memberCount: z.int().nonnegative(), members: z.array(member), pendingCount: z.int().nonnegative(),
@@ -40,7 +43,7 @@ type CommandBodies = {
   set_location: Position;
   mock_face: { photo: string };
   save_profile: { nickname: string; gender: string; bio?: string; interests: string[] } & Partial<Position>;
-  create_group: { name: string; description: string; invitees: string[] };
+  create_group: { name: string; description: string; invitees: string[]; intent?: IntentSearch };
   invite: { groupId: string; userId: string };
   accept_invite: { groupId: string };
   decline_invite: { groupId: string };
@@ -77,14 +80,14 @@ export const queryResponse: { [Action in AppQuery]: z.ZodType<Responses[Action]>
   groups: z.array(group), group: group.nullable(),
   invites: z.array(z.object({
     id: idSchema, name: z.string(), description: z.string(), sender: z.string().nullable(),
-    senderProfile: personCard.nullable(), date: timeSchema, members: z.array(member), routeState,
+    intentTitle: z.string().optional(), senderProfile: personCard.nullable(), date: timeSchema, members: z.array(member), routeState,
   })),
   meetings: z.array(meetingSchema), meeting: meetingSchema.nullable(),
   deposits: z.array(z.object({
     id: idSchema, meetingId: idSchema, title: z.string(), amount: z.int().positive(),
     status: depositStatusSchema, version: z.int().positive(), dispute: z.string().nullable(),
   })),
-  profile: personCard.extend({ inviteEligible: z.boolean() }).nullable(),
+  profile: personCard.extend({ inviteEligible: z.boolean(), intents: z.array(publicIntent).optional() }).nullable(),
   group_candidates: z.array(personCard),
   blocks: z.array(z.object({ id: idSchema, name: z.string() })),
   notifications: z.array(z.object({

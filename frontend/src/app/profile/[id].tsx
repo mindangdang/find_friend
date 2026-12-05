@@ -1,3 +1,4 @@
+import { IntentSummary } from '@/features/meeting-intents/IntentSummary';
 import { ProfileDetails } from '@/features/social-profile/ProfileDetails';
 import { router, useLocalSearchParams } from 'expo-router';
 import { feedback } from '@/design/theme';
@@ -32,6 +33,7 @@ export default function ProfileDetail() {
       </Row>
       <ErrorText error={update.error} />
     </Card>
+    {item.intents?.length ? <Card><IntentSummary items={item.intents} /></Card> : null}
     <ProfileDetails id={item.id} canInvite={item.inviteEligible} />
   </Screen>;
 }
