@@ -47,6 +47,16 @@ V6.2는 **`npm run test:scenarios:v62`**로 전체 실행합니다. 명령 뒤�
 | 브라우저 | 분리된 E/I 세션에서 신청·승인·초대 수락·그룹 기록 확인을 진행합니다. 별도 신청 도중 실제 차단을 추가한 뒤 승인 거부를 확인합니다. `V6.2.1 browser passed` 메시지를 확인합니다. |
 | AI 백엔드 | 기존 로컬 자연어 해석과 대화 회귀 검사를 실행합니다. 실제 모델을 요구하는 검사는 별도 live 명령으로 실행합니다. |
 
+**`npm run test:scenarios:v622`**도 같은 `db`, `browser`, `backend` 범위를 지원합니다.
+
+| 범위 | 진행과 결과 확인 |
+| --- | --- |
+| DB | 기존 통합 테스트에 통합 스토리와 E의 모집 조회 검사를 더합니다. 공개 범위·교체·만료·중복·차단, 상세 의도 보존, E의 직접 신청 차단을 검사합니다. `V6.2.2` 항목과 `fail 0`을 확인합니다. |
+| 브라우저 | 360px 라이트, 390px 다크, 데스크톱에서 E/I 홈과 초대함을 엽니다. 스토리를 게시·교체·삭제하고 지도와 실패 재시도를 확인합니다. 키보드로 검색하고 뒤로 갔을 때 검색 조건과 모집 목록 스크롤을 확인합니다. E의 모집 상세와 명시적 I 전환을 거쳐 약속 기록을 엽니다. `V6.2.2 browser passed`를 확인합니다. |
+| AI 백엔드 | 기존 모의 Gemma 회귀 검사를 실행합니다. pytest 요약에서 통과와 실제 모델 전용 건너뜀을 확인합니다. |
+
+[V6.2.2 직접 체험](SCENARIOS.md#v622-친구-홈과-이동)에서 계정, 조작 순서와 화면별 결과를 확인합니다.
+
 Chrome 대신 Chromium을 쓰려면 설치 후 원하는 브라우저 테스트 앞에 `DONGNE_E2E_CHANNEL=chromium`을 붙입니다.
 
 ```bash
@@ -82,10 +92,12 @@ DONGNE_E2E_URL=http://localhost:8087 DONGNE_E2E_API_PORT=59621 DONGNE_E2E_SOCIAL
 DONGNE_E2E_URL=http://localhost:8087 DONGNE_E2E_API_PORT=59621 DONGNE_E2E_SCREENSHOTS=1 npm run test:scenarios:v62 -- browser
 DONGNE_E2E_STACK_DIR="$test_root/infrastructure" DONGNE_E2E_DB_PORT=59622 \
   DONGNE_E2E_URL=http://localhost:8087 DONGNE_E2E_API_PORT=59621 DONGNE_E2E_SCREENSHOTS=1 npm run test:scenarios:v621 -- browser
+DONGNE_E2E_STACK_DIR="$test_root/infrastructure" DONGNE_E2E_DB_PORT=59622 \
+  DONGNE_E2E_URL=http://localhost:8087 DONGNE_E2E_API_PORT=59621 DONGNE_E2E_SCREENSHOTS=1 npm run test:scenarios:v622 -- browser
 DONGNE_E2E_URL=http://localhost:8087 DONGNE_E2E_AI_API_URL=http://127.0.0.1:8007 npm run test:e2e:ai
 ```
 
-V6.2.1 전체를 확인할 때는 위 스택에서 웹 앱을 실행한 상태로 DB 검사에 쓸 두 번째 임시 스택을 시작합니다. 다음 예시는 첫 번째 스택의 포트 59621~59623과 다른 포트를 사용합니다.
+V6.2.2 또는 V6.2.1 전체를 확인할 때는 위 스택에서 웹 앱을 실행한 상태로 DB 검사에 쓸 두 번째 임시 스택을 시작합니다. 다음 예시는 첫 번째 스택의 포트 59621~59623과 다른 포트를 사용합니다.
 
 ```bash
 db_test_root=$(mktemp -d)
@@ -96,7 +108,7 @@ SUPABASE_EXPERIMENTAL_STACK=1 npm exec --yes --package=supabase@3.5.0 -- supabas
 SUPABASE_EXPERIMENTAL_STACK=1 npm exec --yes --package=supabase@3.5.0 -- supabase stack start --runtime native --workdir "$db_test_root/infrastructure"
 DONGNE_TEST_STACK_DIR="$db_test_root/infrastructure" DONGNE_TEST_API_PORT=59721 DONGNE_TEST_DB_PORT=59722 \
   DONGNE_E2E_STACK_DIR="$test_root/infrastructure" DONGNE_E2E_DB_PORT=59622 \
-  DONGNE_E2E_URL=http://localhost:8087 DONGNE_E2E_API_PORT=59621 npm run test:scenarios:v621
+  DONGNE_E2E_URL=http://localhost:8087 DONGNE_E2E_API_PORT=59621 npm run test:scenarios:v622
 ```
 
 </details>
@@ -105,7 +117,7 @@ DONGNE_TEST_STACK_DIR="$db_test_root/infrastructure" DONGNE_TEST_API_PORT=59721 
 
 - 브라우저 테스트가 화면 진행 중 실패하면 터미널의 오류 문구와 실패 지점을 먼저 봅니다. 캡처를 켠 경우 `screenshots/local/` 아래 버전 폴더에서 `failure-session-*.png`를 확인합니다.
 - 성공 화면도 필요하면 명령 앞에 `DONGNE_E2E_SCREENSHOTS=1`을 붙입니다. 가로 넘침 검사는 캡처 설정과 상관없이 실행됩니다. 로컬 캡처는 Git에서 제외합니다.
-- GitHub의 **Actions → App checks**에서는 `quality`에서 정적 검사·테스트·의존성 감사·비밀값 검사·번들 생성을, `local-flows`에서 DB와 기본·번개·V6.1·V6.2·V6.2.1 브라우저 흐름의 결과를 봅니다. 캡처가 생성되면 실행 하단 **Artifacts**에서 받습니다. [검사 설정](../.github/workflows/checks.yml)
+- GitHub의 **Actions → App checks**에서는 `quality`에서 정적 검사·테스트·의존성 감사·비밀값 검사·번들 생성을, `local-flows`에서 DB와 기본·번개·V6.1·V6.2·V6.2.1·V6.2.2 브라우저 흐름을 봅니다. 캡처가 생성되면 실행 하단 **Artifacts**에서 받습니다. [검사 설정](../.github/workflows/checks.yml)
 
 ## 로컬 AI 검사
 
