@@ -113,11 +113,26 @@ DONGNE_TEST_STACK_DIR="$db_test_root/infrastructure" DONGNE_TEST_API_PORT=59721 
 
 </details>
 
+## V7 통합 검사
+
+위 절차로 **DB용과 브라우저용 임시 스택을 각각 준비**하고, 브라우저용 Expo를 V7 기본 홈으로 실행합니다. 전체 명령의 여섯 가지 `DONGNE_TEST_*`, `DONGNE_E2E_*` 스택·API·DB 설정과 `DONGNE_E2E_URL`은 위 예시와 동일합니다. 마지막 명령을 `npm run test:scenarios:v7`로 바꿉니다.
+
+| 선택 실행 | 무엇을 확인하나요? | 결과는 어디서 보나요? |
+| --- | --- | --- |
+| `npm run test:scenarios:v7 -- db` | 조건 충족·정원·중복·권한·모의 예치·반환·체크인·재만남, 스토리와 공개 실험의 개인정보 보호 | `PASS v7-proposals.sql`, `PASS stories-v7.sql`, `PASS v7-market.sql`, `PASS V7 concurrent last seat`를 확인합니다. |
+| `npm run test:scenarios:v7 -- browser` | 공개 체험, 다섯 탭, 스토리, 활동과 사람을 연결하는 탐색, 세 계정의 참여·동의·체크인·그룹 만들기 | `V7 browser passed`를 확인합니다. `DONGNE_E2E_SCREENSHOTS=1`은 `screenshots/local/v7/`에 화면을 저장합니다. |
+| `npm run test:scenarios:v7 -- frontend` | 단위 검사와 네이티브 텍스트 규칙 | Jest와 Node 통과 수 및 `Native JSX text checks passed.`를 확인합니다. |
+| `npm run test:scenarios:v7 -- backend` | 모의 Gemma와 기존 FastAPI 동작 | pytest의 통과·건너뜀 수를 확인합니다. |
+
+기존 V6 브라우저 검사는 `EXPO_PUBLIC_DONGNE_LEGACY_HOME=1`을 지정해 별도 Expo를 띄우고 기존 명령으로 실행합니다. [직접 체험](SCENARIOS.md#v7-사람과-활동으로-만나기)
+
+같은 DB 검사 환경에서 `npm run test:db:v7 -- benchmark`를 실행합니다. 첫 줄은 기본 프로필 수입니다. 이후 각 줄의 `규모|요청|반복 수|p50 ms|p95 ms`를 확인합니다. 가상 계정과 검사 중 만든 약속은 측정이 끝나면 롤백합니다. [측정 결과와 범위](V7_REPORT.md#로컬-성능)
+
 ## 실패 확인과 캡처
 
 - 브라우저 테스트가 화면 진행 중 실패하면 터미널의 오류 문구와 실패 지점을 먼저 봅니다. 캡처를 켠 경우 `screenshots/local/` 아래 버전 폴더에서 `failure-session-*.png`를 확인합니다.
 - 성공 화면도 필요하면 명령 앞에 `DONGNE_E2E_SCREENSHOTS=1`을 붙입니다. 가로 넘침 검사는 캡처 설정과 상관없이 실행됩니다. 로컬 캡처는 Git에서 제외합니다.
-- GitHub의 **Actions → App checks**에서는 `quality`에서 정적 검사·테스트·의존성 감사·비밀값 검사·번들 생성을, `local-flows`에서 DB와 기본·번개·V6.1·V6.2·V6.2.1·V6.2.2 브라우저 흐름을 봅니다. 캡처가 생성되면 실행 하단 **Artifacts**에서 받습니다. [검사 설정](../.github/workflows/checks.yml)
+- GitHub의 **Actions → App checks**에서는 `quality`의 정적 검사·테스트·감사·번들 생성, `local-flows`의 V6 회귀, `v7-flows`의 V7 DB·브라우저 흐름을 봅니다. 캡처가 생성되면 실행 하단 **Artifacts**에서 받습니다. [검사 설정](../.github/workflows/checks.yml)
 
 ## 로컬 AI 검사
 

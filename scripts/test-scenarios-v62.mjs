@@ -6,12 +6,13 @@ const browserVersion = 'DONGNE_E2E_V' + version.replaceAll('.', '');
 const scenarios = new Map([
   ['backend', { script: 'test:backend' }],
   ['browser', { script: 'test:e2e', env: { [browserVersion]: '1' } }],
-  ['db', { script: 'test:db' }],
+  ['db', { script: version === '7' ? 'test:db:v7' : 'test:db' }],
+  ...(version === '7' ? [['frontend', { script: 'test' }]] : []),
 ]);
 const selection = process.argv.slice(2);
 const requested = selection.length ? selection : ['all'];
 if (requested.some((scenario) => scenario !== 'all' && !scenarios.has(scenario))) {
-  console.error('실행할 검사를 선택해 주세요. all, backend, db, browser');
+  console.error('실행할 검사를 선택해 주세요. all, ' + [...scenarios.keys()].join(', '));
   process.exit(2);
 }
 

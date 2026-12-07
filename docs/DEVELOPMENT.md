@@ -25,6 +25,7 @@
 | 변경 | 실행 |
 | --- | --- |
 | 공통 | `npm run lint`, `npm run typecheck`, `npm test` |
+| V7 발견·제안·스토리·관계·공개 체험 | `npm run test:scenarios:v7`. DB와 브라우저를 분리합니다. `EXPO_PUBLIC_DONGNE_LEGACY_HOME=1`로 띄운 별도 웹에서 기존 탭·스토리 흐름을 회귀 검사합니다. |
 | 코드 경계·가져오기 | `npm run test:structure` |
 | 서버 규칙 | 임시 로컬 DB에서 `npm run test:db` |
 | UI·이미지 등 앱 디자인 | `npm run test:design`, 모바일·데스크톱의 라이트·다크 화면 렌더링 |

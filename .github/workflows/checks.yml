@@ -104,6 +104,7 @@ jobs:
           done
         env:
           CI: 'true'
+          EXPO_PUBLIC_DONGNE_LEGACY_HOME: '1'
           DONGNE_TEST_STACK_DIR: infrastructure
           DONGNE_E2E_SCREENSHOTS: '1'
           DONGNE_E2E_CHANNEL: chromium
@@ -113,4 +114,66 @@ jobs:
         with:
           name: local-mock-browser-screenshots
           path: screenshots/local/
+          if-no-files-found: ignore
+  v7-flows:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    env:
+      CI: 'true'
+      SUPABASE_EXPERIMENTAL_STACK: '1'
+      DONGNE_TEST_API_PORT: '59621'
+      DONGNE_TEST_DB_PORT: '59622'
+      DONGNE_E2E_API_PORT: '59621'
+      DONGNE_E2E_DB_PORT: '59622'
+      DONGNE_E2E_URL: http://localhost:8081
+      DONGNE_E2E_CHANNEL: chromium
+      DONGNE_E2E_SCREENSHOTS: '1'
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version: '24'
+          cache: npm
+      - run: npm ci
+      - name: Start a disposable V7 stack
+        run: |
+          if ! command -v psql > /dev/null; then
+            sudo apt-get update
+            sudo apt-get install -y postgresql-client
+          fi
+          test_root=$(mktemp -d)
+          git archive HEAD infrastructure/supabase | tar -x -C "$test_root"
+          sed -e 's/54321/59621/' -e 's/54322/59622/' -e 's/54323/59623/' \
+            infrastructure/supabase/config.toml > "$test_root/infrastructure/supabase/config.toml"
+          echo "DONGNE_TEST_STACK_DIR=$test_root/infrastructure" >> "$GITHUB_ENV"
+          echo "DONGNE_E2E_STACK_DIR=$test_root/infrastructure" >> "$GITHUB_ENV"
+          npm exec --yes --package=supabase@3.5.0 -- supabase stack install --runtime native --workdir "$test_root/infrastructure" > "$RUNNER_TEMP/supabase-install.log" 2>&1
+          npm exec --yes --package=supabase@3.5.0 -- supabase stack start --runtime native --workdir "$test_root/infrastructure" > "$RUNNER_TEMP/supabase-start.log" 2>&1
+      - run: npm run test:scenarios:v7 -- db
+      - name: Test V7 in Chromium
+        run: |
+          npm exec --yes --package=playwright@1.65.2 -- playwright install --with-deps chromium
+          node --input-type=module <<'JS' > "$RUNNER_TEMP/expo-web.log" 2>&1 &
+          import { spawn } from 'node:child_process';
+          import { stackEnvironment } from './scripts/local-env.mjs';
+          const stack = stackEnvironment({ workdir: process.env.DONGNE_E2E_STACK_DIR,
+            apiPort: process.env.DONGNE_E2E_API_PORT, dbPort: process.env.DONGNE_E2E_DB_PORT });
+          const web = spawn('npm', ['run', 'web'], { stdio: 'inherit', env: { ...process.env,
+            EXPO_PUBLIC_SUPABASE_URL: stack.API_URL, EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY: stack.PUBLISHABLE_KEY,
+            EXPO_PUBLIC_APP_MODE: 'mock' } });
+          web.on('exit', (code) => { process.exitCode = code ?? 1; });
+          JS
+          for attempt in {1..40}; do
+            if curl --silent --fail "$DONGNE_E2E_URL/status" > /dev/null; then break; fi
+            sleep 2
+          done
+          curl --silent --fail "$DONGNE_E2E_URL/status" > /dev/null
+          npm run test:scenarios:v7 -- browser
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: v7-mock-browser-screenshots
+          path: screenshots/local/v7/
           if-no-files-found: ignore
