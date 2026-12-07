@@ -5,12 +5,27 @@ import { GlassSurface } from '@/components/glass';
 import { Busy, ErrorText, Icon, Screen, useColors } from '@/components/ui';
 import type { IconName } from '@/components/ui';
 import { useExperienceFlags } from '@/features/activities/api';
+import { v7Enabled } from '@/features/meeting-opportunities/config';
 import { layout } from '@/design/tokens';
 import { useApp, useData } from '@/lib/api';
 
-const tabs: { name: string; label: string; icon: IconName }[] = [
+type Destination = { name: string; label: string; icon: IconName; hidden?: boolean };
+
+const legacyTabs: { name: string; label: string; icon: IconName }[] = [
   { name: 'index', label: '친구', icon: 'users' }, { name: 'activities', label: '놀거리', icon: 'compass' }, { name: 'groups', label: '그룹', icon: 'layers' },
   { name: 'meetings', label: '약속', icon: 'calendar' }, { name: 'me', label: '내 정보', icon: 'user' },
+];
+
+const discoveryTabs: Destination[] = [
+  { name: 'index', label: '발견', icon: 'search' },
+  { name: 'meetings', label: '약속', icon: 'calendar' },
+  { name: 'activities', label: '놀거리', icon: 'compass' },
+  { name: 'connections', label: '친구', icon: 'users' },
+  { name: 'me', label: '내 정보', icon: 'user' },
+  { name: 'groups', label: '그룹', icon: 'layers', hidden: true },
+];
+const tabs: Destination[] = v7Enabled ? discoveryTabs : [
+  ...legacyTabs, { name: 'connections', label: '친구', icon: 'users', hidden: true },
 ];
 
 export default function TabLayout() {
@@ -33,7 +48,7 @@ export default function TabLayout() {
     tabBarBackground: () => <GlassSurface pointerEvents="none" style={StyleSheet.absoluteFill} />,
   }} safeAreaInsets={{ bottom: 0 }}>
     {tabs.map((tab) => <Tabs.Screen key={tab.name} name={tab.name} options={{
-      title: tab.label, href: tab.name === 'activities' && !flags.data?.activities ? null : undefined,
+      title: tab.label, href: tab.hidden || (tab.name === 'activities' && !flags.data?.activities) ? null : undefined,
       tabBarAccessibilityLabel: tab.label,
       tabBarIcon: ({ color, focused }) => <View style={[styles.tabIcon, focused && { backgroundColor: colors.surfaceSubtle }]}>
         <Icon name={tab.icon} color={color} size={19} />

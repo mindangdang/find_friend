@@ -3,6 +3,9 @@ import { useLocalSearchParams, useRouter } from 'expo-router';
 import { Badge, Button, Card, Choice, Empty, ErrorText, Heading, NavRow, Row, Screen, Skeleton, T, useColors } from '@/components/ui';
 import { lightningSection, LightningRow } from '@/features/lightning-meetings/LightningList';
 import { useLightningList } from '@/features/lightning-meetings/api';
+import { v7Enabled } from '@/features/meeting-opportunities/config';
+import { useProposals } from '@/features/meeting-proposals/api';
+import { ProposalRow } from '@/features/meeting-proposals/ProposalRow';
 import { meetingActions } from '@/features/meetings/state';
 import { useApp, useData } from '@/lib/api';
 import { dateLabel, meetingLabels } from '@/lib/format';
@@ -15,34 +18,42 @@ export default function Meetings() {
   const regular = useData('meetings', {}, true, 15000);
   const lightning = useLightningList(uid ?? undefined);
   const self = useData('self');
+  const proposals = useProposals(v7Enabled);
+  const proposalSection = v7Enabled && section === 'proposals';
   const history = section === 'history';
   const waiting = section === 'lightning';
+  const currentProposals = proposals.data?.filter((item) => proposalSection
+    ? ['PROPOSED', 'CONSENT_PENDING'].includes(item.status) && item.myStatus !== 'WITHDRAWN'
+    : history ? ['COMPLETED', 'CANCELLED', 'EXPIRED', 'INVALIDATED'].includes(item.status) : item.status === 'CONFIRMED') ?? [];
   const list = [
-    ...(!waiting ? (regular.data ?? []).filter((item) => history === (Boolean(item.closedAt) || ['CLOSED', 'CANCELLED'].includes(item.status)))
+    ...(!waiting && !proposalSection ? (regular.data ?? []).filter((item) => history === (Boolean(item.closedAt) || ['CLOSED', 'CANCELLED'].includes(item.status)))
       .map((item) => ({ id: item.id, time: item.startsAt ?? item.candidates[0]?.startsAt ?? '', row: <RegularRow item={item} uid={uid} /> })) : []),
-    ...(lightning.data ?? []).filter((item) => lightningSection(item) === (history ? 'history' : waiting ? 'waiting' : 'confirmed'))
+    ...(proposalSection ? [] : lightning.data ?? []).filter((item) => lightningSection(item) === (history ? 'history' : waiting ? 'waiting' : 'confirmed'))
       .map((item) => ({ id: item.id, time: item.startsAt, row: <LightningRow item={item} /> })),
+    ...(!waiting ? currentProposals.map((item) => ({ id: item.id, time: item.startsAt, row: <ProposalRow item={item} /> })) : []),
   ].sort((a, b) => (history ? b.time.localeCompare(a.time) : a.time.localeCompare(b.time)) || a.id.localeCompare(b.id));
   const waitingCount = lightning.data?.filter((item) => lightningSection(item) === 'waiting').length;
-  const pending = regular.isPending || lightning.isPending;
-  const error = regular.error ?? lightning.error;
+  const pending = proposalSection ? proposals.isPending : regular.isPending || lightning.isPending || (v7Enabled && proposals.isPending);
+  const error = proposalSection ? proposals.error : regular.error ?? lightning.error ?? (v7Enabled ? proposals.error : null);
   return <Screen location={self.data?.region}>
     <Heading title="약속" />
     <Row style={{ flexWrap: 'wrap' }}>
-      <Choice label="다가오는 약속" active={!history && !waiting} onPress={() => router.setParams({ section: '' })} />
+      <Choice label="다가오는 약속" active={!history && !waiting && !proposalSection} onPress={() => router.setParams({ section: '' })} />
+      {v7Enabled && <Choice label="받은 제안과 진행 중" active={proposalSection} onPress={() => router.setParams({ section: 'proposals' })} />}
       <Choice label="지난 약속" active={history} onPress={() => router.setParams({ section: 'history' })} />
       <Choice label="번개약속 진행 상태" active={waiting} onPress={() => router.setParams({ section: 'lightning' })} />
     </Row>
     {waiting && self.data?.socialMode === 'E' && <NavRow href="/lightning-new" title="번개약속 제안" icon="zap" />}
     {waiting && <NavRow href="/friend-invites?kind=lightning" title="받은 번개약속" icon="mail" />}
     {pending && !list.length && <Skeleton />}
-    {error && <ErrorText error={error} retry={() => { void regular.refetch(); void lightning.refetch(); }} />}
+    {error && <ErrorText error={error} retry={() => { void regular.refetch(); void lightning.refetch(); if (v7Enabled) void proposals.refetch(); }} />}
     {list.map(({ id, row }) => <Fragment key={id}>{row}</Fragment>)}
     {!pending && !error && !list.length && <Empty icon="calendar"
-      title={history ? '지난 약속이 없어요' : waiting ? '응답을 기다리는 번개약속이 없어요' : '다가오는 약속이 없어요'}>
-      {!history && !waiting && <NavRow href="/groups" title="내 그룹 보기" icon="users" />}
+      title={proposalSection ? '진행 중인 만남 제안이 없어요' : history ? '지난 약속이 없어요' : waiting ? '응답을 기다리는 번개약속이 없어요' : '다가오는 약속이 없어요'}>
+      {proposalSection && <NavRow href="/meeting-opportunities" title="함께할 활동 찾기" icon="search" />}
+      {!history && !waiting && !proposalSection && <NavRow href="/groups" title="내 그룹 보기" icon="users" />}
     </Empty>}
-    {!history && !waiting && Boolean(waitingCount) && <NavRow href="/meetings?section=lightning" icon="zap"
+    {!history && !waiting && !proposalSection && Boolean(waitingCount) && <NavRow href="/meetings?section=lightning" icon="zap"
       title="응답을 기다리는 번개약속" subtitle={waitingCount + '건'} />}
   </Screen>;
 }

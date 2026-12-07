@@ -4,6 +4,8 @@ import { Image } from 'expo-image';
 import { View } from 'react-native';
 import { cafePhoto } from '@/components/photos';
 import { Badge, Brand, Busy, Button, Card, Choice, Empty, ErrorText, Field, Heading, Row, Screen, T, useColors } from '@/components/ui';
+import { marketReturnHref } from '@/features/v7-market/contract';
+import { v7Enabled } from '@/features/meeting-opportunities/config';
 import { ModeOptions } from '@/components/social-mode';
 import { DemoFaceForm, LocationForm, ProfileForm } from '@/components/profile-form';
 import { command, createMockAccount, queryClient, signInSeedAccount, supabase, useApp, useCommand, useData } from '@/lib/api';
@@ -12,7 +14,9 @@ import type { SocialMode } from '@/lib/types';
 
 export default function Onboarding() {
   const colors = useColors();
-  const { accounts } = useLocalSearchParams<{ accounts?: string }>();
+  const params = useLocalSearchParams<{ accounts?: string; market?: string; region?: string; activity?: string; slot?: string }>();
+  const { accounts } = params;
+  const destination = marketReturnHref(params) ?? '/';
   const uid = useApp((state) => state.uid);
   const ready = useApp((state) => state.ready);
   const self = useData('self');
@@ -32,9 +36,15 @@ export default function Onboarding() {
   const accountPicker = mockMode && (accounts === '1' || demoMode);
   const pendingAction = useRef(false);
 
+  const market = marketReturnHref(params);
+  const marketRegion = market?.params.region;
+  const marketActivity = market?.params.activity;
+  const marketSlot = market?.params.slot;
+  const hasMarketReturn = Boolean(market);
   useEffect(() => {
-    if (accountChanged && self.data?.active) router.replace('/');
-  }, [accountChanged, self.data?.active]);
+    if (accountChanged && self.data?.active) router.replace(hasMarketReturn
+      ? { pathname: '/try-together', params: { region: marketRegion, activity: marketActivity, slot: marketSlot } } : '/');
+  }, [accountChanged, self.data?.active, hasMarketReturn, marketRegion, marketActivity, marketSlot]);
 
   async function run(work: () => Promise<void>) {
     if (pendingAction.current) return;
@@ -79,18 +89,20 @@ export default function Onboarding() {
     <T color={colors.textSecondary}>로컬 Supabase와 앱 환경 설정을 확인한 뒤 앱을 다시 실행해 주세요.</T>
   </Empty></Screen>;
   if (self.error && !accountPicker) return <Screen header={false}><ErrorText error={self.error} retry={() => void self.refetch()} /></Screen>;
-  if (self.data?.active && !accountPicker) return <Redirect href="/" />;
+  if (self.data?.active && !accountPicker) return <Redirect href={destination} />;
   const limited = ['RESTRICTED', 'DELETION_REQUESTED'].includes(self.data?.status ?? '');
 
   if (!uid || accountPicker) return <Screen header={Boolean(uid)} back={Boolean(uid)} tabbed={false} pageWidth={565}
-    dock={!uid && !accountPicker && !started ? <Button label="계속하기" icon="arrow-right" disabled={!mode} onPress={() => setStarted(true)} /> : undefined}>
+    dock={!uid && !accountPicker && !started ? <Button label="계속하기" icon="arrow-right" disabled={!v7Enabled && !mode} onPress={() => setStarted(true)} /> : undefined}>
     <View style={{ gap: 14, paddingTop: 2 }}>
       {!uid && <Brand />}
       {!accountPicker && !started ? <>
         <Image source={cafePhoto} contentFit="cover" contentPosition="center" style={{ height: 126, width: '100%', borderRadius: 15 }}
           accessibilityLabel="카페에서 모인 동네 친구들" />
         <Heading title={brandCopy.welcomeTitle} subtitle={brandCopy.welcomeDescription} />
-        <ModeOptions value={mode} onChange={setMode} />
+        {!v7Enabled && <ModeOptions value={mode} onChange={setMode} />}
+        {v7Enabled && <Button label="가입 전 동네 활동 둘러보기" variant="secondary" icon="compass"
+          onPress={() => router.push(market ?? '/try-together')} />}
         {mockMode && <Button label="지우로 시작하기" variant="ghost" icon="arrow-up-right" busy={busy} onPress={() => connectSeed(1)} />}
         {mockMode && <Button label="다른 테스트 계정" variant="ghost" onPress={() => setDemoMode(true)} />}
         <ErrorText error={error} />
@@ -133,7 +145,9 @@ export default function Onboarding() {
       {limited ? <Empty title={state.status === 'RESTRICTED' ? '이용이 제한된 계정이에요' : '개인정보 삭제 요청을 접수했어요'} icon="lock" /> :
         chooseMode ? <View style={{ gap: 12 }}>
           <Heading title={brandCopy.welcomeTitle} />
-          <ModeOptions value={mode} onChange={setMode} />
+          {!v7Enabled && <ModeOptions value={mode} onChange={setMode} />}
+        {v7Enabled && <Button label="가입 전 동네 활동 둘러보기" variant="secondary" icon="compass"
+          onPress={() => router.push(market ?? '/try-together')} />}
           <Button label="이 방식으로 계속" icon="arrow-right" disabled={!mode} busy={request.isPending} onPress={() => {
             if (mode) request.mutate({ action: 'social_preferences', body: { mode } }, { onSuccess: () => setEditMode(false) });
           }} />
@@ -154,7 +168,7 @@ export default function Onboarding() {
           <LocationForm onChoose={setPosition} />
           <Button label="거주지 저장" icon="map-pin" disabled={!position} busy={request.isPending}
             onPress={() => { if (position) request.mutate({ action: 'set_location', body: position }); }} />
-        </> : <ProfileForm self={state} onSaved={() => router.replace('/')} />}
+        </> : <ProfileForm self={state} onSaved={() => router.replace(destination)} />}
       <ErrorText error={error ?? request.error} />
       <Button label={mockMode ? '나가기 · 계정 전환' : '로그아웃'} variant="ghost" onPress={() => void run(async () => {
         const { error: signout } = await supabase.auth.signOut({ scope: 'local' });

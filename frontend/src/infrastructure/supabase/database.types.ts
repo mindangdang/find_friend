@@ -1208,6 +1208,11 @@ export type Database = {
       };
       transit_consent: { Args: { action: string; body?: Json }; Returns: Json };
       v5_product_metrics: { Args: { month_start: string }; Returns: Json };
+      v7_discovery: { Args: { action: string; body?: Json }; Returns: Json };
+      v7_market: { Args: { action: string; body?: Json }; Returns: Json };
+      v7_market_metrics: { Args: { month_start: string }; Returns: Json };
+      v7_proposal: { Args: { action: string; body?: Json }; Returns: Json };
+      v7_relationship: { Args: { action: string; body?: Json }; Returns: Json };
     };
     Enums: {
       [_ in never]: never;

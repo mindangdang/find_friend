@@ -1,5 +1,7 @@
 import { Redirect, useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
+import Discovery from '@/features/meeting-opportunities/Discovery';
+import { v7Enabled } from '@/features/meeting-opportunities/config';
 import { ModeOptions } from '@/components/social-mode';
 import { Button, Card, ErrorText, Heading, NavRow, Screen, Skeleton } from '@/components/ui';
 import { useLightningList } from '@/features/lightning-meetings/api';
@@ -10,6 +12,10 @@ import { brandCopy } from '@/lib/config';
 import type { Self, SocialMode } from '@/lib/types';
 
 export default function Home() {
+  return v7Enabled ? <Discovery /> : <LegacyHome />;
+}
+
+function LegacyHome() {
   const self = useData('self');
   const { activity, available } = useLocalSearchParams<{ activity?: string; available?: string }>();
   const me = self.data;

@@ -40,6 +40,9 @@ export function useDiscoveryRevisions(uid: string | null, active: boolean | unde
         for (const action of ['profile', 'social_profile', 'social_wishlist', 'story_peer', 'invites']) {
           void cache.invalidateQueries({ queryKey: [uid, action] });
         }
+        for (const action of ['v7_discovery', 'v7_proposal', 'v7_relationship']) {
+          void cache.resetQueries({ queryKey: [uid, action] });
+        }
       });
     };
     // A previous channel can still be disconnecting after an account change.

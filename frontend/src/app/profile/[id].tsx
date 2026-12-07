@@ -1,3 +1,4 @@
+import { OpportunityProfile } from '@/features/meeting-opportunities/OpportunityProfile';
 import { IntentSummary } from '@/features/meeting-intents/IntentSummary';
 import { ProfileDetails } from '@/features/social-profile/ProfileDetails';
 import { router, useLocalSearchParams } from 'expo-router';
@@ -7,7 +8,11 @@ import { Badge, Busy, Button, Card, Empty, ErrorText, Heading, Row, Screen, T } 
 import { useApp, useCommand, useData } from '@/lib/api';
 
 export default function ProfileDetail() {
-  const { id } = useLocalSearchParams<{ id: string }>();
+  const { id, v7 } = useLocalSearchParams<{ id: string; v7?: string }>();
+  return v7 === '1' ? <OpportunityProfile id={id} /> : <LegacyProfile id={id} />;
+}
+
+function LegacyProfile({ id }: { id: string }) {
   const person = useData('profile', { id }, Boolean(id));
   const selected = useApp((state) => state.selected);
   const toggle = useApp((state) => state.toggle);

@@ -3,6 +3,7 @@ import { useState } from 'react';
 import { View } from 'react-native';
 import { Avatar } from '@/components/photos';
 import { Badge, Busy, Button, Card, useColors, ErrorText, Heading, NavRow, Row, Screen, T } from '@/components/ui';
+import { v7Enabled } from '@/features/meeting-opportunities/config';
 import { supabase, useData } from '@/lib/api';
 import { interests, mockMode } from '@/lib/config';
 import { detachPush } from '@/lib/push';
@@ -45,6 +46,7 @@ export default function Me() {
     </Card>
     <Card>
       <T type="h3" accessibilityRole="header">친구와 추천</T>
+      {v7Enabled && <NavRow href="/meet-together-settings" title="발견과 약속 공개" icon="eye" />}
       <NavRow href="/settings?section=social" title="친구 모드와 초대 수신" icon="repeat" subtitle={self.socialMode === 'E' ? 'E 모드 · 먼저 다가가기' :
         self.socialMode === 'I' ? `I 모드 · 초대 수신 ${self.acceptingInvites ? '중' : '일시 중지'}` : '모드를 골라 주세요.'} />
       <NavRow href="/settings?section=recommendation" title="친구 추천 조건" icon="sliders" />
@@ -58,6 +60,7 @@ export default function Me() {
       <T type="h3" accessibilityRole="header">지원과 보증금</T>
       <NavRow href="/settings?section=deposits" title="보증금·환불 내역" icon="credit-card" />
       <NavRow href="/settings?section=support" title="고객지원" icon="help-circle" />
+      {self.admin && v7Enabled && <NavRow href="/market-admin" title="동네 수요와 운영 대기열" icon="settings" />}
       {self.admin && <NavRow href="/moderation" title="신고·이의제기 검토" icon="shield" />}
     </Card>
     {mockMode && <Card>

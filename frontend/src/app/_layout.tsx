@@ -29,7 +29,7 @@ function Routes() {
       event: '*', schema: 'public', table: 'chat_policy_revisions', filter: `viewer=eq.${uid}`,
     }, () => {
       useApp.getState().clear();
-      void Promise.all(['discovery_map', 'profile', 'groups', 'group_candidates', 'invites', 'notifications', 'chatPolicy', 'activity_detail', 'activity_feed', 'group_experience', 'memory_photos', 'story_peer', 'social_profile', 'social_wishlist', 'group_recruitment'].map((action) =>
+      void Promise.all(['discovery_map', 'profile', 'groups', 'group_candidates', 'invites', 'notifications', 'chatPolicy', 'activity_detail', 'activity_feed', 'group_experience', 'memory_photos', 'story_peer', 'social_profile', 'social_wishlist', 'group_recruitment', 'story_discovery', 'story_photo', 'photo', 'v7_discovery', 'v7_proposal', 'v7_relationship'].map((action) =>
         queryClient.resetQueries({ queryKey: [uid, action] })));
     }).subscribe();
     return () => { void supabase.removeChannel(channel); };
@@ -39,6 +39,7 @@ function Routes() {
     <StatusBar style={colors.dark ? 'light' : 'dark'} />
     <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: colors.background } }}>
     <Stack.Screen name="(tabs)" />
+    <Stack.Screen name="try-together" />
     <Stack.Screen name="onboarding" options={{ presentation: 'modal' }} />
     <Stack.Protected guard={checkingSession || Boolean(self.data?.active)} redirectTo="/onboarding">
       <Stack.Screen name="activity/[id]" />
@@ -46,6 +47,10 @@ function Routes() {
         <Stack.Screen name="ai" />
       </Stack.Protected>
       <Stack.Screen name="availability" />
+      <Stack.Screen name="meeting-opportunities" />
+      <Stack.Screen name="meet-together-settings" />
+      <Stack.Screen name="meeting-proposal/[id]" />
+      <Stack.Screen name="market-admin" />
       <Stack.Screen name="story" />
       <Stack.Screen name="activity-search" />
       <Stack.Screen name="friend-invites" />
