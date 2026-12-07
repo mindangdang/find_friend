@@ -8,6 +8,8 @@ begin
   perform set_config('request.jwt.claim.sub',actor::text,true);
   delete from app_private.rate_limits where user_id=actor;
   for example in select * from (values
+    ('V6 홈 주요 조회',$call$jsonb_build_array(public.app_query('self'),public.situation_home('list','{"timezone":"Asia/Seoul"}'),public.app_query('invites'),public.lightning_read('list'))$call$),
+    ('V7 홈 주요 조회',$call$jsonb_build_array(public.app_query('self'),public.v7_market('cohort'),public.intent_catalog('list'),public.v7_discovery('search'),public.v7_proposal('list'),public.social_story('discover_v7'))$call$),
     ('V6 친구 탐색',$call$public.friend_discovery('new')$call$),
     ('V7 사람 탐색',$call$public.v7_discovery('search')$call$),
     ('V6 활동 탐색',$call$public.friend_discovery('new','{"intentActivity":"coffee"}')$call$),

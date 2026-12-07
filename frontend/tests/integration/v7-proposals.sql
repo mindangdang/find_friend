@@ -16,6 +16,9 @@ declare
   nonce text;
   pid uuid;
   gid uuid;
+  legacy_group constant uuid:='20000000-0000-4000-8000-000000000004';
+  legacy_meeting uuid;
+  legacy_lightning uuid;
   base_count int:=(select count(*) from public.groups);
 begin
   perform set_config('request.jwt.claim.sub',a::text,true);
@@ -104,6 +107,36 @@ begin
     perform public.v7_proposal('create',terms||jsonb_build_object('requestId',gen_random_uuid()));
     raise exception 'Conflicting appointment accepted' using errcode='XX000';
   exception when raise_exception then null; end;
+
+  insert into public.meetings(group_id,proposer,title,place,address,point,created_at,starts_at,status,deposit_amount)
+  values(legacy_group,a,'겹치는 정규 약속','공개 장소','가상 주소',app_private.points(126.8959,37.5539),
+    app_private.clock(),starts,'FUNDING',5000) returning id into legacy_meeting;
+  foreach uid in array array[a,b,c] loop
+    perform set_config('request.jwt.claim.sub',uid::text,true);
+    perform public.app_command('attend',jsonb_build_object('meetingId',legacy_meeting,'version',1,'consent',true));
+    if uid<>c then
+      assert public.app_command('pay',jsonb_build_object('meetingId',legacy_meeting,'version',1,'key',gen_random_uuid()))->>'status'='HELD';
+    end if;
+  end loop;
+  begin
+    perform public.app_command('pay',jsonb_build_object('meetingId',legacy_meeting,'version',1,'key',gen_random_uuid()));
+    raise exception 'Legacy confirmation overlapped V7' using errcode='XX000';
+  exception when raise_exception then assert sqlerrm like '같은 시간에 확정된 약속%'; end;
+  assert (select status from public.deposits where meeting_id=legacy_meeting and user_id=c)='UNPAID';
+  assert (select status from public.meetings where id=legacy_meeting)='FUNDING';
+
+  insert into app_private.lightning_meetings(group_id,host,request_id,activity,venue_id,venue,address,cost,starts_at,respond_by,created_at)
+  select legacy_group,a,gen_random_uuid(),'coffee',id,name,address,0,starts,starts-interval '30 minutes',app_private.clock()
+    from app_private.lightning_venues where enabled order by id limit 1 returning id into legacy_lightning;
+  insert into app_private.lightning_invitations(meeting_id,recipient,updated_at)
+  values(legacy_lightning,d,app_private.clock());
+  perform set_config('request.jwt.claim.sub',d::text,true);
+  begin
+    perform public.lightning_write('accept',jsonb_build_object('id',legacy_lightning,'version',1));
+    raise exception 'Lightning host confirmation overlapped V7' using errcode='XX000';
+  exception when raise_exception then assert sqlerrm like '같은 시간에 확정된 약속%'; end;
+  assert (select status from app_private.lightning_invitations where meeting_id=legacy_lightning and recipient=d)='INVITED';
+
   update app_private.runtime set test_now=starts;
   foreach uid in array array[a,b,c] loop
     perform set_config('request.jwt.claim.sub',uid::text,true);
