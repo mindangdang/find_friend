@@ -129,6 +129,18 @@ DONGNE_TEST_STACK_DIR="$db_test_root/infrastructure" DONGNE_TEST_API_PORT=59721 
 
 같은 DB 검사 환경에서 `npm run test:db:v7 -- benchmark`를 실행합니다. 첫 줄은 기본 프로필 수입니다. 이후 각 줄의 `규모|요청|반복 수|p50 ms|p95 ms`를 확인합니다. 가상 계정과 검사 중 만든 약속은 측정이 끝나면 롤백합니다. [측정 결과와 범위](V7_REPORT.md#로컬-성능)
 
+## V8.2 통합 검사
+
+`npm run test:scenarios:v82`는 격리 DB, Chromium, AI와 프런트엔드 회귀를 실행합니다. 실행 범위를 좁히려면 뒤에 `-- db`, `-- browser`, `-- backend`, `-- frontend`를 붙입니다. DB와 브라우저를 함께 실행하는 경우 각 테스트에 별도 임시 스택을 지정합니다. [격리 설정](#로컬-db와-브라우저에서-확인)
+
+| 범위 | 진행 | 결과 확인 |
+| --- | --- | --- |
+| DB | 공급자 두 곳의 신청·심사·권한 회수, 승인·수납·초대, 공개 취소, 출석 집계, 1:1 양쪽 동의와 일정 변경, 시설 체험에서 후속 반 편성까지 | 터미널의 `PASS supplier review`, `PASS purpose consent`, `PASS facility trial` |
+| Chromium | 360px 라이트, 390px 다크, 데스크톱에서 공개 프로그램·로그인 복귀·계정별 운영·수납·사람 검색·1:1 수락·제삼자 차단 | `V8.2 browser passed`. 캡처를 켜면 `screenshots/local/v8.2/`에 저장 |
+| AI | 로컬 모델의 모의 응답을 사용해 형식·인증·장애 처리를 검사 | pytest의 통과·건너뜀 요약. 실제 모델은 별도 live 검사 |
+
+DB 성능을 재려면 새 테스트 스택에서 `npm run test:db:v82 -- benchmark` 또는 `npm run test:db:v82 -- benchmark-scaled`를 실행합니다. 마지막 JSON에서 데이터 규모, SQL 실행 시간과 요청별 표본 수를 확인합니다. 브라우저 명령에 `DONGNE_E2E_MEASURE=1`을 추가하면 홈과 상세 제목 표시까지의 시간을 함께 기록합니다. [측정 결과](V8.2_REPORT.md#로컬-성능)
+
 ## V8.1 통합 검사
 
 위 예시의 DB용과 브라우저용 임시 스택을 준비합니다. 전체 실행에서는 두 스택을 구분하며 같은 연결 변수와 `npm run test:scenarios:v81`을 사용합니다. 웹은 기본 V8.1 홈으로 실행합니다.

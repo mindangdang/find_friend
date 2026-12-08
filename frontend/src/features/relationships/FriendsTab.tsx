@@ -1,3 +1,4 @@
+import { hybridEnabled, peopleHref } from '@/features/people-discovery/api';
 import { Badge, Button, Card, Empty, ErrorText, Heading, NavRow, Row, Screen, Skeleton, T } from '@/components/ui';
 import { v81Enabled } from '@/features/experience-programs/contract';
 import { dateLabel } from '@/lib/format';
@@ -10,6 +11,7 @@ export default function FriendsTab() {
   const write = useRelationshipWrite();
   return <Screen location={self.data?.region}>
     <Heading title="친구" subtitle="동네에서 함께 만났던 사람들" />
+    {hybridEnabled && <NavRow href={peopleHref('friends')} title="만난 친구 검색" icon="search" />}
     <Row style={{ flexWrap: 'wrap' }}>
       <NavRow href="/groups" title="내 그룹과 Journey" icon="layers" />
       {v81Enabled && <NavRow href="/experiences" title="함께할 체험 고르기" icon="calendar" />}

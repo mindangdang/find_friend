@@ -2,20 +2,27 @@ import { router, useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
 import { Badge, Button, Card, Choice, Empty, ErrorText, Field, Heading, NavRow, Row, Screen, Skeleton, T } from '@/components/ui';
 import type { RpcBody } from '@/infrastructure/supabase/contracts';
+import { hybridEnabled } from '@/features/people-discovery/api';
+import { useData } from '@/lib/api';
 import { mockMode } from '@/lib/config';
 import { useOperationDetail, useProgramCommand, useProgramOperations, type ProgramCommand } from './api';
 import { ActivityField, localSchedule, ScheduleField, scheduleInput } from './ProgramFields';
-import { experienceHref, memberLabel, money, paymentLabel, programId, sessionTime, type Dashboard, type Program } from './contract';
+import { usePartners, type Partner } from './partner-api';
+import { admissionLabel, admissions, formatLabel, formats, experienceHref, memberLabel, money, paymentLabel, programId, sessionTime, type Dashboard, type Program } from './contract';
 
 const opsHref = (id: string) => ({ pathname: '/experience-operations/[id]' as const, params: { id } });
 
 export function OperationList() {
   const list = useProgramOperations();
+  const self = useData('self');
+  const partnerList = usePartners(hybridEnabled);
+  const partners = partnerList.data?.filter((item) => item.status==='APPROVED' && item.role && item.role!=='INSTRUCTOR') ?? [];
+  const platform = self.data?.admin === true;
   const [create, setCreate] = useState(false);
   return <Screen back pageWidth={840}>
     <Heading title="프로그램 운영" />
-    <Button label={create ? '작성 닫기' : '프로그램 만들기'} icon="plus" variant="secondary" onPress={() => setCreate(!create)} />
-    {create && <ProgramEditor existing={list.data ?? []} />}
+    {(platform || partners.length > 0) && <Button label={create ? '작성 닫기' : '프로그램 만들기'} icon="plus" variant="secondary" onPress={() => setCreate(!create)} />}
+    {create && <ProgramEditor existing={list.data ?? []} partners={partners} platform={platform} />}
     {list.isPending && <Skeleton />}
     <ErrorText error={list.error} retry={() => void list.refetch()} />
     {list.data?.map((item) => <NavRow key={item.id} href={opsHref(item.id)} title={item.title} icon="calendar"
@@ -32,7 +39,9 @@ const contentFields = [
   ['requirements', '참여 조건', 350], ['policy', '취소와 환불 정책', 500], ['safety', '안전 안내', 500],
 ] as const;
 
-function ProgramEditor({ initial, existing = [] }: { initial?: Dashboard; existing?: Program[] }) {
+function ProgramEditor({ initial, existing = [], partners = [], platform = false }: {
+  initial?: Dashboard; existing?: Program[]; partners?: Partner[]; platform?: boolean;
+}) {
   const [copy, setCopy] = useState(() => Object.fromEntries(contentFields.map(([key]) => [key, initial?.[key] ?? ''])));
   const [activity, setActivity] = useState(initial?.activity ?? '');
   const [price, setPrice] = useState(String(initial?.price ?? 0));
@@ -42,12 +51,19 @@ function ProgramEditor({ initial, existing = [] }: { initial?: Dashboard; existi
   const [opens, setOpens] = useState(initial ? scheduleInput(initial.opensAt) : '');
   const [closes, setCloses] = useState(initial ? scheduleInput(initial.closesAt) : '');
   const [source, setSource] = useState<string>();
+  const [partner, setPartner] = useState<string | undefined>(platform ? undefined : partners[0]?.id);
+  const [format, setFormat] = useState<typeof formats[number]>('TRIAL');
+  const [admission, setAdmission] = useState<typeof admissions[number]>();
+  const effectiveAdmission = source ? 'AFTER_TRIAL' : admission ?? (Number(price) ? 'PAYMENT' : 'IMMEDIATE');
+  const admissionValid = (effectiveAdmission !== 'IMMEDIATE' || Number(price) === 0)
+    && (!['PAYMENT', 'APPROVAL_PAYMENT'].includes(effectiveAdmission) || Number(price) > 0)
+    && (format !== 'FOLLOWUP' || Boolean(source));
   const [experiment, setExperiment] = useState<'A' | 'B' | 'C'>('C');
   const fixture = mockMode;
   const submit = useProgramCommand();
   const start = localSchedule(opens);
   const end = localSchedule(closes);
-  const ready = activity && start && end && start < end && /^\d+$/.test(price) && Number(price) <= 2_000_000
+  const ready = (Boolean(initial) || admissionValid) && activity && start && end && start < end && /^\d+$/.test(price) && Number(price) <= 2_000_000
     && /^\d+$/.test(capacity) && /^\d+$/.test(minimum) && Number(minimum) >= 1 && Number(capacity) >= Number(minimum)
     && Number(capacity) <= 30 && (Number(price) === 0 || paymentNotice.trim().length >= 2)
     && contentFields.every(([key]) => copy[key]?.trim().length >= (key === 'description' ? 5 : 2));
@@ -55,13 +71,33 @@ function ProgramEditor({ initial, existing = [] }: { initial?: Dashboard; existi
     <Heading title={initial ? '참가 조건 수정' : '새 프로그램'} />
     {initial ? <T>공개한 조건을 바꾸면 참가자가 다시 동의해야 합니다. 결제 확인 금액은 환불 확인 대기로 전환됩니다.</T> : <>
       <ActivityField label="프로그램 활동" value={activity} onChange={setActivity} />
+      {hybridEnabled && <>
+        <T type="h3">공급자와 프로그램 유형</T>
+        <Row style={{ flexWrap: 'wrap' }}>
+          {platform && <Choice label="플랫폼 운영" active={!partner} onPress={() => { setPartner(undefined); setSource(undefined); }} />}
+          {partners.map((item) => <Choice key={item.id} label={item.name} active={partner === item.id}
+            onPress={() => { setPartner(item.id); setSource(undefined); }} />)}
+        </Row>
+        <Row style={{ flexWrap: 'wrap' }}>{formats.map((entry) =>
+          <Choice key={entry} label={formatLabel[entry]} active={format === entry} onPress={() => {
+            setFormat(entry);
+            if (entry !== 'FOLLOWUP') setSource(undefined);
+          }} />)}</Row>
+      </>}
+      {(!hybridEnabled || format === 'FOLLOWUP') && <>
       <T type="h3">후속 반의 출발 체험</T>
       <Row style={{ flexWrap: 'wrap' }}>
-        <Choice label="새 체험으로 운영" active={!source} onPress={() => setSource(undefined)} />
-        {existing.filter((p) => p.kind === 'TRIAL' && ['CLOSED', 'COMPLETED'].includes(p.status) && p.fixture === fixture).map((p) =>
+        {!hybridEnabled && <Choice label="새 체험으로 운영" active={!source} onPress={() => setSource(undefined)} />}
+        {existing.filter((p) => p.kind === 'TRIAL' && ['CLOSED', 'COMPLETED'].includes(p.status) && p.fixture === fixture && p.partnerId === (partner ?? null)).map((p) =>
           <Choice key={p.id} label={p.title + ' 후속 반'} active={source === p.id} onPress={() => setSource(p.id)} />)}
       </Row>
-      {!source && <Row style={{ flexWrap: 'wrap' }}>
+      </>}
+      {hybridEnabled && format !== 'FOLLOWUP' && <>
+        <T type="h3">가입 정책</T>
+        <Row style={{ flexWrap: 'wrap' }}>{admissions.filter((entry) => entry !== 'AFTER_TRIAL').map((entry) =>
+          <Choice key={entry} label={admissionLabel[entry]} active={effectiveAdmission === entry} onPress={() => setAdmission(entry)} />)}</Row>
+      </>}
+      {platform && !partner && !source && <Row style={{ flexWrap: 'wrap' }}>
         {(['A', 'B', 'C'] as const).map((arm) => <Choice key={arm} label={'운영 실험 ' + arm}
           active={experiment === arm} onPress={() => setExperiment(arm)} />)}
       </Row>}
@@ -78,7 +114,8 @@ function ProgramEditor({ initial, existing = [] }: { initial?: Dashboard; existi
     <Button label={initial ? '변경된 운영 조건 저장' : '프로그램 초안 저장'} busy={submit.isPending} disabled={!ready} onPress={() =>
       submit.mutate({ action: initial ? 'ops_update' : 'ops_create', body: { ...copy, activity, price: Number(price), minimum: Number(minimum),
         capacity: Number(capacity), opensAt: start, closesAt: end, paymentNotice,
-        ...(initial ? { id: initial.id, version: initial.version } : { source, experiment, fixture }) } }, {
+        ...(initial ? { id: initial.id, version: initial.version } : { source, experiment, fixture, partner, format: hybridEnabled ? format : undefined,
+          admission: hybridEnabled ? effectiveAdmission : undefined }) } }, {
         onSuccess: (data) => { if (!initial && typeof data === 'object' && 'title' in data) router.replace(opsHref(data.id)); },
       })} />
     {submit.isSuccess && initial && <T accessibilityLiveRegion="polite">운영 조건을 저장했어요.</T>}
@@ -104,37 +141,40 @@ function Manage({ program }: { program: Dashboard }) {
   const [actionToConfirm, setConfirm] = useState<ProgramCommand>();
   const [selected, setSelected] = useState<string[]>([]);
   const [announcement, setAnnouncement] = useState(program.announcement);
-  const [cost, setCost] = useState(String(program.cost));
+  const [cost, setCost] = useState(String(program.cost ?? 0));
+  const [invitee, setInvitee] = useState('');
+  const instructor = program.operatorRole === 'INSTRUCTOR';
   const command = useProgramCommand();
   const apply = (action: ProgramCommand, fields: RpcBody = {}) => command.mutate({
     action, body: { id: program.id, version: program.version, ...fields },
   }, { onSuccess: () => { setConfirm(undefined); if (action === 'ops_offer') setSelected([]); } });
-  const editable = program.status === 'DRAFT' || program.status === 'RECRUITING';
+  const editable = !instructor && (program.status === 'DRAFT' || program.status === 'RECRUITING');
+  const metrics = program.metrics;
   return <>
-    <Heading title={program.title} subtitle={statusLabel[program.status] + ' · 운영 실험 ' + program.experiment} />
+    <Heading title={program.title} subtitle={statusLabel[program.status] + (program.experiment && !program.partnerName ? ' · 운영 실험 ' + program.experiment : '')} />
     <Row style={{ flexWrap: 'wrap' }}>
       {program.fixture && <Badge tone="warning">개발용 예시</Badge>}
       {editable && <Button label={editor ? '조건 수정 닫기' : '참가 조건 수정'} variant="secondary" onPress={() => setEditor(!editor)} />}
-      {program.kind === 'TRIAL' && program.status !== 'DRAFT' && <NavRow href={experienceHref(program.id)} title="공개 페이지" icon="arrow-right" />}
+      {!program.source && program.admission !== 'INVITE' && program.status !== 'DRAFT' && <NavRow href={experienceHref(program.id)} title="공개 페이지" icon="arrow-right" />}
     </Row>
     {editor && editable && <ProgramEditor key={program.version} initial={program} />}
     <Card>
       <Heading title="회차와 모집 상태" />
       {program.sessions.map((session) => <SessionEditor key={session.id + ':' + program.version} program={program} session={session} editable={editable} />)}
       {editable && (program.kind === 'SEASON' || program.sessions.length === 0) && <SessionEditor program={program} editable />}
-      <Row style={{ flexWrap: 'wrap' }}>
+      {!instructor && <Row style={{ flexWrap: 'wrap' }}>
         {program.status === 'DRAFT' && <Button label="모집 시작" busy={command.isPending} onPress={() => apply('ops_publish')} />}
         {program.status === 'RECRUITING' && <Button label="모집 마감" busy={command.isPending} onPress={() => setConfirm('ops_close')} />}
         {program.status === 'CLOSED' && <Button label="운영 완료" busy={command.isPending} onPress={() => apply('ops_complete')} />}
         {['DRAFT', 'RECRUITING', 'CLOSED'].includes(program.status) && <Button label="프로그램 취소" variant="danger" onPress={() => setConfirm('ops_cancel_cohort')} />}
-      </Row>
+      </Row>}
       {actionToConfirm && <Card><T>{actionToConfirm === 'ops_close' ? '미확정 신청을 종료하고 확정 참가자와 진행합니다.'
         : '신청을 취소하고 결제 확인된 금액을 환불 확인 대기로 전환합니다.'}</T>
         <Button label="운영 변경 확정" busy={command.isPending} onPress={() => apply(actionToConfirm)} />
         <Button label="돌아가기" variant="ghost" onPress={() => setConfirm(undefined)} />
       </Card>}
     </Card>
-    {program.kind === 'SEASON' && <Card>
+    {!instructor && program.source && <Card>
       <Heading title="후속 활동 희망과 반 편성" subtitle="공동 참여는 상호 선택이 확인된 쌍만 표시돼요." />
       {program.demand.length === 0 && <T>등록된 후속 활동 희망이 없어요.</T>}
       {program.demand.map((person) => <Card key={person.id}>
@@ -150,30 +190,35 @@ function Manage({ program }: { program: Dashboard }) {
     </Card>}
     <Card>
       <Heading title="신청자와 참석" />
-      {program.roster.some((member) => member.state === 'EXPIRED') && <Button label="만료된 결제 자리 정리"
+      {!instructor && program.admission === 'INVITE' && program.status === 'RECRUITING' && <>
+        <Field label="초대할 계정 ID" value={invitee} onChangeText={setInvitee} maxLength={36} autoCapitalize="none" />
+        <Button label="참가 초대 보내기" busy={command.isPending}
+          disabled={!programId.safeParse(invitee.trim()).success} onPress={() => apply('ops_invite', { user: invitee.trim() })} />
+      </>}
+      {!instructor && program.roster.some((member) => member.state === 'EXPIRED') && <Button label="만료된 결제 자리 정리"
         variant="secondary" busy={command.isPending} onPress={() => apply('ops_expire')} />}
       {program.roster.length === 0 && <T>등록된 신청자가 없어요.</T>}
       {program.roster.map((member) => <ManageMember key={member.id} member={member} program={program}
         busy={command.isPending} apply={apply} />)}
-      <NavRow href="/moderation" title="신고와 이의제기 검토" icon="shield" />
+      {program.operatorRole === 'PLATFORM' && <NavRow href="/moderation" title="신고와 이의제기 검토" icon="shield" />}
     </Card>
-    <Card>
+    {!instructor && <Card>
       <Heading title="공지와 운영 비용" />
       <Field label="프로그램 공지" multiline value={announcement} onChangeText={setAnnouncement} maxLength={500} />
       <Field label="직접 운영비 합계 (원)" keyboardType="number-pad" value={cost} onChangeText={setCost} maxLength={9} />
       <Button label="공지와 비용 저장" busy={command.isPending} disabled={!/^\d+$/.test(cost) || Number(cost) > 100_000_000}
         onPress={() => apply('ops_announce', { announcement, cost: Number(cost) })} />
-    </Card>
-    <Card>
+    </Card>}
+    {metrics && <Card>
       <Heading title="프로그램 결과와 운영 기록" />
-      <T>신청 기록 {program.metrics.members}명 · 결제 확인 {program.metrics.paid}명 · 진행자 참석 확인 {program.metrics.attended}명</T>
-      <T>결제 확인 후 참석 {program.metrics.paidAndAttended}명 · 후속 반 결제 확인 {program.metrics.paidFollowup}명</T>
-      <T>만족도 응답 {program.metrics.feedback}건 · 활동 {program.metrics.activityScore ?? '미집계'} · 집단 {program.metrics.groupScore ?? '미집계'}</T>
-      <T>혼자여도 참여 응답 {program.metrics.wouldReturnAlone}건 · 독립 참여 재신청 {program.metrics.independentRetries}명</T>
-      <T>수납 {program.metrics.collectedAmount.toLocaleString('ko-KR')}원 · 환불 {program.metrics.refundedAmount.toLocaleString('ko-KR')}원</T>
-      <T>{program.fixture ? '모의' : '운영'} 직접 공헌이익 {program.metrics.net.toLocaleString('ko-KR')}원</T>
+      <T>신청 기록 {metrics.members}명 · 결제 확인 {metrics.paid}명 · 진행자 참석 확인 {metrics.attended}명</T>
+      <T>결제 확인 후 참석 {metrics.paidAndAttended}명 · 후속 반 결제 확인 {metrics.paidFollowup}명</T>
+      <T>만족도 응답 {metrics.feedback}건 · 활동 {metrics.activityScore ?? '미집계'} · 집단 {metrics.groupScore ?? '미집계'}</T>
+      <T>혼자여도 참여 응답 {metrics.wouldReturnAlone}건 · 독립 참여 재신청 {metrics.independentRetries}명</T>
+      <T>수납 {metrics.collectedAmount.toLocaleString('ko-KR')}원 · 환불 {metrics.refundedAmount.toLocaleString('ko-KR')}원</T>
+      <T>{program.fixture ? '모의' : '운영'} 직접 공헌이익 {metrics.net.toLocaleString('ko-KR')}원</T>
       {program.audit.slice(0, 8).map((entry, index) => <T key={entry.at + ':' + index} type="small">{sessionTime(entry.at)} · {entry.event}</T>)}
-    </Card>
+    </Card>}
     {command.isSuccess && <T accessibilityLiveRegion="polite">운영 내용을 저장했어요.</T>}
     <ErrorText error={command.error} />
   </>;
@@ -207,9 +252,14 @@ function ManageMember({ member, program, apply, busy }: { member: Dashboard['ros
   apply: (action: ProgramCommand, fields?: RpcBody) => void; busy: boolean }) {
   const [amount, setAmount] = useState('');
   const [cancel, setCancel] = useState(false);
+  const instructor = program.operatorRole === 'INSTRUCTOR';
   return <Card>
     <T type="h3">{member.nickname}</T>
-    <T>{memberLabel[member.state]} · {paymentLabel[member.payment]}</T>
+    <T>{memberLabel[member.state]}{instructor ? '' : ' · ' + paymentLabel[member.payment]}</T>
+    {!instructor && member.state === 'APPROVAL_PENDING' && <Row style={{ flexWrap: 'wrap' }}>
+      <Button label={member.nickname + ' 신청 승인'} busy={busy} onPress={() => apply('ops_approve', { user: member.id })} />
+      <Button label={member.nickname + ' 신청 거절'} variant="secondary" busy={busy} onPress={() => apply('ops_reject', { user: member.id })} />
+    </Row>}
     {member.state === 'PAYMENT_PENDING' && member.payment !== 'COLLECTED' && <>
       <Field label={member.nickname + ' 실제 입금 확인 금액'} keyboardType="number-pad" value={amount} onChangeText={setAmount} maxLength={7} />
       <Button label={member.nickname + (program.fixture ? ' 모의 결제 확인' : ' 외부 결제 확인 완료')} busy={busy} disabled={Number(amount) !== program.price}
@@ -224,7 +274,7 @@ function ManageMember({ member, program, apply, busy }: { member: Dashboard['ros
           variant="secondary" busy={busy} onPress={() => apply(member.attendance[session.id] === 'HOST' ? 'ops_unattend' : 'ops_attend',
             { user: member.id, session: session.id })} />
       </Row>)}
-    {!['CANCELLED', 'EXPIRED'].includes(member.state) && <Button label={cancel ? member.nickname + ' 참가 취소 확정' : '참가 취소'}
+    {!instructor && !['CANCELLED', 'EXPIRED', 'REJECTED'].includes(member.state) && <Button label={cancel ? member.nickname + ' 참가 취소 확정' : '참가 취소'}
       variant="ghost" busy={busy} onPress={() => { if (cancel) { apply('ops_cancel_member', { user: member.id }); setCancel(false); } else setCancel(true); }} />}
   </Card>;
 }

@@ -39,6 +39,8 @@
     "ai:bench": "node backend/scripts/benchmark.mjs",
     "test:e2e:ai": "npm exec --yes --package=playwright@1.65.2 -- sh -c 'PLAYWRIGHT_BIN=$(command -v playwright) node frontend/tests/e2e/ai.cjs'",
     "test:db:v81": "node frontend/tests/integration/experience-v81.mjs",
-    "test:scenarios:v81": "DONGNE_SCENARIOS_VERSION=8.1 node scripts/test-scenarios-v62.mjs"
+    "test:scenarios:v81": "DONGNE_SCENARIOS_VERSION=8.1 node scripts/test-scenarios-v62.mjs",
+    "test:db:v82": "node frontend/tests/integration/hybrid-v82.mjs",
+    "test:scenarios:v82": "DONGNE_SCENARIOS_VERSION=8.2 node scripts/test-scenarios-v62.mjs"
   }
 }

@@ -13,6 +13,7 @@ export const statusLabels = {
 const proposal = z.object({
   id: idSchema, activity: z.string(), activityLabel: z.string(), purpose: z.string(),
   status: z.enum(Object.keys(statusLabels) as (keyof typeof statusLabels)[]),
+  direct: z.boolean().default(false), peerName: z.string().nullable().optional(),
   myStatus: z.enum(['INVITED', 'JOINED', 'WITHDRAWN']).nullable(), host: z.boolean(), version: z.int(),
   now: timeSchema, startsAt: timeSchema, endsAt: timeSchema, expiresAt: timeSchema, area: z.string(),
   venueId: z.string().nullable(), venue: z.string().nullable(), address: z.string().nullable(), budget: z.int().nonnegative(),

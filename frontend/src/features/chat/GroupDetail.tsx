@@ -1,3 +1,4 @@
+import { hybridEnabled, peopleHref } from '@/features/people-discovery/api';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
@@ -144,6 +145,7 @@ function GroupContent({ id, uid }: { id: string; uid: string | null }) {
         <Badge tone="attention" icon="clock">첫 만남까지 {remaining}일</Badge>}
     </Row>
     <T type="small" color={colors.textSecondary}>구성원 · {item.members.map((member) => member.nickname).join(', ')}</T>
+    {hybridEnabled && <NavRow href={peopleHref('community', id)} title="이 모임에서 사람 찾기" icon="users" />}
     {next && <NavRow href={{ pathname: '/meeting/[id]', params: { id: next.id } }} title={next.title} subtitle={dateLabel(next.startsAt)} icon="calendar" />}
     <Row style={{ flexWrap: 'wrap' }}>
       {activated && flags.data?.activities && <Button label="그룹 소개와 기록" variant="ghost" compact icon="map"

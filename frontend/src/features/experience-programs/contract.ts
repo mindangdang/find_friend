@@ -2,17 +2,32 @@ import { z } from 'zod';
 
 export const programId = z.uuid();
 const optionalText = z.string().nullable();
-const state = z.enum(['OFFERED', 'WAITING_TERMS', 'PAYMENT_PENDING', 'CONFIRMED', 'CANCELLED', 'EXPIRED']);
+const state = z.enum(['OFFERED', 'WAITING_TERMS', 'PAYMENT_PENDING', 'CONFIRMED', 'CANCELLED', 'EXPIRED', 'APPROVAL_PENDING', 'REJECTED']);
 const payment = z.enum(['NONE', 'COLLECTED', 'REFUND_PENDING', 'REFUNDED']);
+export const formats = ['TRIAL', 'EXISTING', 'NEW_COHORT', 'DROP_IN', 'FOLLOWUP'] as const;
+export const admissions = ['IMMEDIATE', 'APPROVAL', 'PAYMENT', 'APPROVAL_PAYMENT', 'AFTER_TRIAL', 'INVITE'] as const;
+export const formatLabel: Record<typeof formats[number], string> = {
+  TRIAL: '한 번 체험', EXISTING: '기존 정기 모임', NEW_COHORT: '새 기수', DROP_IN: '원데이', FOLLOWUP: '후속 반',
+};
+export const admissionLabel: Record<typeof admissions[number], string> = {
+  IMMEDIATE: '즉시 신청', APPROVAL: '운영자 승인', PAYMENT: '결제 확인', APPROVAL_PAYMENT: '운영자 승인 후 결제 확인',
+  AFTER_TRIAL: '체험 후 제안', INVITE: '초대 전용',
+};
+export const programSummary = z.object({
+  currentMembers: z.number(), applicants: z.number(), confirmed: z.number(), attended: z.number(), active30: z.number(),
+  ageBands: z.array(z.string()).nullable(), genders: z.array(z.string()).nullable(),
+});
 const attendance = z.enum(['HOST', 'SELF']);
 export const programCard = z.object({
   id: programId, title: z.string(), kind: z.enum(['TRIAL', 'SEASON']),
   status: z.enum(['DRAFT', 'RECRUITING', 'CLOSED', 'COMPLETED', 'CANCELLED']),
+  format: z.enum(formats), admission: z.enum(admissions), partnerName: optionalText, partnerId: programId.nullable(),
   activity: z.string(), region: z.string(), price: z.number(), fixture: z.boolean(),
   opensAt: z.string(), closesAt: z.string(), startsAt: optionalText, available: z.boolean(),
 });
 export const person = z.object({ id: programId, nickname: z.string(), selected: z.boolean(), mutual: z.boolean() });
 export const programDetail = programCard.extend({
+  partnerIntroduction: optionalText,
   description: z.string(), venue: z.string(), instructor: z.string(), host: z.string(), difficulty: z.string(),
   requirements: z.string(), policy: z.string(), safety: z.string(), minimum: z.number(), capacity: z.number(),
   version: z.number(), source: programId.nullable(), announcement: z.string(), paymentNotice: optionalText,
@@ -36,14 +51,15 @@ export const afterSession = z.object({
   }).nullable(),
 });
 export const dashboard = programDetail.extend({
-  cost: z.number(), experiment: z.enum(['A', 'B', 'C']),
+  cost: z.number().nullable(), experiment: z.enum(['A', 'B', 'C']).nullable(),
+  operatorRole: z.enum(['PLATFORM', 'ADMIN', 'OPERATOR', 'INSTRUCTOR']),
   roster: z.array(z.object({ id: programId, nickname: z.string(), state, payment,
     attendance: z.record(programId, attendance) })),
   demand: z.array(z.object({ id: programId, nickname: z.string(), region: optionalText, activity: z.string(), from: z.string(),
     to: z.string(), budget: z.number(), mode: z.enum(modes), partner: programId.nullable() })),
   metrics: z.object({ members: z.number(), paid: z.number(), attended: z.number(), paidAndAttended: z.number(), feedback: z.number(),
     activityScore: z.number().nullable(), groupScore: z.number().nullable(), wouldReturnAlone: z.number(),
-    paidFollowup: z.number(), independentRetries: z.number(), collectedAmount: z.number(), refundedAmount: z.number(), net: z.number() }),
+    paidFollowup: z.number(), independentRetries: z.number(), collectedAmount: z.number(), refundedAmount: z.number(), net: z.number() }).nullable(),
   audit: z.array(z.object({ event: z.string(), at: z.string() })),
 });
 export type Program = z.infer<typeof programCard>;
@@ -66,6 +82,7 @@ export const sessionTime = (time: string) => scheduleFormat.format(new Date(time
 export const memberLabel: Record<z.infer<typeof state>, string> = {
   OFFERED: '후속 반 제안', WAITING_TERMS: '참가 조건 확인 대기', PAYMENT_PENDING: '결제 확인 대기',
   CONFIRMED: '참가 확정', CANCELLED: '참가 취소', EXPIRED: '예약 만료',
+  APPROVAL_PENDING: '운영자 승인 대기', REJECTED: '참가 불가',
 };
 export const paymentLabel: Record<z.infer<typeof payment>, string> = {
   NONE: '결제 기록 없음', COLLECTED: '결제 확인', REFUND_PENDING: '환불 확인 대기', REFUNDED: '환불 확인 완료',

@@ -1167,7 +1167,9 @@ export type Database = {
       dev_mock_enabled: { Args: Record<PropertyKey, never>; Returns: boolean };
       dev_seed_email: { Args: { slot: number }; Returns: string };
       experience_command: { Args: { action: string; body?: Json }; Returns: Json };
+      experience_partner: { Args: { action: string; body?: Json }; Returns: Json };
       experience_query: { Args: { action: string; body?: Json }; Returns: Json };
+      experience_summary: { Args: { cohort_id: string }; Returns: Json };
       experience_catalog: { Args: { action: string; body?: Json }; Returns: Json };
       experience_catalog_write: { Args: { action: string; body?: Json }; Returns: Json };
       finish_content_job: {
@@ -1216,6 +1218,7 @@ export type Database = {
       v7_market_metrics: { Args: { month_start: string }; Returns: Json };
       v7_proposal: { Args: { action: string; body?: Json }; Returns: Json };
       v7_relationship: { Args: { action: string; body?: Json }; Returns: Json };
+      v82_people: { Args: { action: string; body?: Json }; Returns: Json };
     };
     Enums: {
       [_ in never]: never;

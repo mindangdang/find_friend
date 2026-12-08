@@ -3,6 +3,7 @@ const { mkdirSync, realpathSync } = require('node:fs');
 const { dirname, resolve } = require('node:path');
 const { runNavigationScenarios } = require('./navigation-v622.cjs');
 const { runRecruitmentScenarios } = require('./recruitment-v621.cjs');
+const { runV82Scenarios } = require('./hybrid-v82.cjs');
 const { runV81Scenarios } = require('./experience-v81.cjs');
 const { runV7Scenarios } = require('./proposals-v7.cjs');
 const { runIntentScenarios } = require('./intents-v62.cjs');
@@ -17,13 +18,14 @@ assert.ok(apiPort, 'Set DONGNE_E2E_API_PORT to the disposable Supabase API port.
 const lightning = process.env.DONGNE_E2E_LIGHTNING === '1';
 const experience = lightning || process.env.DONGNE_E2E_EXPERIENCE === '1';
 const social = process.env.DONGNE_E2E_SOCIAL === '1';
+const v82 = process.env.DONGNE_E2E_V82 === '1';
 const v81 = process.env.DONGNE_E2E_V81 === '1';
 const v7 = process.env.DONGNE_E2E_V7 === '1';
 const v622 = process.env.DONGNE_E2E_V622 === '1';
 const v621 = process.env.DONGNE_E2E_V621 === '1';
 const v62 = process.env.DONGNE_E2E_V62 === '1';
 const captureScreenshots = process.env.DONGNE_E2E_SCREENSHOTS === '1';
-const screenshots = resolve('screenshots/local', v81 ? 'v8.1' : v7 ? 'v7' : v622 ? 'v6.2.2' : v621 ? 'v6.2.1' : v62 ? 'v6.2' : social ? 'v6.1' : lightning ? 'v5' : experience ? 'v4' : 'v3');
+const screenshots = resolve(process.env.DONGNE_E2E_SCREENSHOT_DIR || 'screenshots/local', v82 ? 'v8.2' : v81 ? 'v8.1' : v7 ? 'v7' : v622 ? 'v6.2.2' : v621 ? 'v6.2.1' : v62 ? 'v6.2' : social ? 'v6.1' : lightning ? 'v5' : experience ? 'v4' : 'v3');
 const meetingPosition = { latitude: 37.555, longitude: 126.922, accuracy: 8 };
 const button = (page, name) => page.getByRole('button', { name, exact: typeof name === 'string' }).first();
 const heading = (page, name) => page.getByRole('heading', { name, exact: true }).first();
@@ -160,7 +162,7 @@ async function extendedFlow(run) {
   try {
     await run({ browser, apiPort, screenshots, button, heading, text, visible, open, login, shot });
   } catch (error) {
-    if (((v7 || v81) && captureScreenshots) || v622) await Promise.all(browser.contexts().flatMap((context) => context.pages()).map((page, index) =>
+    if (((v7 || v81 || v82) && captureScreenshots) || v622) await Promise.all(browser.contexts().flatMap((context) => context.pages()).map((page, index) =>
       page.screenshot({ path: resolve(screenshots, `failure-session-${index + 1}.png`) }).catch(() => undefined)));
     throw error;
   } finally {
@@ -551,4 +553,4 @@ async function main() {
   }
 }
 
-(v81 ? extendedFlow(runV81Scenarios) : v7 ? extendedFlow(runV7Scenarios) : v622 ? extendedFlow(runNavigationScenarios) : v621 ? extendedFlow(runRecruitmentScenarios) : v62 ? extendedFlow(runIntentScenarios) : social ? socialFlow() : main()).catch((error) => { console.error(error.stack || error.message); process.exitCode = 1; });
+(v82 ? extendedFlow(runV82Scenarios) : v81 ? extendedFlow(runV81Scenarios) : v7 ? extendedFlow(runV7Scenarios) : v622 ? extendedFlow(runNavigationScenarios) : v621 ? extendedFlow(runRecruitmentScenarios) : v62 ? extendedFlow(runIntentScenarios) : social ? socialFlow() : main()).catch((error) => { console.error(error.stack || error.message); process.exitCode = 1; });

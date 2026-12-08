@@ -4,17 +4,20 @@ import { View } from 'react-native';
 import { Avatar } from '@/components/photos';
 import { Badge, Busy, Button, Card, useColors, ErrorText, Heading, NavRow, Row, Screen, T } from '@/components/ui';
 import { v7Enabled } from '@/features/meeting-opportunities/config';
-import { supabase, useData } from '@/lib/api';
+import { supabase, useApp, useData } from '@/lib/api';
 import { interests, mockMode } from '@/lib/config';
 import { detachPush } from '@/lib/push';
 
+import { hybridEnabled } from '@/features/people-discovery/api';
 import { v81Enabled } from '@/features/experience-programs/contract';
 
 export default function Me() {
   const colors = useColors();
+  const uid = useApp((state) => state.uid);
   const result = useData('self');
   const [error, setError] = useState<unknown>();
   const [busy, setBusy] = useState(false);
+  const [inviteId, setInviteId] = useState(false);
   if (result.isPending) return <Screen><Busy /></Screen>;
   if (result.error || !result.data) return <Screen><ErrorText error={result.error} retry={() => void result.refetch()} /></Screen>;
   const self = result.data;
@@ -48,6 +51,7 @@ export default function Me() {
     </Card>
     <Card>
       <T type="h3" accessibilityRole="header">친구와 추천</T>
+      {hybridEnabled && <NavRow href="/people-settings" title="1:1 제안과 프로필 공개" icon="eye" />}
       {v7Enabled && <NavRow href="/meet-together-settings" title="발견과 약속 공개" icon="eye" />}
       <NavRow href="/settings?section=social" title="친구 모드와 초대 수신" icon="repeat" subtitle={self.socialMode === 'E' ? 'E 모드 · 먼저 다가가기' :
         self.socialMode === 'I' ? `I 모드 · 초대 수신 ${self.acceptingInvites ? '중' : '일시 중지'}` : '모드를 골라 주세요.'} />
@@ -62,6 +66,15 @@ export default function Me() {
       <T type="h3" accessibilityRole="header">지원과 보증금</T>
       <NavRow href="/settings?section=deposits" title="보증금·환불 내역" icon="credit-card" />
       <NavRow href="/settings?section=support" title="고객지원" icon="help-circle" />
+      {hybridEnabled && <NavRow href="/experience-partners" title="공급자 신청과 운영" icon="settings" />}
+      {hybridEnabled && Boolean(uid) && <>
+        <Button label={inviteId ? '프로그램 초대용 ID 닫기' : '프로그램 초대용 ID 보기'} icon="user-plus" variant="ghost"
+          onPress={() => setInviteId(!inviteId)} />
+        {inviteId && <>
+          <T type="small">초대를 받으려는 프로그램의 운영자에게만 전달하세요.</T>
+          <T selectable>{uid}</T>
+        </>}
+      </>}
       {self.admin && v81Enabled && <NavRow href="/experience-operations" title="프로그램 운영" icon="settings" />}
       {self.admin && v7Enabled && <NavRow href="/market-admin" title="동네 수요와 운영 대기열" icon="settings" />}
       {self.admin && <NavRow href="/moderation" title="신고·이의제기 검토" icon="shield" />}

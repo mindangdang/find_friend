@@ -29,7 +29,7 @@ function Routes() {
       event: '*', schema: 'public', table: 'chat_policy_revisions', filter: `viewer=eq.${uid}`,
     }, () => {
       useApp.getState().clear();
-      void Promise.all(['discovery_map', 'profile', 'groups', 'group_candidates', 'invites', 'notifications', 'chatPolicy', 'activity_detail', 'activity_feed', 'group_experience', 'memory_photos', 'story_peer', 'social_profile', 'social_wishlist', 'group_recruitment', 'story_discovery', 'story_photo', 'photo', 'v7_discovery', 'v7_proposal', 'v7_relationship', 'experience_programs'].map((action) =>
+      void Promise.all(['discovery_map', 'profile', 'groups', 'group_candidates', 'invites', 'notifications', 'chatPolicy', 'activity_detail', 'activity_feed', 'group_experience', 'memory_photos', 'story_peer', 'social_profile', 'social_wishlist', 'group_recruitment', 'story_discovery', 'story_photo', 'photo', 'v7_discovery', 'v7_proposal', 'v7_relationship', 'experience_programs', 'v82_people', 'v82_program_summary'].map((action) =>
         queryClient.resetQueries({ queryKey: [uid, action] })));
     }).subscribe();
     return () => { void supabase.removeChannel(channel); };
@@ -48,6 +48,12 @@ function Routes() {
       <Stack.Screen name="activity-library" />
       <Stack.Screen name="people-and-activities" />
       <Stack.Screen name="experience-session/[id]" />
+      <Stack.Screen name="people" />
+      <Stack.Screen name="people-settings" />
+      <Stack.Screen name="direct-proposal" />
+      <Stack.Screen name="experience-partners" />
+      <Stack.Screen name="experience-operations/index" />
+      <Stack.Screen name="experience-operations/[id]" />
       <Stack.Protected guard={Boolean(getLocalAiOrigin())} redirectTo="/activities">
         <Stack.Screen name="ai" />
       </Stack.Protected>
@@ -82,8 +88,6 @@ function Routes() {
       <Stack.Screen name="settings" />
       <Stack.Protected guard={checkingSession || Boolean(self.data?.admin)} redirectTo="/me">
         <Stack.Screen name="moderation" />
-        <Stack.Screen name="experience-operations/index" />
-        <Stack.Screen name="experience-operations/[id]" />
       </Stack.Protected>
     </Stack.Protected>
   </Stack></>;

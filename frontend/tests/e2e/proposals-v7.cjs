@@ -24,8 +24,26 @@ async function runV7Scenarios({ browser, apiPort, button, heading, text, visible
   }
   const login = async (page, name) => {
     await open(page, '/onboarding?accounts=1', button(page, name));
-    await button(page, name).click();
-    await visible(heading(page, '오늘 누구와 무엇을 할까요?'));
+    const statuses = new Set();
+    const record = (response) => {
+      const url = new URL(response.url());
+      if (url.pathname.startsWith('/auth/v1/')) statuses.add('auth ' + response.status());
+      if (url.pathname.endsWith('/rpc/app_query')) statuses.add('app_query ' + response.status());
+    };
+    page.on('response', record);
+    try {
+      await button(page, name).click();
+      await visible(heading(page, '오늘 누구와 무엇을 할까요?'));
+      await visible(heading(page, '함께할 수 있는 만남'));
+    } catch (error) {
+      console.error('V7 signed-in home unavailable', {
+        path: new URL(page.url()).pathname, statuses: [...statuses],
+        v81HomeVisible: await heading(page, '같이 해보고 싶었던 일').isVisible(),
+      });
+      throw error;
+    } finally {
+      page.off('response', record);
+    }
   };
   const click = (page, name) => button(page, name).click({ timeout: 30000 });
   const host = await actor(360, 'light');

@@ -1,17 +1,18 @@
 import { useMutation, useQuery } from '@tanstack/react-query';
 import { z } from 'zod';
+import { supabase } from '@/infrastructure/supabase/client';
 import { rpcOutput } from '@/infrastructure/supabase/rpc';
 import type { RpcBody } from '@/infrastructure/supabase/contracts';
 import { queryClient, useApp } from '@/lib/api';
 import { configured } from '@/lib/config';
-import { afterSession, dashboard, programCard, programDetail, programId, programMember } from './contract';
+import { afterSession, dashboard, programCard, programDetail, programId, programMember, programSummary } from './contract';
 
 type Query = 'catalog' | 'detail' | 'mine' | 'after' | 'ops_list' | 'ops_detail';
 export type ProgramCommand =
   | 'apply' | 'accept' | 'independent' | 'cancel' | 'preview' | 'before_choice' | 'after_choice' | 'self_attendance'
   | 'preference' | 'skip_preference' | 'feedback' | 'wish' | 'ops_create' | 'ops_update' | 'ops_session'
   | 'ops_publish' | 'ops_close' | 'ops_expire' | 'ops_cancel_cohort' | 'ops_complete' | 'ops_announce' | 'ops_offer'
-  | 'ops_payment' | 'ops_refund' | 'ops_cancel_member' | 'ops_attend' | 'ops_unattend';
+  | 'ops_invite' | 'ops_approve' | 'ops_reject' | 'ops_payment' | 'ops_refund' | 'ops_cancel_member' | 'ops_attend' | 'ops_unattend';
 
 function useProgramQuery<Schema extends z.ZodType>(action: Query, schema: Schema, id?: string, enabled = true) {
   const uid = useApp((state) => state.uid);
@@ -30,6 +31,18 @@ export const useSessionPreferences = (id: string) => useProgramQuery('after', af
 export const useProgramOperations = () => useProgramQuery('ops_list', z.array(programCard));
 export const useOperationDetail = (id: string) => useProgramQuery('ops_detail', dashboard.nullable(), id, programId.safeParse(id).success);
 
+export function useProgramSummary(id: string, enabled: boolean) {
+  const uid = useApp((state) => state.uid);
+  return useQuery({
+    queryKey: [uid, 'v82_program_summary', id], enabled: configured && enabled && programId.safeParse(id).success,
+    queryFn: async () => {
+      const { data, error } = await supabase.rpc('experience_summary', { cohort_id: id });
+      if (error) throw new Error('참가 현황을 불러오지 못했어요.');
+      return programSummary.nullable().parse(data);
+    },
+  });
+}
+
 export function useProgramCommand() {
   return useMutation({
     mutationFn: async ({ action, body }: { action: ProgramCommand; body: RpcBody }) => {
@@ -38,7 +51,8 @@ export function useProgramCommand() {
     },
     onSuccess: async () => {
       const uid = useApp.getState().uid;
-      await queryClient.invalidateQueries({ queryKey: [uid, 'experience_programs'] });
+      await Promise.all(['experience_programs', 'v82_people', 'v82_program_summary'].map((key) =>
+        queryClient.invalidateQueries({ queryKey: [uid, key] })));
     },
   });
 }
