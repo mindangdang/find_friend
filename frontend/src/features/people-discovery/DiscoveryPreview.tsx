@@ -19,7 +19,10 @@ export function DiscoveryPreview({ id, scope, open }: { id: string; scope: 'prog
     mutationFn: (enabled: boolean) => rpcOutput('discovery_preview', 'set', { ...body, enabled }, z.boolean()),
     onSuccess: async (value) => {
       queryClient.setQueryData(key, value);
-      await queryClient.invalidateQueries({ queryKey: [uid, 'v82_people'] });
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: [uid, 'v82_people'] }),
+        queryClient.invalidateQueries({ queryKey: [uid, scope === 'program' ? 'v82_program_summary' : 'community_activity_summary', id] }),
+      ]);
     },
   });
   if (consent.isPending) return null;
@@ -32,7 +35,22 @@ export function DiscoveryPreview({ id, scope, open }: { id: string; scope: 'prog
   </>;
 }
 
+const distribution = z.array(z.string()).nullish();
+export const compositionShape = {
+  ageDistribution: distribution, genderDistribution: distribution,
+};
+
+export function CompositionSummary({ ageDistribution, genderDistribution }: z.infer<z.ZodObject<typeof compositionShape>>) {
+  if (!ageDistribution && !genderDistribution) return <T type="small">구성 집계는 동의 인원이 충분할 때 표시돼요.</T>;
+  return <>
+    <T type="small">가입 전 공개와 구성 집계에 동의한 인원의 비율이에요.</T>
+    {ageDistribution && <T>연령대 {ageDistribution.join(' · ')}</T>}
+    {genderDistribution && <T>성별 {genderDistribution.join(' · ')}</T>}
+  </>;
+}
+
 const summaryShape = z.object({
+  ...compositionShape,
   currentMembers: z.number(), active30: z.number(), endedBookings: z.number(), attendedBookings: z.number(),
 });
 
@@ -51,5 +69,6 @@ export function CommunityActivity({ id }: { id: string }) {
   return <>
     <T>최근 30일 활동 {summary.active30}명 / 현재 등록 {summary.currentMembers}명</T>
     <T>실제 참석 {summary.attendedBookings}건 / 유효 확정 예약 {summary.endedBookings}건</T>
+    <CompositionSummary ageDistribution={summary.ageDistribution} genderDistribution={summary.genderDistribution} />
   </>;
 }

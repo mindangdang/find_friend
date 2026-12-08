@@ -64,6 +64,10 @@ export function applyLocalMigrations(target) {
   }
 }
 
+export function resetLocalDatabase(target) {
+  return supabaseCommand(['db', 'reset', '--local'], target);
+}
+
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   const command = process.argv[2];
   try {

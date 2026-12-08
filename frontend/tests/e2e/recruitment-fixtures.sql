@@ -30,6 +30,8 @@ begin
   insert into public.meeting_participants(meeting_id,user_id,version,state)
     select mid,u,1,'CHECKED_IN' from unnest(array[host,junho,harin]) u;
   perform app_private.system_message(success,'기존 그룹 대화 확인용 기록');
+  insert into app_private.v7_preferences(user_id,discoverable)
+  values(host,true) on conflict(user_id) do update set discoverable=excluded.discoverable;
   foreach uid in array array[seoyun,junho,harin] loop
     perform set_config('request.jwt.claim.sub',uid::text,true);
     perform public.universal_intent('save','{"input":{"title":"가볍게 저녁 먹기","activities":[{"id":"meal"}],"method":"offline",

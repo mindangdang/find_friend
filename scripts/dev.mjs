@@ -70,7 +70,7 @@ function startWeb(port, backendPort, supabase) {
     EXPO_PUBLIC_DONGNE_DEV_SUPABASE_URL: supabase?.API_URL ?? expoEnvironment.EXPO_PUBLIC_SUPABASE_URL,
     EXPO_PUBLIC_DONGNE_DEV_SUPABASE_KEY: supabase?.PUBLISHABLE_KEY ?? expoEnvironment.EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY,
     EXPO_PUBLIC_DONGNE_DEV_APP_MODE: supabase ? 'mock' : expoEnvironment.EXPO_PUBLIC_APP_MODE,
-    EXPO_PUBLIC_DONGNE_DEV_AI_URL: supabase || process.env.BACKEND_PORT || expoEnvironment.EXPO_PUBLIC_AI_API_URL
+    EXPO_PUBLIC_DONGNE_DEV_AI_URL: mode === 'demo-web' ? '' : supabase || process.env.BACKEND_PORT || expoEnvironment.EXPO_PUBLIC_AI_API_URL
       ? (expoEnvironment.EXPO_PUBLIC_AI_API_URL ?? `http://127.0.0.1:${backendPort}`)
       : undefined,
   }, 'Expo');
@@ -106,7 +106,7 @@ async function stopChildren() {
 let model;
 let ownedDatabase;
 try {
-  loadBackendEnvironment();
+  if (mode !== 'demo-web') loadBackendEnvironment();
   if (process.env.BACKEND_HOST && process.env.BACKEND_HOST !== '127.0.0.1') {
     throw new Error('BACKEND_HOST는 127.0.0.1을 사용해 주세요.');
   }
@@ -123,6 +123,13 @@ try {
   if (mode === 'web') {
     await requireAvailablePort(webPort);
     startWeb(webPort, backendPort);
+  } else if (mode === 'demo-web') {
+    const { env } = stackConnection({ workdir: process.env.DONGNE_DEV_STACK_DIR,
+      apiPort: process.env.DONGNE_DEV_API_PORT, dbPort: process.env.DONGNE_DEV_DB_PORT });
+    await requireAvailablePort(webPort);
+    startWeb(webPort, backendPort, env);
+    await ready(`${webUrl}/status`, matchesWeb, 'Expo');
+    if (!controller.signal.aborted) console.log(`체험 앱 준비 완료 (${webUrl})`);
   } else if (mode === 'backend' || mode === 'dev') {
     const target = databaseTarget(process.env.DONGNE_DEV_STACK_DIR);
     const stack = () => stackConnection({

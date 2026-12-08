@@ -99,6 +99,7 @@ async function runMeetingIntents({ browser, apiPort, button, heading, text, visi
       login(author, authorName, '받은 그룹 초대'),
     ]);
     await login(desktop, '지우로 시작하기', '가까운 동네 친구');
+    await button(author, '동네 소식과 지도').click();
     await author.getByRole('link', { name: '스토리 올리기' }).click();
     await author.getByRole('link', { name: '상세 활동 의도 관리' }).click();
     await button(author, '만남 의사 추가').click();
@@ -147,7 +148,8 @@ async function runMeetingIntents({ browser, apiPort, button, heading, text, visi
     await shot(author, '02-multiple-intents-mobile-dark');
 
     async function findPublished(page) {
-      await open(page, '/', heading(page, '오늘 누구와 무엇을 할까요?'));
+      await open(page, '/', heading(page, '오늘은 뭐 하고 싶어요?'));
+      await button(page, '동네 소식과 지도').click();
       await button(page, '함께할 활동 검색').focus();
       await page.keyboard.press('Enter');
       const search = page.getByRole('textbox', { name: '함께할 활동 검색', exact: true });

@@ -16,13 +16,14 @@ export const admissionLabel: Record<typeof admissions[number], string> = {
 export const programSummary = z.object({
   currentMembers: z.number(), applicants: z.number(), confirmed: z.number(), attended: z.number(), active30: z.number(),
   endedBookings: z.number(), attendedBookings: z.number(),
-  ageBands: z.array(z.string()).nullable(), genders: z.array(z.string()).nullable(),
+  ageDistribution: z.array(z.string()).nullish(), genderDistribution: z.array(z.string()).nullish(),
 });
 const attendance = z.enum(['HOST', 'SELF']);
 export const programCard = z.object({
   id: programId, title: z.string(), kind: z.enum(['TRIAL', 'SEASON']),
   status: z.enum(['DRAFT', 'RECRUITING', 'CLOSED', 'COMPLETED', 'CANCELLED']),
   format: z.enum(formats), admission: z.enum(admissions), partnerName: optionalText, partnerId: programId.nullable(),
+  partnerKind: z.enum(['FACILITY', 'HOST']).nullish(), nextStartsAt: optionalText.optional(),
   activity: z.string(), region: z.string(), price: z.number(), fixture: z.boolean(),
   opensAt: z.string(), closesAt: z.string(), startsAt: optionalText, available: z.boolean(),
 });
@@ -68,10 +69,10 @@ export type ProgramDetail = z.infer<typeof programDetail>;
 export type AfterSession = z.infer<typeof afterSession>;
 export type Dashboard = z.infer<typeof dashboard>;
 
-export const experienceHref = (id: string) => ({ pathname: '/experiences/[id]' as const, params: { id } });
-export function experienceReturnHref(params: { experience?: string }) {
+export const experienceHref = (id: string, source?: 'share') => ({ pathname: '/experiences/[id]' as const, params: { id, source } });
+export function experienceReturnHref(params: { experience?: string; source?: string }) {
   const id = programId.safeParse(params.experience).data;
-  return id ? experienceHref(id) : undefined;
+  return id ? experienceHref(id, params.source === 'share' ? 'share' : undefined) : undefined;
 }
 export const money = (amount: number) => amount ? new Intl.NumberFormat('ko-KR').format(amount) + '원' : '무료';
 const scheduleFormat = new Intl.DateTimeFormat('ko-KR', {

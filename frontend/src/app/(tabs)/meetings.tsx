@@ -10,7 +10,7 @@ import { useApp, useData } from '@/lib/api';
 import { dateLabel, meetingLabels } from '@/lib/format';
 import type { Meeting } from '@/lib/types';
 
-import { MyProgramList } from '@/features/experience-programs/ProgramCatalog';
+import { MyProgramList } from '@/features/experience-programs/MyProgramList';
 
 export default function Meetings() {
   const uid = useApp((state) => state.uid);
@@ -40,6 +40,7 @@ export default function Meetings() {
     <Heading title="내 일정" />
     {!section && <>
       <NavRow href="/joint-requests" title="공동 참여 제안" icon="users" />
+      <NavRow href="/friend-invites?kind=lightning" title="받은 번개약속" icon="zap" />
       <MyProgramList />
     </>}
     <Heading title="친구와의 약속" />

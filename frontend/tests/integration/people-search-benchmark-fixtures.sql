@@ -40,6 +40,8 @@ insert into app_private.experience_sessions(id,cohort,starts_at,ends_at,agenda)
   select next,cohort,app_private.clock()+interval '2 days',app_private.clock()+interval '2 days 1 hour','다음 일정' from v82_bench_supply;
 insert into app_private.experience_members(cohort,uid,state,agreed,preview,experiment)
   select s.cohort,u.id,'CONFIRMED',1,true,'C' from v82_bench_supply s join v82_bench_users u on u.n>(s.n%10)*24 and u.n<=(s.n%10+1)*24;
+insert into app_private.discovery_preview_consent(scope,context_id,uid)
+  select 'program',m.cohort,m.uid from v82_bench_supply s join app_private.experience_members m using(cohort);
 insert into app_private.experience_attendance(session,uid,source,recorded_by)
   select s.previous,m.uid,'HOST','10000000-0000-4000-8000-000000000002' from v82_bench_supply s
   join app_private.experience_members m using(cohort);

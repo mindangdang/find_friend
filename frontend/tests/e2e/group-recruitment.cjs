@@ -56,6 +56,8 @@ async function runGroupRecruitment({ browser, apiPort, button, heading, text, vi
     login(manager, '지우로 시작하기', '가까운 동네 친구'),
   ]);
   await login(blocker, '지우로 시작하기', '가까운 동네 친구');
+  await open(applicant, '/', heading(applicant, '오늘은 뭐 하고 싶어요?'));
+  await button(applicant, '동네 소식과 지도').click();
   await visible(button(applicant, dinner));
   assert.equal(await button(applicant, '초대 수락').count(), 0);
   await shot(applicant, '01-상황별-친구-탐색');
@@ -129,7 +131,9 @@ async function runGroupRecruitment({ browser, apiPort, button, heading, text, vi
   const elapsed = [];
   for (const page of [applicant, second]) {
     const start = performance.now();
-    await open(page, '/', button(page, dinner));
+    await open(page, '/', button(page, '동네 소식과 지도'));
+    await button(page, '동네 소식과 지도').click();
+    await visible(button(page, dinner));
     elapsed.push(Math.round(performance.now() - start));
     const browse = link(page, '모집 중인 그룹 보기');
     await browse.scrollIntoViewIfNeeded();

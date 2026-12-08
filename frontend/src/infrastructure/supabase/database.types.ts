@@ -1167,6 +1167,7 @@ export type Database = {
       dev_mock_enabled: { Args: Record<PropertyKey, never>; Returns: boolean };
       dev_seed_email: { Args: { slot: number }; Returns: string };
       experience_command: { Args: { action: string; body?: Json }; Returns: Json };
+      product_observation: { Args: { action: string; body?: Json }; Returns: Json };
       experience_partner: { Args: { action: string; body?: Json }; Returns: Json };
       experience_query: { Args: { action: string; body?: Json }; Returns: Json };
       community_activity_summary: { Args: { group_id: string }; Returns: Json };

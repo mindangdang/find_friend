@@ -9,6 +9,7 @@ import { emptySearch } from '@/features/meeting-intents/contract';
 import { lifestyleLabel } from '@/features/social-profile/lifestyle';
 import { idSchema, type RpcBody } from '@/infrastructure/supabase/contracts';
 import { useApp, useCommand } from '@/lib/api';
+import { observeDiscoverySearch } from '@/lib/product-observation';
 import { directLabel, directPurpose, peopleHref, peopleScope, usePeople, usePeopleSettings, usePeopleWrite, type Person, type Scope } from './api';
 
 const labels: Record<Scope, string> = {
@@ -17,26 +18,31 @@ const labels: Record<Scope, string> = {
 };
 
 export default function People() {
-  const params = useLocalSearchParams<{ scope?: string; scopeId?: string; personId?: string }>();
+  const params = useLocalSearchParams<{ scope?: string; scopeId?: string; personId?: string; query?: string; region?: string }>();
   const scope = peopleScope.safeParse(params.scope).data ?? 'global';
   const scopeId = idSchema.safeParse(params.scopeId).data;
   const personId = idSchema.safeParse(params.personId).data;
-  return <PeopleResults key={[scope, scopeId, personId].join(':')} scope={scope} scopeId={scopeId} personId={personId} />;
+  const query = typeof params.query === 'string' ? params.query.slice(0, 120) : '';
+  const region = typeof params.region === 'string' ? params.region.slice(0, 60) : '';
+  return <PeopleResults key={[scope, scopeId, personId, query, region].join(':')} scope={scope} scopeId={scopeId} personId={personId}
+    initialQuery={query} initialRegion={region} />;
 }
 
-function PeopleResults({ scope, scopeId, personId }: { scope: Scope; scopeId?: string; personId?: string }) {
+function PeopleResults({ scope, scopeId, personId, initialQuery, initialRegion }: {
+  scope: Scope; scopeId?: string; personId?: string; initialQuery: string; initialRegion: string;
+}) {
   const uid = useApp((state) => state.uid);
   const catalog = useIntentCatalog(uid ?? undefined);
   const [draft, setDraft] = useState(emptySearch);
   const [activeOnly, setActiveOnly] = useState(false);
-  const [query, setQuery] = useState('');
-  const [region, setRegion] = useState('');
+  const [query, setQuery] = useState(initialQuery);
+  const [region, setRegion] = useState(initialRegion);
   const [from, setFrom] = useState('');
   const [to, setTo] = useState('');
   const [minutes, setMinutes] = useState('');
   const [purpose, setPurpose] = useState<keyof typeof directLabel>();
-  const [filters, setFilters] = useState(false);
-  const [criteria, setCriteria] = useState<RpcBody>({});
+  const [filters, setFilters] = useState(Boolean(initialRegion));
+  const [criteria, setCriteria] = useState<RpcBody>({ query: initialQuery, region: initialRegion });
   const [offset, setOffset] = useState(0);
   const fixedScope = scope === 'program' || scope === 'attended' || scope === 'community';
   const search = usePeople({ scope, scopeId, person: personId, ...criteria, offset }, !fixedScope || Boolean(scopeId));
@@ -45,6 +51,7 @@ function PeopleResults({ scope, scopeId, personId }: { scope: Scope; scopeId?: s
     && (!minutes || /^\d{1,3}$/.test(minutes) && Number(minutes) >= 5 && Number(minutes) <= 120);
   const submit = () => {
     if (!valid) return;
+    observeDiscoverySearch();
     setOffset(0);
     setCriteria({ query: query.trim(), region: region.trim(), minAge: from ? Number(from) : undefined,
       maxAge: to ? Number(to) : undefined, maxMinutes: minutes ? Number(minutes) : undefined, purpose, activeOnly });
@@ -97,7 +104,7 @@ function PeopleResults({ scope, scopeId, personId }: { scope: Scope; scopeId?: s
   </Screen>;
 }
 
-function PersonCard({ person, scope, scopeId }: { person: Person; scope: Scope; scopeId?: string }) {
+export function PersonCard({ person, scope, scopeId }: { person: Person; scope: Scope; scopeId?: string }) {
   const colors = useColors();
   const write = usePeopleWrite();
   const safety = useCommand();

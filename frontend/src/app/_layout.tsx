@@ -49,6 +49,7 @@ function Routes() {
       <Stack.Screen name="people-and-activities" />
       <Stack.Screen name="experience-session/[id]" />
       <Stack.Screen name="people" />
+      <Stack.Screen name="discover-search" />
       <Stack.Screen name="people-settings" />
       <Stack.Screen name="joint-experience" />
       <Stack.Screen name="joint-requests" />

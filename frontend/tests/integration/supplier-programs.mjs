@@ -339,7 +339,44 @@ try {
     const addSession = (draft, hours) => ops(2, draft, 'ops_session', {
       startsAt: date(hours), endsAt: date(hours + 1), agenda: '가상 등반 연습',
     });
+    if (!measuring) {
+      for (const [user, region] of [[1, '마포구'], [3, '광진구'], [4, '마포구']]) write(user, 'wish', { activity: 'climbing', region });
+      psql(`update public.private_user_data set notifications_enabled=false where user_id=${literal(account(4))};`);
+      const scheduled = ops(2, addSession(create(2, gym.id, 'IMMEDIATE', 0, {
+        format: 'TRIAL', opensAt: date(2),
+      }), 18), 'ops_publish');
+      const recipients = (id) => psql(`select user_id from public.notifications
+        where title='희망 활동의 새 일정이 열렸어요' and path=${literal('/experiences/' + id)};`);
+      assert.equal(recipients(scheduled.id), '');
+      clock(date(3));
+      for (let attempt = 0; attempt < 2; attempt++) psql(`select app_private.deliver_experience_wishes(${literal(scheduled.id)});`);
+      assert.equal(recipients(scheduled.id), account(1));
+      clock(null);
+      rejected(() => psql('begin; set local role authenticated; select * from app_private.monthly_voluntary_reunions; rollback;'), /permission denied/);
+      assert.equal(psql('select count(*) from app_private.monthly_voluntary_reunions;'), '0');
+      assert.equal(psql(`begin;
+        update app_private.experience_programs set fixture=false where id=(select program from app_private.experience_cohorts where id=${literal(program.id)});
+        update app_private.experience_sessions set starts_at=starts_at-interval '7 days',ends_at=ends_at-interval '7 days' where id=${literal(firstSession.id)};
+        insert into app_private.experience_attendance(session,uid,source) values
+          (${literal(firstSession.id)},${literal(account(2))},'HOST');
+        update public.identity_verifications set provider='verification-test' where user_id in (${literal(account(1))},${literal(account(2))});
+        select users from app_private.monthly_voluntary_reunions;
+        rollback;`), '2');
+      console.log('PASS scheduled wish delivery, regional and notification consent, voluntary reunion privacy and verified participants');
+    }
     const trial = ops(2, addSession(create(2, gym.id, 'IMMEDIATE', 0, { format: 'TRIAL' }), 18), 'ops_publish');
+    if (!measuring) {
+      const sharedView = { cohort: trial.id, source: 'share' };
+      assert.equal(call(0, 'product_observation', 'search'), false);
+      assert.equal(call(0, 'product_observation', 'detail', sharedView), true);
+      assert.equal(call(1, 'product_observation', 'detail', sharedView), true);
+      for (let replay = 0; replay < 2; replay++) assert.equal(call(1, 'product_observation', 'search'), true);
+      assert.equal(psql(`select views from app_private.experience_detail_daily where cohort=${literal(trial.id)} and fixture and shared;`), '2');
+      assert.equal(psql(`select uid from app_private.experience_shared_entries where cohort=${literal(trial.id)} and fixture;`), account(1));
+      assert.equal(psql('select uid from app_private.first_discovery_searches where fixture;'), account(1));
+      rejected(() => psql('begin; set local role anon; select * from app_private.experience_detail_daily; rollback;'), /permission denied/);
+      assert.equal(psql('select count(*) from app_private.monthly_shared_participation;'), '0');
+    }
     for (const user of [1, 3]) {
       assert.equal(ops(user, trial, 'apply').membership.state, 'CONFIRMED');
       write(user, 'preview', { id: trial.id, enabled: true });
@@ -360,6 +397,7 @@ try {
       format: 'FOLLOWUP', source: trial.id, opensAt: date(17), closesAt: date(32),
     }), 72), 96), 'ops_publish');
     assert.equal(query(0, 'detail', followup.id), null);
+    if (!measuring) assert.equal(call(0, 'product_observation', 'detail', { cohort: followup.id, source: 'share' }), false);
     rejected(() => ops(2, followup, 'ops_offer', { users: [account(1)] }), /필수 공동 참여/);
     ops(2, followup, 'ops_offer', { users: [account(1), account(3)] }, 'followup-offer');
     ops(1, followup, 'accept');
@@ -376,6 +414,8 @@ try {
         assert.equal(summary(popular).active30, 24);
         assert.deepEqual(summary(popular).ageBands, ['20대', '30대']);
         assert.equal(summary(popular).genders.length, 2);
+        assert.ok(summary(popular).ageDistribution.every((part) => part.endsWith('50–75%')));
+        assert.ok(summary(popular).genderDistribution.every((part) => part.endsWith('50–75%')));
         assert.ok(query(0, 'catalog').length > 10);
       }
       for (let i = 0; i < 30; i++) {

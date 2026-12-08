@@ -8,6 +8,12 @@
 - `frontend/ios/`, `frontend/android/`는 Continuous Native Generation을 따릅니다. 네이티브 설정은 `frontend/app.json`과 설정 플러그인에서 관리합니다. Expo Go에 없는 모듈은 `npx expo run:ios`, `npx expo run:android` 또는 EAS 개발 빌드에서 실행합니다.
 - 클라우드 빌드·서명·출시는 `npx eas-cli@latest build`, `npx eas-cli@latest submit`, 무선 업데이트는 `npx eas-cli@latest update`를 사용합니다. Bun 환경에서는 `bunx eas-cli`를 사용합니다. [EAS 안내](https://docs.expo.dev/eas/index.md)
 
+## 체험 DB
+
+`npm run demo`는 현재 체크아웃에 연결된 별도 로컬 DB를 사용합니다. 마이그레이션은 기본 개발과 같은 방식으로 적용하고, 초기 가상 데이터는 `infrastructure/supabase/demo.sql`에서 한 번만 준비합니다. 테스트 데이터는 기능별 임시 스택에서 계속 관리합니다.
+
+스택 확인은 `npm run demo:status`, 웹 종료 후 체험 데이터 초기화는 `npm run demo:reset`을 사용합니다. [실제 체험 순서](SCENARIOS.md#v84-직접-체험)
+
 ## 코드와 데이터
 
 - TypeScript strict를 유지합니다. DB 변경은 Supabase 마이그레이션으로 추가합니다. 새 RPC의 요청·응답 타입을 구체적으로 정의하고 외부 응답을 화면에 전달하기 전에 검증합니다. 공개 RPC 타입은 로컬 마이그레이션 적용 후 다시 생성합니다. [DB 타입 생성](ARCHITECTURE.md#db-타입-갱신)

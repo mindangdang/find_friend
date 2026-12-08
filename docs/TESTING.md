@@ -35,6 +35,31 @@ npm run test:db -- meeting-proposals supplier-direct-meetings
 npm run test:e2e -- meeting-intents home-navigation
 ```
 
+## V8.4 체험 스택 확인
+
+```bash
+npm run demo
+npm run demo:status
+```
+
+[체험 앱](http://localhost:8185)에서 정다은으로 태권도를 신청하고 웹을 종료한 뒤 다시 실행합니다. 같은 계정의 **내 일정**과 프로그램 상세에 신청 상태가 유지되면 통과입니다. 웹 종료 후 `npm run demo:reset`을 실행하면 체험 DB만 초기 시드로 돌아갑니다. [시나리오별 기대 결과](SCENARIOS.md#v84-직접-체험)
+
+| V8.4에서 검사할 항목 | 명령과 통과 확인 |
+| --- | --- |
+| 예약 모집의 알림·구성 비공개·재만남 | `npm run test:db -- supplier-direct-meetings`의 `PASS scheduled wish delivery`와 최종 `PASS supplier-direct-meetings`. 지역, 알림 설정, 중복 발송 방지와 실제 참석 기준을 검사합니다. |
+| 공유 진입과 로그인 복귀 | `npm run test:e2e -- program-enrollment`의 `PASS program-enrollment`. 비로그인 공유 링크에서 로그인·복귀하고 같은 일정에 신청합니다. |
+| 사람 검색 | `DONGNE_BENCH_SIZE=245 npm run test:benchmark -- people-search`의 `phase:after`에서 `name`, `global`, `program`의 `p95`와 조회 인원을 비교합니다. |
+| 활동 밀도와 공급량 | `DONGNE_BENCH_SIZE=245 npm run test:benchmark -- people-search --density`, `npm run test:benchmark -- suppliers-scaled`. `PASS`와 `density`, `public-catalog`, `summary-read`의 `p95`를 확인합니다. |
+
+## V7 통합 검사
+
+```bash
+npm run test:db -- social-groups meeting-proposals
+npm run test:e2e -- group-meetings activity-lightning contact-privacy group-recruitment meeting-proposals
+```
+
+격리된 DB에서 기존 그룹·제안·관계·공개 범위를 확인합니다. 기능마다 `PASS <검사명>`과 종료 코드 0을 확인합니다.
+
 ## 기능별 회귀 검사
 
 | 기능 | DB 검사명 | Chromium 검사명과 범위 |

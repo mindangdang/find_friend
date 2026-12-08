@@ -12,7 +12,7 @@ export function stackConnection({ workdir, target = databaseTarget(workdir), api
   if (!loopback(address) || address.port !== apiPort || !loopback(database) || database.port !== dbPort) {
     throw new Error('프로젝트의 로컬 Supabase 주소를 확인해 주세요.');
   }
-  return { env, target: { ...target, id: identity.id } };
+  return { env, identity, target: { ...target, id: identity.id } };
 }
 
 export function stackEnvironment(options) {

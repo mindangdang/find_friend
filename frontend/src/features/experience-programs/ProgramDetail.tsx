@@ -1,17 +1,19 @@
 import * as Linking from 'expo-linking';
 import { router, useLocalSearchParams } from 'expo-router';
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Share, View } from 'react-native';
 import { Avatar } from '@/components/photos';
 import { Badge, Brand, Button, Card, Empty, ErrorText, Heading, NavRow, Row, Screen, Skeleton, T, useColors } from '@/components/ui';
-import { DiscoveryPreview } from '@/features/people-discovery/DiscoveryPreview';
+import { CompositionSummary, DiscoveryPreview } from '@/features/people-discovery/DiscoveryPreview';
 import { peopleHref } from '@/features/people-discovery/api';
 import { useApp, useData } from '@/lib/api';
+import { observeProgramDetail } from '@/lib/product-observation';
 import { useProgramCommand, useProgramDetails, useProgramSummary, type ProgramCommand } from './api';
 import { admissionLabel, formatLabel, memberLabel, money, paymentLabel, programId, sessionTime, type ProgramDetail as Detail } from './contract';
+import { ProgramPhoto, programStatus } from './ProgramCard';
 
 export default function ProgramDetail() {
-  const { id = '' } = useLocalSearchParams<{ id?: string }>();
+  const { id = '', source } = useLocalSearchParams<{ id?: string; source?: string }>();
   const self = useData('self');
   const uid = useApp((state) => state.uid);
   const query = useProgramDetails(id);
@@ -20,42 +22,53 @@ export default function ProgramDetail() {
       ? <ErrorText error={query.error} retry={() => void query.refetch()} />
       : <Empty title="공개되지 않은 프로그램이에요" icon="calendar"><NavRow href="/experiences" title="다른 체험 보기" icon="compass" /></Empty>}
   </Screen>;
-  return <Details key={uid + ':' + id} program={query.data} active={self.data?.active === true} />;
+  return <Details key={uid + ':' + id} program={query.data} active={self.data?.active === true} shared={source === 'share'} />;
 }
 
-function Details({ program, active }: { program: Detail; active: boolean }) {
+function Details({ program, active, shared }: { program: Detail; active: boolean; shared: boolean }) {
   const colors = useColors();
   const change = useProgramCommand();
   const [cancel, setCancel] = useState(false);
   const [notice, setNotice] = useState('');
   const m = program.membership;
   const summary = useProgramSummary(program.id, true);
+  const observed = useRef(false);
+  const publicLink = !program.source && program.admission !== 'INVITE';
+  useEffect(() => {
+    if (!publicLink || observed.current) return;
+    observed.current = true;
+    observeProgramDetail(program.id, shared);
+  }, [program.id, publicLink, shared]);
   const action = (name: ProgramCommand, extra = {}) => {
     setNotice('');
     change.mutate({ action: name, body: { id: program.id, version: program.version, ...extra } }, {
       onSuccess: () => setNotice(name === 'before_choice' ? '내 선택을 저장했어요.' : '변경 내용을 저장했어요.'),
     });
   };
-  const mayApply = program.available && (!m || ['CANCELLED', 'EXPIRED', 'WAITING_TERMS', 'REJECTED'].includes(m.state));
+  const refundPending = m?.payment === 'REFUND_PENDING';
+  const mayApply = program.available && !refundPending && (!m || ['CANCELLED', 'EXPIRED', 'WAITING_TERMS', 'REJECTED'].includes(m.state));
   const mayAccept = ['AFTER_TRIAL', 'INVITE'].includes(program.admission) && program.status === 'RECRUITING'
-    && Boolean(m && (m.state === 'OFFERED' || m.state === 'WAITING_TERMS'));
+    && !refundPending && Boolean(m && (m.state === 'OFFERED' || m.state === 'WAITING_TERMS'));
   const main = !active && program.available
-    ? <Button label="로그인하고 신청하기" icon="arrow-right" onPress={() => router.push({ pathname: '/onboarding', params: { experience: program.id } })} />
+    ? <Button label="로그인하고 신청하기" icon="arrow-right" onPress={() => router.push({ pathname: '/onboarding',
+      params: { experience: program.id, source: shared ? 'share' : undefined } })} />
     : active && !program.source && program.admission !== 'INVITE' && mayApply
       ? <Button label={m?.state === 'WAITING_TERMS' ? '변경된 조건에 동의하고 신청' : program.format === 'TRIAL' ? '체험 신청하기' : '프로그램 신청하기'} icon="arrow-right"
         busy={change.isPending} onPress={() => action('apply')} />
       : mayAccept ? <Button label={program.admission === 'INVITE' ? '조건에 동의하고 초대 수락' : '조건에 동의하고 후속 반 참여'} icon="check-circle"
         busy={change.isPending} onPress={() => action('accept')} /> : undefined;
 
+  const nextStart = program.nextStartsAt ?? program.startsAt;
+
   async function share() {
-    const url = globalThis.location?.href;
+    const path = '/experiences/' + program.id + '?source=share';
+    const url = globalThis.location?.origin ? new URL(path, globalThis.location.origin).href : undefined;
     try {
       if (url && globalThis.navigator?.clipboard) {
         await globalThis.navigator.clipboard.writeText(url);
         setNotice('프로그램 링크를 복사했어요.');
       } else if (url) setNotice(url);
       else {
-        const path = '/experiences/' + program.id;
         const origin = process.env.EXPO_PUBLIC_EXPERIENCE_WEB_ORIGIN;
         const link = origin?.startsWith('https://') ? new URL(path, origin).href : Linking.createURL(path);
         await Share.share({ message: program.title + '\n' + link });
@@ -73,22 +86,24 @@ function Details({ program, active }: { program: Detail; active: boolean }) {
         {program.fixture && <Badge tone="warning">개발용 예시</Badge>}
         <T type="small" color={colors.textSecondary}>{program.region}</T>
       </Row>
+      <ProgramPhoto activity={program.activity} fixture={program.fixture} />
       <Heading title={program.title} subtitle={program.description} />
       <T type="h2">{money(program.price)}</T>
+      {nextStart ? <T>{sessionTime(nextStart)}</T> : null}
       <T>{admissionLabel[program.admission]}{program.partnerName ? ' · ' + program.partnerName : ''}</T>
-      <T type="small" color={colors.textSecondary}>{program.available ? '신청 가능' : { DRAFT: '준비 중', RECRUITING: '추가 모집 없음',
-        CANCELLED: '운영 취소', CLOSED: '모집 종료', COMPLETED: '운영 완료' }[program.status]}</T>
+      <T type="small" color={colors.textSecondary}>{programStatus(program)}</T>
       {main}
       {active && !m && program.available && !program.source && !['AFTER_TRIAL', 'INVITE'].includes(program.admission) &&
         <NavRow href={{ pathname: '/joint-experience', params: { cohort: program.id } }}
           title="이 프로그램에 함께 신청" icon="users" />}
-      {!program.source && program.admission !== 'INVITE' && <Button label="프로그램 공유" icon="link" variant="secondary" onPress={() => void share()} />}
+      {publicLink && <Button label="프로그램 공유" icon="link" variant="secondary" onPress={() => void share()} />}
     </View>
     {Boolean(notice) && <T selectable accessibilityLiveRegion="polite">{notice}</T>}
     <ErrorText error={change.error} />
     {m && <Card>
       <Heading title={memberLabel[m.state]} />
       {m.payment !== 'NONE' && <T>{program.fixture ? '모의 ' : ''}{paymentLabel[m.payment]}</T>}
+      {refundPending && <T>환불 확인이 끝나면 다시 신청할 수 있어요.</T>}
       {m.state === 'APPROVAL_PENDING' && <T>운영자가 신청을 검토하고 있어요. 승인되면 다음 단계를 알려드려요.</T>}
       {m.state === 'REJECTED' && <NavRow href="/experiences" title="다른 프로그램 둘러보기" icon="compass" />}
       {m.state === 'PAYMENT_PENDING' && m.payment !== 'COLLECTED' &&
@@ -148,9 +163,7 @@ function Details({ program, active }: { program: Detail; active: boolean }) {
       <T>최근 30일 활동 {summary.data.active30}명 / 현재 등록 {summary.data.currentMembers}명</T>
       <T type="small">진행자가 참석을 확인한 사람 {summary.data.attended}명</T>
       <T>실제 참석 {summary.data.attendedBookings}건 / 유효 확정 예약 {summary.data.endedBookings}건</T>
-      {summary.data.ageBands && <T>공개 집계 연령대 {summary.data.ageBands.join(', ')}</T>}
-      {summary.data.genders && <T>공개 집계 성별 {summary.data.genders.join(', ')}</T>}
-      {!summary.data.ageBands && !summary.data.genders && <T type="small">구성 집계는 동의 인원이 충분할 때 표시돼요.</T>}
+      <CompositionSummary ageDistribution={summary.data.ageDistribution} genderDistribution={summary.data.genderDistribution} />
     </Card>}
     <Card>
       <Heading title="공개에 동의한 참가자" />

@@ -9,12 +9,12 @@ import { marketReturnHref } from '@/features/v7-market/contract';
 import { ModeOptions } from '@/components/social-mode';
 import { DemoFaceForm, LocationForm, ProfileForm } from '@/components/profile-form';
 import { createMockAccount, signInSeedAccount, supabase, useApp, useCommand, useData } from '@/lib/api';
-import { appName, brandCopy, configured, mockAccounts, mockMode } from '@/lib/config';
+import { appName, brandCopy, configured, interactiveAccounts, interactiveDemo, mockAccounts, mockMode } from '@/lib/config';
 import type { SocialMode } from '@/lib/types';
 
 export default function Onboarding() {
   const colors = useColors();
-  const params = useLocalSearchParams<{ accounts?: string; market?: string; experience?: string; region?: string; activity?: string; slot?: string }>();
+  const params = useLocalSearchParams<{ accounts?: string; market?: string; experience?: string; source?: string; region?: string; activity?: string; slot?: string }>();
   const { accounts } = params;
   const experience = experienceReturnHref(params);
   const market = marketReturnHref(params);
@@ -103,9 +103,15 @@ export default function Onboarding() {
         {!accountPicker && <Button label="다른 테스트 계정" variant="ghost" onPress={() => setDemoMode(true)} />}
         {accountPicker && <>
           <T type="h3">테스트 계정으로 전환</T>
+          {interactiveDemo && <T type="small">역할을 골라 신청, 운영, 재만남을 각각 체험할 수 있어요.</T>}
           <Row style={{ flexWrap: 'wrap' }}>
-            {mockAccounts.map(({ slot, name }) => <Choice key={slot} label={name}
-              active={uid === '10000000-0000-4000-8000-' + String(slot).padStart(12, '0')} onPress={() => connectSeed(slot)} />)}
+            {(interactiveDemo ? [...interactiveAccounts, ...mockAccounts.filter(({ slot }) => slot !== 30)] : mockAccounts)
+              .map((account) => <View key={account.slot} style={{ alignItems: 'flex-start', gap: 3, paddingBottom: 5 }}>
+                <Choice label={account.name}
+                  active={uid === '10000000-0000-4000-8000-' + String(account.slot).padStart(12, '0')}
+                  onPress={() => connectSeed(account.slot)} />
+                {'role' in account && <T type="small" color={colors.textSecondary}>{String(account.role)}</T>}
+              </View>)}
           </Row>
           {!accounts && <Button label="시작 화면으로 돌아가기" variant="ghost" onPress={() => setDemoMode(false)} />}
         </>}

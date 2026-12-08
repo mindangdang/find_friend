@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { Badge, Button, Card, Choice, ErrorText, Field, Row, T } from '@/components/ui';
 import { useIntentCatalog } from '@/features/meeting-intents/api';
+import { activitySearchKey } from '@/features/meeting-intents/contract';
 import { useApp } from '@/lib/api';
 import { useProgramCommand } from './api';
 
@@ -10,7 +11,9 @@ export function ActivityField({ label, value, onChange, optional }: {
   const uid = useApp((state) => state.uid);
   const catalog = useIntentCatalog(uid ?? undefined);
   const [search, setSearch] = useState('');
-  const activities = catalog.data?.activities.filter((item) => item.label.includes(search.trim()) || item.id.includes(search.trim())) ?? [];
+  const key = activitySearchKey(search);
+  const activities = catalog.data?.activities.filter((item) =>
+    [item.label, item.id, ...item.aliases].some((value) => activitySearchKey(value).includes(key))) ?? [];
   const current = catalog.data?.activities.find((item) => item.id === value);
   return <>
     <Field label={label} value={search} onChangeText={setSearch} placeholder="활동 이름으로 검색" />
@@ -25,9 +28,9 @@ export function ActivityField({ label, value, onChange, optional }: {
   </>;
 }
 
-export function WishForm({ region: initial }: { region: string }) {
+export function WishForm({ region: initial, suggestedActivity = '' }: { region: string; suggestedActivity?: string }) {
   const [shown, setShown] = useState(false);
-  const [activity, setActivity] = useState('');
+  const [activity, setActivity] = useState(suggestedActivity);
   const [region, setRegion] = useState(initial);
   const save = useProgramCommand();
   return <Card>

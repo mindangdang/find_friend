@@ -17,6 +17,7 @@ export default function FriendsTab() {
     <Heading title="친구" subtitle="동네에서 함께 만났던 사람들" />
     <NavRow href={peopleHref('friends')} title="만난 친구 검색" icon="search" />
     <Row style={{ flexWrap: 'wrap' }}>
+      <NavRow href="/friend-invites?kind=groups" title="받은 그룹 초대" icon="mail" />
       <NavRow href="/groups" title="내 그룹과 Journey" icon="layers" />
       <NavRow href="/experiences" title="함께할 체험 고르기" icon="calendar" />
       <NavRow href="/settings?section=privacy" title="차단 관리" icon="shield" />

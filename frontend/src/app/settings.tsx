@@ -78,6 +78,7 @@ export default function Settings() {
           </Card>}</> :
       section === 'push' ? <><Heading title="알림 설정" /><Card>
         <T color={colors.textSecondary}>받은 초대와 그룹 메시지는 앱의 알림함에서 확인할 수 있어요.</T>
+        <T color={colors.textSecondary}>푸시 수신을 끄면 새 희망 활동이 열릴 때 받는 알림도 꺼져요.</T>
         {!supportsPush && <T color={colors.textSecondary}>기기 푸시는 EAS 프로젝트가 연결된 모바일 빌드에서 등록할 수 있어요.</T>}
         {pushEnabled && <Badge icon="check">이 기기 등록됨</Badge>}
         <Badge tone="neutral">푸시 수신 {data.notificationsEnabled ? '허용' : '꺼짐'}</Badge>

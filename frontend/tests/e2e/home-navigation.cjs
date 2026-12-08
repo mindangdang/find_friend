@@ -1,7 +1,7 @@
 const assert = require('node:assert/strict');
 const { prepareRecruitment } = require('./group-recruitment.cjs');
 
-const home = '오늘 누구와 무엇을 할까요?';
+const home = '오늘은 뭐 하고 싶어요?';
 const meeting = '새로운 친구를 만나고 싶어요';
 const bored = '나 지금 심심해요';
 const group = '주말 동네 식사 모임';
@@ -29,21 +29,42 @@ async function runHomeNavigation({ browser, apiPort, button, heading, text, visi
   }
 
   await Promise.all([login(author, '김서윤'), login(viewer, '지우로 시작하기'), login(desktop, '이준호')]);
+  await link(author, /^사람·활동 통합 검색/).click();
+  await visible(heading(author, '사람·활동 통합 검색'));
+  const unified = author.getByRole('textbox', { name: '무엇을 찾고 있나요?' });
+  await unified.fill('지우');
+  await unified.press('Enter');
+  await visible(text(author, '지우'));
+  await button(author, '지우님과 알아가기').click();
+  await link(author, '함께할 프로그램 추천').click();
+  await author.waitForURL('**/joint-experience?**');
+  await author.goBack();
+  assert.equal(await unified.inputValue(), '지우');
+  await unified.fill('결과가 없는 테스트 검색');
+  await unified.press('Enter');
+  await visible(text(author, '이 조건에 맞는 결과가 없어요'));
+  await visible(button(author, '희망 활동 남기기'));
+  await author.goBack();
+  await visible(heading(author, home));
   for (const [page, cta, screenshot] of [
     [author, '스토리 올리기', '01-friend-home-i-light'],
     [viewer, '가까운 친구 지도 열기', '02-friend-home-e-dark'],
   ]) {
-    await visible(link(page, cta));
-    await visible(link(page, /받은 그룹 초대/));
-    await visible(link(page, /받은 번개약속/));
-    assert.equal(await button(page, '추천 조건 설정').count(), 0);
+    assert.equal(await link(page, /받은 그룹 초대/).count(), 0);
+    assert.equal(await link(page, /받은 번개약속/).count(), 0);
     await shot(page, screenshot);
+    await button(page, '동네 소식과 지도').click();
+    await visible(link(page, cta));
   }
-  for (const title of ['받은 그룹 초대', '받은 번개약속']) {
-    await link(author, new RegExp(title)).click();
-    await visible(heading(author, title));
-    await author.goBack();
-    await visible(heading(author, home));
+  for (const [tab, tabHeading, title] of [
+    ['/connections', '친구', '받은 그룹 초대'],
+    ['/meetings', '내 일정', '받은 번개약속'],
+  ]) {
+    await open(desktop, tab, heading(desktop, tabHeading));
+    await link(desktop, new RegExp(title)).click();
+    await visible(heading(desktop, title));
+    await desktop.goBack();
+    await visible(heading(desktop, tabHeading));
   }
 
   await link(author, '스토리 올리기').click();
@@ -81,6 +102,7 @@ async function runHomeNavigation({ browser, apiPort, button, heading, text, visi
   await visible(text(author, '현재 스토리'));
 
   await open(viewer, '/', heading(viewer, home));
+  await button(viewer, '동네 소식과 지도').click();
   await button(viewer, '함께할 활동 검색').focus();
   await viewer.keyboard.press('Enter');
   const field = viewer.getByRole('textbox', { name: '함께할 활동 검색', exact: true });
@@ -104,7 +126,8 @@ async function runHomeNavigation({ browser, apiPort, button, heading, text, visi
   };
   await open(desktop, '/settings?section=social', heading(desktop, '친구 모드'));
   await setMode(desktop, '먼저 다가가고 싶어요.');
-  await open(desktop, '/', link(desktop, '가까운 친구 지도 열기'));
+  await open(desktop, '/', button(desktop, '동네 소식과 지도'));
+  await button(desktop, '동네 소식과 지도').click();
   await link(desktop, '모집 중인 그룹 보기').click();
   await desktop.waitForURL('**/group-discovery');
   await visible(heading(desktop, '모집 중인 그룹'));

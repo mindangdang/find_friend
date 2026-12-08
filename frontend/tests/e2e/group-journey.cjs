@@ -328,7 +328,7 @@ async function runGroupJourney({ browser, apiPort, base, button, heading, text, 
       await a.waitForURL('**/lightning/*');
       const lightningRoute = new URL(a.url()).pathname;
       await open(c, lightningRoute, text(c, '열 수 없는 번개약속이에요'));
-      await open(b, '/', heading(b, '오늘 누구와 무엇을 할까요?'));
+      await open(b, '/meetings', heading(b, '내 일정'));
       await b.getByRole('link', { name: /받은 번개약속/ }).click();
       await visible(heading(b, '받은 번개약속'));
       await b.getByRole('link', { name: /커피.*망원한강공원/ }).and(b.locator(`a[href="${lightningRoute}"]`)).click();
