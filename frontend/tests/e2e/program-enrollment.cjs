@@ -2,11 +2,11 @@ const assert = require('node:assert/strict');
 const { execFileSync } = require('node:child_process');
 
 const db = (...args) => execFileSync(process.execPath,
-  [require.resolve('../integration/experience-v81.mjs'), ...args], { encoding: 'utf8' }).trim();
+  [require.resolve('../integration/program-enrollment.mjs'), ...args], { encoding: 'utf8' }).trim();
 const seoul = (value) => new Date(Date.parse(value) + 9 * 3_600_000).toISOString().slice(0, 16).replace('T', ' ');
 const field = (page, label) => page.getByRole('textbox', { name: label, exact: true });
 
-async function runV81Scenarios({ browser, apiPort, button, heading, text, visible, open, shot }) {
+async function runProgramEnrollment({ browser, apiPort, button, heading, text, visible, open, shot }) {
   const trial = JSON.parse(db('browser-setup'));
   const route = '/experiences/' + trial.id;
   const ops = '/experience-operations/' + trial.id;
@@ -148,10 +148,10 @@ async function runV81Scenarios({ browser, apiPort, button, heading, text, visibl
     await button(visitor, '상대와 별개로 이 반에 신청').click();
     await visible(heading(visitor, '결제 확인 대기'));
     assert.deepEqual(errors, []);
-    console.log('PASS V8.1 공개 상세, 로그인 복귀, 독립 신청, 사전·사후 상호 선택, 운영자 참석, 후속 반 편성·수납·철회·환불·독립 재신청');
+    console.log('Browser passed · 공개 상세, 로그인 복귀, 독립 신청, 사전·사후 상호 선택, 운영자 참석, 후속 반 편성·수납·철회·환불·독립 재신청');
   } finally {
     db('browser-clock', 'reset');
   }
 }
 
-module.exports = { runV81Scenarios };
+module.exports = { runProgramEnrollment };

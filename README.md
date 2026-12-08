@@ -56,7 +56,7 @@ V5.1의 기본 로컬 DB가 있는 경우 기존 스택을 사용합니다. 이�
 ## 체험과 테스트
 
 - [직접 체험](docs/SCENARIOS.md#v83-사람에서-프로그램으로) · 추천, 공동 참여, 가입 전 탐색, 공급자 기록
-- [테스트 실행과 결과 확인](docs/TESTING.md#v83-출시-흐름) · 격리 DB, Chromium, 검색 벤치마크
+- [테스트 실행과 결과 확인](docs/TESTING.md#기능별-회귀-검사) · 격리 DB, Chromium, 검색 벤치마크
 - [파일럿 운영 안내](docs/PILOT_OPERATIONS.md) · 운영자 권한, 참여·수납·환불, 신규 고객 기록
 - [V8.3 구현과 검증 결과](docs/V8.3_REPORT.md) · 검색 개선, 호환성, 출시 준비
 - [이전 버전과 업그레이드](docs/RELEASES.md)
@@ -65,10 +65,12 @@ V5.1의 기본 로컬 DB가 있는 경우 기존 스택을 사용합니다. 이�
 npm run lint
 npm run typecheck
 npm test
-npm run test:backend
+npm run test:ai-gateway
+npm run test:db
+npm run test:e2e
 ```
 
-공동 참여와 공급자 권한은 별도 로컬 스택에서 `npm run test:scenarios:v83 -- db`로 검사합니다. 임시 스택에 연결한 Expo 웹은 `npm run test:scenarios:v83 -- browser`로 확인합니다.
+DB와 Chromium 검사는 각각 임시 Supabase를 시작합니다. Chromium 설치와 기능별 선택 실행은 [테스트 안내](docs/TESTING.md#로컬-db와-브라우저에서-확인)를 참고하세요.
 
 ## 저장소 구성
 

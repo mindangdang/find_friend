@@ -38,6 +38,6 @@
 
 ## 검증
 
-- `npm run test:unit -- --runTestsByPath tests/unit/v7-market.test.ts`에서 공개 URL과 응답 검증을 확인한다.
+- `npm run test:unit -- --runTestsByPath tests/unit/public-experiences.test.ts`에서 공개 URL과 응답 검증을 확인한다.
 - 임시 Supabase에 마이그레이션을 적용한 뒤 `frontend/tests/integration/fixtures.sql`, `frontend/tests/integration/v7-market.sql`을 순서대로 실행한다. 운영 접근, 기본 빈 화면, 소규모 집계 억제, 공유 집계 모양, 동의 철회, 고정 실험군, 분석 중복과 계정별 희망 활동 분리를 검사한다.
 - 비로그인 브라우저에서 `/try-together`를 열어 서비스 안내, 공개 조건, 공유 주소, 가입 복귀를 확인한다. 운영 설정 변경과 가입 경로 검증은 임시 로컬 스택에서 진행한다.

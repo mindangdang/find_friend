@@ -63,13 +63,13 @@ const schedule = (user, draft) => {
   const first = ops(user, draft, 'ops_session', { startsAt: date(12), endsAt: date(13), agenda: '클라이밍 입문' });
   return ops(user, first, 'ops_session', { startsAt: date(36), endsAt: date(37), agenda: '발 디딤 연습' });
 };
-const fixture = readFileSync(new URL('v7-fixtures.sql', import.meta.url), 'utf8');
+const fixture = readFileSync(new URL('meeting-proposal-fixtures.sql', import.meta.url), 'utf8');
 psql(`begin; ${guard} ${fixture} commit;`);
 if (mode === 'benchmark-search') {
   const size = Number(process.env.DONGNE_BENCH_SIZE ?? 245);
   const density = process.argv.includes('--density');
   assert.ok([245, 1000, 10000].includes(size));
-  const scale = readFileSync(new URL('v82-benchmark-fixtures.sql', import.meta.url), 'utf8');
+  const scale = readFileSync(new URL('people-search-benchmark-fixtures.sql', import.meta.url), 'utf8');
   const previous = (filename, name) => {
     const sql = readFileSync(new URL('../../../infrastructure/supabase/migrations/' + filename, import.meta.url), 'utf8');
     const start = sql.indexOf('function ' + name + '(');
@@ -135,7 +135,7 @@ if (mode === 'benchmark-search') {
   process.exit(0);
 }
 if (mode === 'benchmark-scaled') {
-  const scale = readFileSync(new URL('v82-benchmark-fixtures.sql', import.meta.url), 'utf8');
+  const scale = readFileSync(new URL('people-search-benchmark-fixtures.sql', import.meta.url), 'utf8');
   psql(`begin; ${guard} ${scale} commit;`);
 }
 

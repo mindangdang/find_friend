@@ -1,12 +1,12 @@
 const assert = require('node:assert/strict');
 const { execFileSync } = require('node:child_process');
 
-const dbTool = 'frontend/tests/integration/v7-db.mjs';
+const dbTool = 'frontend/tests/integration/meeting-proposals.mjs';
 const setup = (...args) => execFileSync(process.execPath, [dbTool, ...args], { stdio: 'inherit' });
 const position = { latitude: 37.5539, longitude: 126.8959, accuracy: 7 };
 const coffee = '커피 한잔';
 
-async function runV7Scenarios({ browser, apiPort, button, heading, text, visible, open, shot }) {
+async function runMeetingProposals({ browser, apiPort, button, heading, text, visible, open, shot }) {
   setup('browser-fixtures');
   const day = Date.parse(new Date(Date.now() + 33 * 3_600_000).toISOString().slice(0, 10) + 'T04:00:00.000Z');
   const starts = new Date(day).toISOString();
@@ -38,7 +38,7 @@ async function runV7Scenarios({ browser, apiPort, button, heading, text, visible
       await visible(heading(page, '오늘 누구와 무엇을 할까요?'));
       await visible(heading(page, '지금 모집 중'));
     } catch (error) {
-      console.error('V7 signed-in home unavailable', {
+      console.error('Signed-in home unavailable', {
         path: new URL(page.url()).pathname, statuses: [...statuses],
       });
       throw error;
@@ -145,11 +145,11 @@ async function runV7Scenarios({ browser, apiPort, button, heading, text, visible
     await applicant.waitForURL(/\/group\/[\da-f-]+$/u, { timeout: 30000 });
     await open(host, '/connections', text(host, '이준호'));
     assert.deepEqual(failures, []);
-    console.log('V7 browser passed · public entry, people and activity discovery, story, proposal, three-party consent, GPS, verified friends and a new group.');
+    console.log('Browser passed · public entry, people and activity discovery, story, proposal, three-party consent, GPS, verified friends and a new group.');
   } finally {
     if (clockChanged) setup('browser-clock', 'reset');
     if (proposalId) setup('browser-cleanup', proposalId);
   }
 }
 
-module.exports = { runV7Scenarios };
+module.exports = { runMeetingProposals };

@@ -1,5 +1,5 @@
 const assert = require('node:assert/strict');
-const { prepare } = require('./recruitment-v621.cjs');
+const { prepareRecruitment } = require('./group-recruitment.cjs');
 
 const home = '오늘 누구와 무엇을 할까요?';
 const meeting = '새로운 친구를 만나고 싶어요';
@@ -8,8 +8,8 @@ const group = '주말 동네 식사 모임';
 const storyRpc = '**/rest/v1/rpc/social_story';
 const link = (page, name) => page.getByRole('link', { name, exact: typeof name === 'string' }).first();
 
-async function runNavigationScenarios({ browser, apiPort, button, heading, text, visible, open, login, shot }) {
-  await prepare(apiPort);
+async function runHomeNavigation({ browser, apiPort, button, heading, text, visible, open, login, shot }) {
+  await prepareRecruitment(apiPort);
   const [author, viewer, desktop] = await Promise.all([
     browser.newPage({ viewport: { width: 360, height: 820 }, isMobile: true, hasTouch: true, colorScheme: 'light' }),
     browser.newPage({ viewport: { width: 390, height: 820 }, isMobile: true, hasTouch: true, colorScheme: 'dark' }),
@@ -150,7 +150,7 @@ async function runNavigationScenarios({ browser, apiPort, button, heading, text,
   await button(desktop, '지난 약속').click();
   await visible(desktop.getByRole('button', { name: '지난 약속', exact: true, pressed: true }));
   assert.deepEqual(errors, []);
-  console.log('V6.2.2 browser passed home, inboxes, stories, failure retry, search history, E/I recruitment and appointments.');
+  console.log('Browser passed home, inboxes, stories, failure retry, search history, E/I recruitment and appointments.');
 }
 
-module.exports = { runNavigationScenarios };
+module.exports = { runHomeNavigation };

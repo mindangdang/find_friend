@@ -132,34 +132,34 @@ test('로컬 Supabase 정책과 가입부터 환불까지의 흐름', { timeout:
     database(readFileSync(new URL('./discovery.sql', import.meta.url), 'utf8'));
   });
 
-  await t.test('V6.1 생활 패턴, 스토리, 위시리스트, 지인 차단과 초대 갱신', () => {
-    database(readFileSync(new URL('./social-v61.sql', import.meta.url), 'utf8'));
+  await t.test('생활 패턴, 스토리, 위시리스트, 지인 차단과 초대 갱신', () => {
+    database(readFileSync(new URL('./social-privacy.sql', import.meta.url), 'utf8'));
   });
 
-  await t.test('V6.2 활동 카탈로그, 동의어와 운영 권한', () => {
+  await t.test('활동 카탈로그, 동의어와 운영 권한', () => {
     database(readFileSync(new URL('./intent-catalog.sql', import.meta.url), 'utf8'));
   });
 
-  await t.test('V6.2 복수 만남 의사, 탐색과 그룹 수락 조건', () => {
-    database(readFileSync(new URL('./intent-v62.sql', import.meta.url), 'utf8'));
+  await t.test('복수 만남 의사, 탐색과 그룹 수락 조건', () => {
+    database(readFileSync(new URL('./meeting-intents.sql', import.meta.url), 'utf8'));
   });
 
-  await t.test('V6.2.1 상황 카드, 운영 권한과 계정별 활동 기록', () => {
-    database(readFileSync(new URL('./situations-v621.sql', import.meta.url), 'utf8'));
+  await t.test('상황 카드, 운영 권한과 계정별 활동 기록', () => {
+    database(readFileSync(new URL('./situation-cards.sql', import.meta.url), 'utf8'));
   });
 
-  await t.test('V6.2.1 그룹 공개, 신청, 참여와 기존 기록 보호', () => {
-    database(readFileSync(new URL('./recruitment-v621.sql', import.meta.url), 'utf8'));
+  await t.test('그룹 공개, 신청, 참여와 기존 기록 보호', () => {
+    database(readFileSync(new URL('./group-recruitment.sql', import.meta.url), 'utf8'));
   });
 
-  await t.test('V6.2.2 통합 스토리의 동의, 지도, 상태 변경과 데이터 보존', () => {
-    database(readFileSync(new URL('./navigation-v622.sql', import.meta.url), 'utf8'));
+  await t.test('통합 스토리의 동의, 지도, 상태 변경과 데이터 보존', () => {
+    database(readFileSync(new URL('./story-lifecycle.sql', import.meta.url), 'utf8'));
   });
 
-  await t.test('V6.2.1 동시 승인·직접 초대의 정원 예약', () =>
+  await t.test('동시 승인·직접 초대의 정원 예약', () =>
     verifyRecruitmentReservations({ database, seed, fixture, data, rpc, command }));
 
-  await t.test('V5 양방향 경계, 성별 및 만남 의사 공개 범위', async () => {
+  await t.test('양방향 경계, 성별 및 만남 의사 공개 범위', async () => {
     const lookup = async (body = {}, relationship = 'new') => (await data(rpc(reference, 'friend_discovery', relationship, body))).people;
     const pick = (people, slot) => people.find(({ id }) => id === fixture(slot));
     const setRoute = (minutes) => database(
@@ -203,7 +203,7 @@ test('로컬 Supabase 정책과 가입부터 환불까지의 흐름', { timeout:
     }
   });
 
-  await t.test('V5 지목 초대 E→E, 비공개 응답, 변경 후 재수락, 완료와 만료', async () => {
+  await t.test('지목 초대 E→E, 비공개 응답, 변경 후 재수락, 완료와 만료', async () => {
     const read = (actor, action, body) => data(rpc(actor, 'lightning_read', action, body));
     const write = (actor, action, body) => data(rpc(actor, 'lightning_write', action, body));
     const verified = '20000000-0000-4000-8000-000000000004';
@@ -700,7 +700,7 @@ test('로컬 Supabase 정책과 가입부터 환불까지의 흐름', { timeout:
       }
     });
 
-    await t.test('V4 위시리스트와 활동 추천의 공개 범위', async () => {
+    await t.test('위시리스트와 활동 추천의 공개 범위', async () => {
       const id = '40000000-0000-4000-8000-000000000010';
       const catalog = (actor, action, body) => data(rpc(actor, 'experience_catalog', action, body));
       const edit = (actor, action, body) => data(rpc(actor, 'experience_catalog_write', action, body));
@@ -730,7 +730,7 @@ test('로컬 Supabase 정책과 가입부터 환불까지의 흐름', { timeout:
       }
     });
 
-    await t.test('V4 검증된 기록, 비공개 재만남 응답과 그룹 준비', async () => {
+    await t.test('검증된 기록, 비공개 재만남 응답과 그룹 준비', async () => {
       const read = (actor, action, body) => data(rpc(actor, 'group_experience_read', action, body));
       const write = (actor, action, body) => data(rpc(actor, 'group_experience_write', action, body));
       await denied(rpc(outsider, 'group_experience_read', 'overview', { groupId }));
@@ -797,11 +797,11 @@ test('로컬 Supabase 정책과 가입부터 환불까지의 흐름', { timeout:
       }
     });
 
-    await t.test('V6.1 그룹 기록과 늦게 합류한 구성원의 접근 범위', () => {
+    await t.test('그룹 기록과 늦게 합류한 구성원의 접근 범위', () => {
       database(readFileSync(new URL('./group-journey.sql', import.meta.url), 'utf8'));
     });
 
-    await t.test('V4 추억 사진의 업로드, 비회원·차단 접근과 삭제', async () => {
+    await t.test('추억 사진의 업로드, 비회원·차단 접근과 삭제', async () => {
       const send = async (actor, search, bytes) => {
         const { session } = await data(actor.auth.getSession());
         return fetch(env.API_URL + '/functions/v1/memory-photos?' + new URLSearchParams(search), {
@@ -858,7 +858,7 @@ test('로컬 Supabase 정책과 가입부터 환불까지의 흐름', { timeout:
       assert.equal((await read(b, id)).status, 404);
     });
 
-    await t.test('V4 콘텐츠 수집 재시도, 검토와 만료', async () => {
+    await t.test('콘텐츠 수집 재시도, 검토와 만료', async () => {
       const op = (actor, action, body) => data(rpc(actor, 'content_operation', action, body));
       const write = (actor, action, body) => data(rpc(actor, 'content_operation_write', action, body));
       assert.equal((await op(outsider, 'access')).allowed, false);
@@ -929,7 +929,7 @@ test('로컬 Supabase 정책과 가입부터 환불까지의 흐름', { timeout:
         rollback;`), 'false:true\nfalse:false');
     });
 
-    await t.test('V5 경로 작업과 월간 분석의 권한 및 소표본 비공개', () => {
+    await t.test('경로 작업과 월간 분석의 권한 및 소표본 비공개', () => {
       const output = database(`
         begin;
         select has_function_privilege('authenticated','public.kakao_route_current(uuid,uuid,uuid,uuid)','execute')

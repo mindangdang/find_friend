@@ -1,9 +1,9 @@
 const assert = require('node:assert/strict');
 const { execFileSync } = require('node:child_process');
 
-async function runV82Scenarios({ browser, apiPort, button, heading, text, visible, open, shot }) {
+async function runSupplierDirectMeetings({ browser, apiPort, button, heading, text, visible, open, login, shot }) {
   const { id, title } = JSON.parse(execFileSync(process.execPath,
-    [require.resolve('../integration/hybrid-v82.mjs'), 'browser-setup'], { encoding: 'utf8' }));
+    [require.resolve('../integration/supplier-programs.mjs'), 'browser-setup'], { encoding: 'utf8' }));
   const program = '/experiences/' + id;
   const errors = [];
   const pageFor = async (width, colorScheme) => {
@@ -17,11 +17,6 @@ async function runV82Scenarios({ browser, apiPort, button, heading, text, visibl
   };
   const [visitor, provider, outsider] = await Promise.all([pageFor(360, 'light'), pageFor(1440, 'light'), pageFor(390, 'dark')]);
   const welcome = '오늘 누구와 무엇을 할까요?';
-  const login = async (page, name) => {
-    await open(page, '/onboarding?accounts=1', button(page, name));
-    await button(page, name).click();
-    await visible(heading(page, welcome));
-  };
   await open(visitor, program, heading(visitor, title));
   await visible(heading(visitor, '참가 현황'));
   assert.equal(await text(visitor, '김서윤').count(), 0);
@@ -54,7 +49,7 @@ async function runV82Scenarios({ browser, apiPort, button, heading, text, visibl
   await shot(visitor, 'person-mobile');
   await visitor.getByRole('link', { name: /둘이서 활동 제안/ }).click();
   await visible(heading(visitor, '김서윤님께 1:1 활동 제안'));
-  await visitor.getByLabel('활동 검색').fill('커피');
+  await visitor.getByRole('textbox', { name: '활동 검색', exact: true }).fill('커피');
   await button(visitor, '커피 한잔').click();
   const day = new Date(Date.now() + 48 * 3_600_000).toISOString().slice(0, 10);
   await visitor.getByLabel('약속 날짜 (YYYY-MM-DD)').fill(day);
@@ -88,7 +83,7 @@ async function runV82Scenarios({ browser, apiPort, button, heading, text, visibl
     }) }));
   }
   assert.deepEqual(errors, []);
-  console.log('V8.2 browser passed · public link, login return, scoped operations, settlement, people search and bilateral consent.');
+  console.log('Browser passed · public link, login return, scoped operations, settlement, people search and bilateral consent.');
 }
 
-module.exports = { runV82Scenarios };
+module.exports = { runSupplierDirectMeetings };

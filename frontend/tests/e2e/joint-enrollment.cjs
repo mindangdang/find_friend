@@ -1,9 +1,9 @@
 const assert = require('node:assert/strict');
 const { execFileSync } = require('node:child_process');
 
-async function runLaunchScenarios({ browser, apiPort, button, heading, text, visible, open, shot }) {
+async function runJointEnrollment({ browser, apiPort, button, heading, text, visible, open, shot }) {
   const { id, title } = JSON.parse(execFileSync(process.execPath,
-    [require.resolve('../integration/hybrid-v82.mjs'), 'browser-setup'], { encoding: 'utf8' }));
+    [require.resolve('../integration/supplier-programs.mjs'), 'browser-setup'], { encoding: 'utf8' }));
   const program = '/experiences/' + id;
   const welcome = '오늘 누구와 무엇을 할까요?';
   const errors = [];
@@ -123,4 +123,4 @@ async function runLaunchScenarios({ browser, apiPort, button, heading, text, vis
   console.log('PASS mobile login retry, public return and reload, new account, account switch, session expiry and bilateral consent');
 }
 
-module.exports = { runLaunchScenarios };
+module.exports = { runJointEnrollment };

@@ -17,7 +17,7 @@ assert.ok(apiPort && apiPort !== '54321' && dbPort && dbPort !== '54322', 'Use a
 const { DB_URL } = stackEnvironment({ workdir, apiPort, dbPort });
 const url = new URL(DB_URL);
 const sqlFile = (name) => readFileSync(new URL(name, import.meta.url), 'utf8');
-const fixture = sqlFile('v7-fixtures.sql');
+const fixture = sqlFile('meeting-proposal-fixtures.sql');
 const args = ['-X', '-qAt', '-v', 'ON_ERROR_STOP=1'];
 const env = { ...process.env, PGHOST: url.hostname, PGPORT: url.port, PGUSER: decodeURIComponent(url.username),
   PGPASSWORD: decodeURIComponent(url.password), PGDATABASE: url.pathname.slice(1) };
@@ -77,10 +77,10 @@ if (action === 'browser-clock') {
 } else if (browser) {
   run('begin;\n' + fixture + '\ncommit;');
 } else if (action === 'benchmark') {
-  console.log(run(`${guard}\nbegin;\n${fixture}\n${sqlFile('v7-performance.sql')}\nrollback;`));
+  console.log(run(`${guard}\nbegin;\n${fixture}\n${sqlFile('meeting-proposal-benchmark.sql')}\nrollback;`));
 } else {
-  for (const [file, setup] of [['v7-proposals.sql', fixture], ['stories-v7.sql', ''], ['v7-market.sql', '']]) {
-    const scenario = file === 'v7-market.sql'
+  for (const [file, setup] of [['meeting-proposals.sql', fixture], ['story-opportunities.sql', ''], ['public-experiences.sql', '']]) {
+    const scenario = file === 'public-experiences.sql'
       ? sqlFile(file).replace(/^begin;$/m, () => 'begin;\n' + sqlFile('fixtures.sql').replace(/^(begin|commit);$/gm, ''))
       : 'begin;\n' + setup + '\n' + sqlFile(file) + '\nrollback;';
     run(guard + '\n' + scenario);

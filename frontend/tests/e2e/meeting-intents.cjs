@@ -1,5 +1,4 @@
 const assert = require('node:assert/strict');
-const { resolve } = require('node:path');
 
 const authorName = '김서윤';
 const initialTitle = '함께 집중하는 카공';
@@ -12,7 +11,7 @@ const requestText = '저녁 먹거나 종이 공학 조립을 할 친구를 찾�
 const fallbackNote = '문장을 해석하지 못했습니다. 활동과 조건을 직접 입력해 주세요.';
 const reviewNote = '추천 초안에서 활동과 조건을 확인해 주세요.';
 
-async function runIntentScenarios({ browser, apiPort, screenshots, button, heading, text, visible, open, login, shot }) {
+async function runMeetingIntents({ browser, apiPort, button, heading, text, visible, open, login, shot }) {
   const viewer = await browser.newPage({
     viewport: { width: 360, height: 800 }, isMobile: true, hasTouch: true, colorScheme: 'light',
   });
@@ -253,20 +252,11 @@ async function runIntentScenarios({ browser, apiPort, screenshots, button, headi
     if (savedActivityPath) await clearWishlist();
 
     assert.deepEqual(errors, []);
-    console.log('V6.2 browser passed intent management, AI review, discovery, story and wishlist conversion.');
+    console.log('Browser passed intent management, AI review, discovery, story and wishlist conversion.');
   } catch (error) {
-    await Promise.all(pages.map((page, index) =>
-      page.screenshot({ path: resolve(screenshots, `failure-session-${index + 1}.png`) }).catch(() => undefined)));
-    for (const title of [wishlistTitle, storyTitle, secondTitle, revisedTitle, initialTitle]) {
-      if (intentWrites.some(({ action, body }) => action === 'save' && body?.input?.title === title)
-        && await text(author, title).isVisible()) {
-        await removeIntent(title).catch(() => undefined);
-      }
-    }
-    if (createdStory) await clearStory().catch(() => undefined);
-    if (savedActivityPath) await clearWishlist().catch(() => undefined);
+    if (errors.length) console.error(...new Set(errors));
     throw error;
   }
 }
 
-module.exports = { runIntentScenarios };
+module.exports = { runMeetingIntents };
