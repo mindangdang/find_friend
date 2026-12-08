@@ -35,6 +35,17 @@ npm run test:db -- meeting-proposals supplier-direct-meetings
 npm run test:e2e -- meeting-intents home-navigation
 ```
 
+## V9 활동과 참가자 교류
+
+```bash
+npm run test:db -- activity-connections joint-enrollment
+npm run test:e2e -- program-enrollment home-navigation
+```
+
+- `activity-connections`은 공개 인원과 범위, 공개 철회, 호감 메시지 수신·발송 제한, 같은 쌍의 반복 접근, 개인 대화 인가, 신고 근거, 차단, 공동 참여 거절과 독립 신청을 검증합니다. 끝의 `PASS activity-connections`를 확인합니다.
+- `program-enrollment`은 공개 웹에서 신청·수납·참석·후속 반을 확인합니다. `home-navigation`은 활동 중심 홈에서 검색·지도·스토리·내 활동을 다시 열 수 있는지 확인합니다.
+- [데모 A–K](SCENARIOS.md#v9-직접-체험)는 태권도, 산책, 카공과 여러 가상 계정의 상태를 실제 화면에서 비교합니다. 390px와 데스크톱에서 가격, 신청 상태, 정보판, 대화를 확인합니다.
+
 ## V8.4 체험 스택 확인
 
 ```bash
@@ -42,7 +53,7 @@ npm run demo
 npm run demo:status
 ```
 
-[체험 앱](http://localhost:8185)에서 정다은으로 태권도를 신청하고 웹을 종료한 뒤 다시 실행합니다. 같은 계정의 **내 일정**과 프로그램 상세에 신청 상태가 유지되면 통과입니다. 웹 종료 후 `npm run demo:reset`을 실행하면 체험 DB만 초기 시드로 돌아갑니다. [시나리오별 기대 결과](SCENARIOS.md#v84-직접-체험)
+[체험 앱](http://localhost:8185)에서 정다은으로 태권도를 신청하고 웹을 종료한 뒤 다시 실행합니다. 같은 계정의 **내 활동**과 프로그램 상세에 신청 상태가 유지되면 통과입니다. 웹 종료 후 `npm run demo:reset`을 실행하면 체험 DB만 초기 시드로 돌아갑니다. [시나리오별 기대 결과](SCENARIOS.md#v84-직접-체험)
 
 | V8.4에서 검사할 항목 | 명령과 통과 확인 |
 | --- | --- |
@@ -69,7 +80,7 @@ npm run test:e2e -- group-meetings activity-lightning contact-privacy group-recr
 | 스토리·지인 차단 | `social-groups` | `contact-privacy` · 스토리 미리보기·지도·프로필, 양방향 차단과 해제 |
 | 만남 의사 | `social-groups` | `meeting-intents` · 복수 의사, 자연어 초안과 수동 복구, 지도·목록, 스토리·위시리스트 전환 |
 | 상황 카드·그룹 모집 | `social-groups` | `group-recruitment` · 모집 조회, 신청·승인·초대 수락, 과거 기록, 차단 후 승인 거부. DB에서 동시 예약으로 정원을 확인합니다. |
-| 친구 홈·탭 이동 | `social-groups` | `home-navigation` · E/I 홈, 초대함, 스토리 교체·삭제, 실패 재시도, 키보드 검색과 뒤로가기, 역할 전환 |
+| 친구 홈·탭 이동 | `social-groups` | `home-navigation` · 활동 발견과 초대함, 스토리 교체·삭제, 실패 재시도, 키보드 검색과 뒤로가기, 역할 전환 |
 | 약속 제안·공개 체험 | `meeting-proposals` | `meeting-proposals` · 발견·스토리·공개 체험, 세 계정의 참여·동의·체크인, 확인된 친구와 그룹 만들기. DB에서 마지막 자리 경합과 공개 정책을 확인합니다. |
 | 프로그램 신청·후속 반 | `program-enrollment` | `program-enrollment` · 독립 신청, 참석 전후 상호 선택, 진행자 참석 확인, 후속 반, 개별 수납·철회·환불·재신청 |
 | 공급자·참가자 탐색·1:1 | `supplier-direct-meetings` | `supplier-direct-meetings` · 범위별 운영 권한, 수납, 참가자 찾기, 1:1 쌍방 동의. DB에서 교차 접근, 권한 회수, 집계와 확인된 관계를 확인합니다. |

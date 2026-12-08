@@ -21,6 +21,8 @@ export function DiscoveryPreview({ id, scope, open }: { id: string; scope: 'prog
       queryClient.setQueryData(key, value);
       await Promise.all([
         queryClient.invalidateQueries({ queryKey: [uid, 'v82_people'] }),
+        queryClient.resetQueries({ queryKey: [uid, 'activity_connections'] }),
+        queryClient.invalidateQueries({ queryKey: [uid, 'activity_card_facts'] }),
         queryClient.invalidateQueries({ queryKey: [uid, scope === 'program' ? 'v82_program_summary' : 'community_activity_summary', id] }),
       ]);
     },

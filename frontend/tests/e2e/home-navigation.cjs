@@ -1,7 +1,7 @@
 const assert = require('node:assert/strict');
 const { prepareRecruitment } = require('./group-recruitment.cjs');
 
-const home = '오늘은 뭐 하고 싶어요?';
+const home = '이번 주엔 뭐 해볼까요?';
 const meeting = '새로운 친구를 만나고 싶어요';
 const bored = '나 지금 심심해요';
 const group = '주말 동네 식사 모임';
@@ -29,11 +29,11 @@ async function runHomeNavigation({ browser, apiPort, button, heading, text, visi
   }
 
   await Promise.all([login(author, '김서윤'), login(viewer, '지우로 시작하기'), login(desktop, '이준호')]);
-  await link(author, /^사람·활동 통합 검색/).click();
+  await link(author, /^활동과 모임 검색/).click();
   await visible(heading(author, '사람·활동 통합 검색'));
   const unified = author.getByRole('textbox', { name: '무엇을 찾고 있나요?' });
   await unified.fill('지우');
-  await unified.press('Enter');
+  await button(author, '검색').click();
   await visible(text(author, '지우'));
   await button(author, '지우님과 알아가기').click();
   await link(author, '함께할 프로그램 추천').click();
@@ -58,7 +58,7 @@ async function runHomeNavigation({ browser, apiPort, button, heading, text, visi
   }
   for (const [tab, tabHeading, title] of [
     ['/connections', '친구', '받은 그룹 초대'],
-    ['/meetings', '내 일정', '받은 번개약속'],
+    ['/meetings', '내 활동', '받은 번개약속'],
   ]) {
     await open(desktop, tab, heading(desktop, tabHeading));
     await link(desktop, new RegExp(title)).click();
@@ -169,7 +169,7 @@ async function runHomeNavigation({ browser, apiPort, button, heading, text, visi
   await open(desktop, '/connections', heading(desktop, '친구'));
   await link(desktop, '내 그룹과 Journey').click();
   await visible(heading(desktop, '내 그룹'));
-  await open(desktop, '/meetings', heading(desktop, '내 일정'));
+  await open(desktop, '/meetings', heading(desktop, '내 활동'));
   await button(desktop, '지난 약속').click();
   await visible(desktop.getByRole('button', { name: '지난 약속', exact: true, pressed: true }));
   assert.deepEqual(errors, []);

@@ -15,6 +15,7 @@ const database = {
   'program-enrollment': [integration + 'program-enrollment.mjs'],
   'supplier-direct-meetings': [integration + 'supplier-programs.mjs'],
   'joint-enrollment': [integration + 'supplier-programs.mjs', 'joint-business'],
+  'activity-connections': [integration + 'supplier-programs.mjs', 'activity-connections'],
 };
 const benchmarks = {
   proposals: [integration + 'meeting-proposals.mjs', 'benchmark'],

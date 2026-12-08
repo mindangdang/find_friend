@@ -37,7 +37,7 @@ with personas(slot,nickname,age,gender,region,activity,interest,bio) as (values
   (17,'유하람',25,'남성','마포구','pet-walk','walk','저녁 바람이 좋은 날에만 짧게 걸어요. 동네 맛집 지도도 조금씩 만들고 있어요.'),
   (18,'도해원',30,'여성','서대문구','pottery','photo','흙을 만지는 시간이 제일 좋아요. 개인 약속은 기존에 만난 친구와만 잡아요.'),
   (19,'박서빈',23,'남성','마포구','exhibition','show','작은 전시를 보고 난 뒤 전시장 근처에서 커피 마시는 걸 좋아해요.'),
-  (20,'신민재',31,'남성','서대문구','tennis','run','업무가 일찍 끝나는 금요일이면 테니스 연습을 해요. 입문자와 랠리하면 더 재밌어요.')
+  (20,'신민재',34,'남성','서대문구','tennis','run','업무가 일찍 끝나는 금요일이면 테니스 연습을 해요. 입문자와 랠리하면 더 재밌어요.')
 )
 select *, pg_temp.demo_id('10',slot) uid from personas
 union all

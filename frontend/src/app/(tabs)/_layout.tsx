@@ -11,8 +11,8 @@ type Destination = { name: string; label: string; icon: IconName };
 
 const tabs: Destination[] = [
   { name: 'index', label: '발견', icon: 'search' },
-  { name: 'activities', label: '활동', icon: 'compass' },
-  { name: 'meetings', label: '내 일정', icon: 'calendar' },
+  { name: 'meetings', label: '내 활동', icon: 'calendar' },
+  { name: 'conversations', label: '대화', icon: 'message-circle' },
   { name: 'connections', label: '친구', icon: 'users' },
   { name: 'me', label: '내 정보', icon: 'user' },
 ];
@@ -34,6 +34,7 @@ export default function TabLayout() {
     tabBarItemStyle: styles.item, tabBarLabelStyle: styles.label, tabBarLabelPosition: 'below-icon',
     tabBarBackground: () => <GlassSurface pointerEvents="none" style={StyleSheet.absoluteFill} />,
   }} safeAreaInsets={{ bottom: 0 }}>
+    <Tabs.Screen name="activities" options={{ href: null }} />
     {tabs.map((tab) => <Tabs.Screen key={tab.name} name={tab.name} options={{
       title: tab.label,
       tabBarAccessibilityLabel: tab.label,

@@ -2,6 +2,7 @@ import { useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { Brand, Card, Choice, Empty, ErrorText, Heading, Icon, NavRow, Row, Screen, Skeleton, T, useColors } from '@/components/ui';
+import { useActivityFacts } from '@/features/activity-connections/api';
 import { getLocalAiOrigin } from '@/features/ai/config';
 import { useIntentCatalog } from '@/features/meeting-intents/api';
 import { useApp, useData } from '@/lib/api';
@@ -26,6 +27,8 @@ export default function ProgramCatalog({ mode = 'public' }: { mode?: 'public' | 
     return program.available && interests.some((item) => program.title.includes(item)
       || [details?.label, ...(details?.aliases ?? [])].some((name) => name?.includes(item)));
   }) : programs;
+  const facts = useActivityFacts(related.map(({ id }) => id));
+  const byId = new Map(facts.data?.map((item) => [item.id, item]));
   const browse = mode === 'public';
   const browseActivities = mode === 'activities';
   return <Screen header={!browse} tabbed={!browse} location={self.data?.region} pageWidth={860}>
@@ -53,7 +56,7 @@ export default function ProgramCatalog({ mode = 'public' }: { mode?: 'public' | 
       {!uid && <NavRow href="/onboarding" title="가입하고 희망 활동 남기기" icon="arrow-right" />}
     </Empty>}
     <View style={styles.programs}>
-      {related.map((program) => <View style={styles.tile} key={program.id}><ProgramRow program={program} /></View>)}
+      {related.map((program) => <View style={styles.tile} key={program.id}><ProgramRow program={program} facts={byId.get(program.id)} /></View>)}
     </View>
     {!browse && <Card>
       <Icon name="users" />

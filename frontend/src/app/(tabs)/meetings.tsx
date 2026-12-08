@@ -37,7 +37,7 @@ export default function Meetings() {
   const pending = proposalSection ? proposals.isPending : regular.isPending || lightning.isPending || proposals.isPending;
   const error = proposalSection ? proposals.error : regular.error ?? lightning.error ?? proposals.error;
   return <Screen location={self.data?.region}>
-    <Heading title="내 일정" />
+    <Heading title="내 활동" />
     {!section && <>
       <NavRow href="/joint-requests" title="공동 참여 제안" icon="users" />
       <NavRow href="/friend-invites?kind=lightning" title="받은 번개약속" icon="zap" />

@@ -2,6 +2,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useLocalSearchParams } from 'expo-router';
 import { useEffect, useState } from 'react';
 import { Button, Card, Choice, Empty, ErrorText, Field, Heading, NavRow, Row, Screen, Skeleton, T } from '@/components/ui';
+import { useActivityFacts } from '@/features/activity-connections/api';
 import { useProgramCatalog } from '@/features/experience-programs/api';
 import { experienceHref } from '@/features/experience-programs/contract';
 import { ProgramRow } from '@/features/experience-programs/ProgramCard';
@@ -16,7 +17,7 @@ import { observeDiscoverySearch } from '@/lib/product-observation';
 import { matchesTime, rankLocalPrograms, searchIntent, type When } from './search';
 
 const times = { any: '모든 시간', today: '오늘', evening: '저녁', weekend: '주말', todayEvening: '오늘 저녁' } as const;
-const sections = { all: '전체', people: '사람', activities: '활동', groups: '모임', programs: '프로그램', venues: '시설' } as const;
+const sections = { all: '전체', activities: '활동', groups: '모임', programs: '프로그램', venues: '시설', people: '사람' } as const;
 type Section = keyof typeof sections;
 const wrap = { flexWrap: 'wrap', gap: 8 } as const;
 
@@ -33,6 +34,7 @@ function SearchResults({ initial, uid }: { initial: string; uid: string }) {
   const [query, setQuery] = useState(initial);
   const [searched, setSearched] = useState(Boolean(initial));
   const [area, setArea] = useState('');
+  const [budget, setBudget] = useState<number>();
   const [chosenTime, setChosenTime] = useState<When>();
   const [section, setSection] = useState<Section>('all');
   const [recent, setRecent] = useState<string[]>([]);
@@ -72,11 +74,15 @@ function SearchResults({ initial, uid }: { initial: string; uid: string }) {
   }, searched && Boolean(intent.topic || region));
   const groups = useRecruitmentList(undefined, searched);
   const catalog = useProgramCatalog();
+  const inBudget = (price: number) => budget === undefined || price <= budget;
+  const facts = useActivityFacts((catalog.data ?? []).filter((program) => searched && inBudget(program.price)).map(({ id }) => id));
+  const byId = new Map(facts.data?.map((item) => [item.id, item]));
   const at = (candidate: string | null) => !region || activitySearchKey(candidate ?? '') === activitySearchKey(region);
   const matches = (values: string[]) => !intent.key || values.some((value) => activitySearchKey(value).includes(intent.key));
   const matchingPrograms = (catalog.data ?? []).filter((program) =>
-    at(program.region) && (intent.activityIds.has(program.activity) || matches([program.title, program.partnerName ?? ''])) &&
-    matchesTime(program.nextStartsAt ?? program.startsAt, when));
+    inBudget(program.price) && at(program.region) && (intent.activityIds.has(program.activity) || matches([program.title, program.partnerName ?? ''])) &&
+    (matchesTime(program.nextStartsAt ?? program.startsAt, when) ||
+      byId.get(program.id)?.upcoming.some((start) => matchesTime(start, when))));
   const openFirst = rankLocalPrograms(matchingPrograms, self.data?.region ?? '');
   const ordered = [...openFirst, ...matchingPrograms.filter((program) => !openFirst.includes(program))];
   const activities = ordered.filter((program) => program.format === 'DROP_IN');
@@ -110,6 +116,8 @@ function SearchResults({ initial, uid }: { initial: string; uid: string }) {
       <Row style={wrap}>
         {Boolean(self.data?.region) && <Choice label="내 생활권" active={region === self.data?.region}
           onPress={() => setArea(region === self.data?.region ? '' : self.data?.region ?? '')} />}
+        <Choice label="무료 활동" active={budget === 0} onPress={() => setBudget(budget === 0 ? undefined : 0)} />
+        <Choice label="2만원 이하" active={budget === 20000} onPress={() => setBudget(budget === 20000 ? undefined : 20000)} />
         {(Object.keys(times) as When[]).filter((time) => time !== 'todayEvening' || intent.when === time)
           .map((time) => <Choice key={time} label={times[time]} active={when === time} onPress={() => setChosenTime(time)} />)}
       </Row>
@@ -120,19 +128,15 @@ function SearchResults({ initial, uid }: { initial: string; uid: string }) {
       {noMatches && <Empty title="이 조건에 맞는 결과가 없어요" icon="search">
         {when !== 'any' && <Button label="다른 시간대 보기" variant="secondary" onPress={() => setChosenTime('any')} />}
         {Boolean(region) && <Button label="다른 생활권도 보기" variant="secondary" onPress={() => setArea('')} />}
+        {budget !== undefined && <Button label="참가비 조건 해제" variant="secondary" onPress={() => setBudget(undefined)} />}
         <NavRow href="/activities" title="공개된 활동 둘러보기" icon="compass" />
         <NavRow href="/connections" title="기존 친구에게 활동 제안" icon="users" />
       </Empty>}
       {noMatches && <WishForm key={query + ':' + region} region={region || self.data?.region || ''}
         suggestedActivity={intent.activityIds.size === 1 ? [...intent.activityIds][0] : undefined} />}
-      {(all || section === 'people') && foundPeople.length > 0 && <>
-        <Heading title="사람" />
-        {foundPeople.slice(0, all ? 3 : 30).map((person) => <PersonCard key={person.id} person={person} scope="global" />)}
-        <NavRow href={{ ...peopleHref(), params: { query: intent.topic, region } }} title="사람 검색에서 자세히 보기" icon="search" />
-      </>}
       {(all || section === 'activities') && activities.length > 0 && <>
         <Heading title="활동" />
-        {activities.slice(0, all ? 3 : undefined).map((program) => <ProgramRow key={program.id} program={program} />)}
+        {activities.slice(0, all ? 3 : undefined).map((program) => <ProgramRow key={program.id} program={program} facts={byId.get(program.id)} />)}
       </>}
       {(all || section === 'groups') && matchingGroups.length > 0 && <>
         <Heading title="모임" />
@@ -144,12 +148,17 @@ function SearchResults({ initial, uid }: { initial: string; uid: string }) {
         busy={groups.isFetchingNextPage} onPress={() => void groups.fetchNextPage()} />}
       {(all || section === 'programs') && programs.length > 0 && <>
         <Heading title="프로그램" />
-        {programs.slice(0, all ? 3 : undefined).map((program) => <ProgramRow key={program.id} program={program} />)}
+        {programs.slice(0, all ? 3 : undefined).map((program) => <ProgramRow key={program.id} program={program} facts={byId.get(program.id)} />)}
       </>}
       {(all || section === 'venues') && facilities.length > 0 && <>
         <Heading title="시설" />
         {facilities.slice(0, all ? 3 : undefined).map((event) => <NavRow key={event.partnerId} icon="map-pin"
           href={experienceHref(event.id)} title={event.partnerName ?? event.title} subtitle={event.region + ' · ' + event.title} />)}
+      </>}
+      {(all || section === 'people') && foundPeople.length > 0 && <>
+        <Heading title="사람" />
+        {foundPeople.slice(0, all ? 3 : 30).map((person) => <PersonCard key={person.id} person={person} scope="global" />)}
+        <NavRow href={{ ...peopleHref(), params: { query: intent.topic, region } }} title="사람 검색에서 자세히 보기" icon="search" />
       </>}
       {when !== 'any' && <T type="small">시간 조건은 일정이 공개된 활동과 프로그램에 적용돼요.</T>}
     </>}

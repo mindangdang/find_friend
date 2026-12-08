@@ -11,7 +11,8 @@ const request = z.object({
   mode: z.enum(jointModes), incoming: z.boolean(), peer: z.string(),
   state: z.enum(['PENDING', 'ACCEPTED', 'CONFIRMED', 'DECLINED', 'WITHDRAWN', 'UNAVAILABLE']),
 });
-const recommendation = z.object({ program: programCard, venue: z.string(), version: z.number(), reason: z.string() });
+const recommendation = z.object({ program: programCard, venue: z.string(), version: z.number(), reason: z.string(),
+  recipientRegistered: z.boolean().default(false) });
 
 export function useJointRecommendations(criteria: RpcBody, enabled: boolean) {
   const uid = useApp((state) => state.uid);

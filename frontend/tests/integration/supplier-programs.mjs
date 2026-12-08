@@ -150,6 +150,120 @@ try {
   const program = ops(2, schedule(2, create(2, gym.id)), 'ops_publish');
   if (mode === 'browser-setup') {
     console.log(JSON.stringify({ id: program.id, title, partner: gym.id }));
+  } else if (mode === 'activity-connections') {
+    const connection = (user, action, body) => call(user, 'activity_connections', action, body);
+    const joint = (user, action, body) => call(user, 'joint_experience', action, body);
+    const programAt = (hours, capacity = 10) => {
+      const draft = create(2, gym.id, 'IMMEDIATE', 0, { format: 'DROP_IN', capacity, closesAt: date(hours - 3) });
+      return ops(2, ops(2, draft, 'ops_session', {
+        startsAt: date(hours), endsAt: date(hours + 1), agenda: '가상 안내',
+      }), 'ops_publish');
+    };
+    const first = programAt(24);
+    const second = programAt(72, 2);
+    const third = programAt(96, 2);
+    const context = { scope: 'program', context: first.id };
+    const expose = (person, event, enabled = true) => call(person, 'discovery_preview', 'set',
+      { scope: 'program', id: event.id, enabled });
+    psql(`begin; ${guard}
+      create temporary table activity_test_users on commit drop as
+        select ('10000000-0000-4000-8000-'||lpad(n::text,12,'0'))::uuid id,n from generate_series(31,35) n;
+      insert into auth.users(id,aud,role) select id,'authenticated','authenticated' from activity_test_users;
+      insert into public.private_user_data(user_id,birth_date,terms_at,identity_at,face_at,status)
+        select id,current_date-interval '25 years',now(),now(),now(),'ACTIVE' from activity_test_users;
+      insert into public.profiles(user_id,nickname,gender,photo_path,bio,region)
+        select u.id,'교류 검사 '||u.n,p.gender,p.photo_path,p.bio,p.region from activity_test_users u
+        cross join public.profiles p where p.user_id=${literal(account(1))};
+      insert into public.identity_verifications(user_id,provider,reference,verified_at)
+        select u.id,'mock','activity-test-'||u.id,d.identity_at from activity_test_users u
+        join public.private_user_data d on d.user_id=u.id;
+      insert into public.face_verifications(user_id,provider,reference,verified_at,photo_path)
+        select u.id,'mock','activity-test-'||u.id,d.face_at,p.photo_path from activity_test_users u
+        join public.private_user_data d on d.user_id=u.id join public.profiles p on p.user_id=u.id;
+      commit;`);
+    for (const user of [1, 2, 3, 4, 31, 32, 33, 34, 35]) {
+      psql(`update public.private_user_data set birth_date=current_date-interval '25 years', age_tolerance=3
+        where user_id=${literal(account(user))};`);
+      people(user, 'save_settings', preferences);
+    }
+    for (const user of [2, 3, 4, 31, 32, 33, 34, 35]) {
+      assert.equal(ops(user, first, 'apply').membership.state, 'CONFIRMED');
+      assert.equal(ops(user, first, 'preview', { enabled: true }).membership.state, 'CONFIRMED');
+      if (user !== 35) assert.equal(expose(user, first), true);
+    }
+    for (const [event, participant] of [[second, 2], [third, 1]]) {
+      ops(participant, event, 'apply');
+      ops(participant, event, 'preview', { enabled: true });
+      expose(participant, event);
+    }
+    const anonymousFacts = sqlCall(0, null, `public.activity_card_facts(array[${literal(first.id)}::uuid])`);
+    assert.equal(anonymousFacts[0].confirmed, 8);
+    assert.equal(anonymousFacts[0].publicCount, 7);
+    assert.equal(anonymousFacts[0].ageDistribution, null);
+    assert.equal(anonymousFacts[0].peerMatch, false);
+    rejected(() => connection(0, 'board', context), /permission denied/);
+    rejected(() => psql('begin; set local role authenticated; select * from app_private.monthly_activity_connection_metrics; rollback;'), /permission denied/);
+    assert.equal(psql('select count(*) from app_private.monthly_activity_connection_metrics;'), '0');
+    const initial = connection(1, 'board', { ...context, minAge: 25, maxAge: 25 });
+    assert.equal(initial.people.length, 7);
+    assert.equal(initial.recommended.length, 4);
+    assert.ok(initial.people.every(({ id, age }) => id !== account(35) && age === 25));
+    assert.equal(connection(1, 'board', { ...context, maxAge: 23 }).people.length, 0);
+    assert.equal(connection(1, 'save', { ...context, peer: account(2), enabled: true }), true);
+    assert.deepEqual(connection(1, 'board', context).saved.map(({ id }) => id), [account(2)]);
+    rejected(() => connection(1, 'introduce', { ...context, peer: account(2), text: '검사용 질문' }), /보낼 수 없/);
+    for (const user of [1, 2, 3, 4, 31]) assert.equal(connection(user, 'set_settings', { enabled: true }), true);
+    assert.equal(connection(1, 'post', { ...context, text: '준비물이 있나요?' }), true);
+    const post = connection(2, 'conversation', context).posts[0];
+    assert.equal(post.role, '관심자');
+    assert.equal(query(1, 'detail', first.id).membership, null);
+
+    const intro = (user, target, room = context) => connection(user, 'introduce', { ...room, peer: account(target), text: '활동에 관한 메시지' });
+    const invitation = intro(1, 2);
+    const privateRoom = { scope: 'private', context: invitation.id };
+    rejected(() => connection(1, 'conversation', privateRoom), /열 수 없는/);
+    assert.equal(connection(2, 'accept', { id: invitation.id }).state, 'ACCEPTED');
+    rejected(() => connection(3, 'conversation', privateRoom), /열 수 없는/);
+    assert.equal(connection(2, 'post', { ...privateRoom, text: '당일에 인사해요.' }), true);
+    assert.equal(connection(1, 'conversation', privateRoom).posts.length, 1);
+    assert.equal(connection(2, 'conversation', context).posts.length, 1);
+    assert.equal(connection(1, 'report_post', { ...privateRoom, id: connection(1, 'conversation', privateRoom).posts[0].id,
+      text: '검사용 신고' }), true);
+    const report = psql(`select id from public.reports where reporter=${literal(account(1))} and reason='검사용 신고';`);
+    rejected(() => connection(1, 'report_evidence', { id: report }), /관리자/);
+    assert.equal(connection(30, 'report_evidence', { id: report }), '당일에 인사해요.');
+    rejected(() => intro(1, 2, { ...context, context: second.id }), /주고받은/);
+    rejected(() => intro(2, 1, { ...context, context: third.id }), /주고받은/);
+    expose(2, first, false);
+    rejected(() => connection(1, 'conversation', privateRoom), /열 수 없는/);
+    const afterWithdrawal = connection(1, 'board', context);
+    assert.equal(afterWithdrawal.saved.length, 0);
+    assert.equal(afterWithdrawal.publicCount, 6);
+    assert.equal(sqlCall(0, null, `public.activity_card_facts(array[${literal(first.id)}::uuid])`)[0].publicCount, 6);
+    const declined = intro(1, 3);
+    assert.equal(connection(3, 'decline', { id: declined.id }).state, 'DECLINED');
+    rejected(() => intro(1, 3), /주고받은/);
+    intro(1, 4);
+    rejected(() => intro(1, 31), /하루에 3개/);
+    for (const user of [31, 32]) intro(user, 2, { ...context, context: second.id });
+    rejected(() => intro(33, 2, { ...context, context: second.id }), /수신 한도/);
+    assert.equal(connection(2, 'block_post', { ...context, id: post.id }), true);
+    assert.equal(connection(2, 'conversation', context).posts.length, 0);
+
+    const jointOptions = { peer: account(2), cohort: second.id, version: second.version, scope: 'program', scopeId: second.id };
+    assert.equal(joint(3, 'recommend', jointOptions)[0].recipientRegistered, true);
+    rejected(() => joint(3, 'request', { ...jointOptions, mode: 'REQUIRED' }), /모집 상태/);
+    const decline = joint(3, 'request', { ...jointOptions, mode: 'PREFERRED' });
+    assert.equal(joint(2, 'decline', { id: decline.id }).state, 'DECLINED');
+    rejected(() => joint(3, 'request', { ...jointOptions, mode: 'PREFERRED' }), /이미 이 참가자에게/);
+    assert.equal(query(3, 'detail', second.id).membership, null);
+    const request = joint(4, 'request', { ...jointOptions, mode: 'PREFERRED' });
+    assert.equal(joint(2, 'accept', { id: request.id }).state, 'CONFIRMED');
+    assert.equal(joint(2, 'withdraw', { id: request.id }).state, 'WITHDRAWN');
+    assert.equal(query(2, 'detail', second.id).membership.state, 'CONFIRMED');
+    assert.equal(query(4, 'detail', second.id).membership.state, 'CONFIRMED');
+    assert.equal(psql('select count(*) from app_private.monthly_activity_connection_metrics;'), '0');
+    console.log('PASS 활동별 공개 철회, 비공개 대화, 한도, 동일 쌍 재접근, 신고 근거, 차단 및 독립 공동 참여');
   } else if (mode === 'joint-business') {
     const joint = (user, action, body) => call(user, 'joint_experience', action, body);
     const preview = (user, action, enabled) => call(user, 'discovery_preview', action, { scope: 'program', id: program.id, enabled });

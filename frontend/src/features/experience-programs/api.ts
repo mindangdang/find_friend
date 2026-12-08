@@ -51,7 +51,7 @@ export function useProgramCommand() {
     },
     onSuccess: async () => {
       const uid = useApp.getState().uid;
-      await Promise.all(['experience_programs', 'v82_people', 'v82_program_summary'].map((key) =>
+      await Promise.all(['experience_programs', 'v82_people', 'v82_program_summary', 'activity_connections', 'activity_card_facts'].map((key) =>
         queryClient.invalidateQueries({ queryKey: [uid, key] })));
     },
   });

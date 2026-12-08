@@ -56,7 +56,7 @@ async function main() {
   async function login(page, name, welcome) {
     await open(page, '/onboarding?accounts=1', button(page, name));
     await button(page, name).click();
-    await visible(heading(page, '오늘은 뭐 하고 싶어요?'));
+    await visible(heading(page, '이번 주엔 뭐 해볼까요?'));
     if (welcome === '가까운 동네 친구') {
       await button(page, '동네 소식과 지도').click();
       await page.getByRole('link', { name: '가까운 친구 지도 열기' }).click();

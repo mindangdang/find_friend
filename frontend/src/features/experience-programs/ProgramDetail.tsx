@@ -2,6 +2,8 @@ import * as Linking from 'expo-linking';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useEffect, useRef, useState } from 'react';
 import { Share, View } from 'react-native';
+import { useActivityFacts } from '@/features/activity-connections/api';
+import { ParticipantBoard } from '@/features/activity-connections/ParticipantBoard';
 import { Avatar } from '@/components/photos';
 import { Badge, Brand, Button, Card, Empty, ErrorText, Heading, NavRow, Row, Screen, Skeleton, T, useColors } from '@/components/ui';
 import { CompositionSummary, DiscoveryPreview } from '@/features/people-discovery/DiscoveryPreview';
@@ -32,6 +34,7 @@ function Details({ program, active, shared }: { program: Detail; active: boolean
   const [notice, setNotice] = useState('');
   const m = program.membership;
   const summary = useProgramSummary(program.id, true);
+  const activity = useActivityFacts([program.id]).data?.[0];
   const observed = useRef(false);
   const publicLink = !program.source && program.admission !== 'INVITE';
   useEffect(() => {
@@ -89,7 +92,7 @@ function Details({ program, active, shared }: { program: Detail; active: boolean
       <ProgramPhoto activity={program.activity} fixture={program.fixture} />
       <Heading title={program.title} subtitle={program.description} />
       <T type="h2">{money(program.price)}</T>
-      {nextStart ? <T>{sessionTime(nextStart)}</T> : null}
+      {nextStart ? <T>{sessionTime(nextStart)} · {program.venue}</T> : <T>{program.venue}</T>}
       <T>{admissionLabel[program.admission]}{program.partnerName ? ' · ' + program.partnerName : ''}</T>
       <T type="small" color={colors.textSecondary}>{programStatus(program)}</T>
       {main}
@@ -125,6 +128,29 @@ function Details({ program, active, shared }: { program: Detail; active: boolean
         <Button label="신청 유지" variant="ghost" onPress={() => setCancel(false)} />
       </> : <Button label="참가 취소" variant="ghost" onPress={() => setCancel(true)} />)}
     </Card>}
+    {summary.data && <Card>
+      <Heading title="참가 현황" subtitle="동네친구에서 확인한 참가 기록" />
+      <Row style={{ flexWrap: 'wrap' }}>
+        <Badge>현재 등록 {summary.data.currentMembers}명</Badge>
+        <Badge>확정 {summary.data.confirmed}명</Badge>
+        <Badge>미확정 신청 {summary.data.applicants}명</Badge>
+      </Row>
+      <T>최근 30일 활동 {summary.data.active30}명 / 현재 등록 {summary.data.currentMembers}명</T>
+      {activity && <T type="small">공개 동의 {activity.publicCount}명</T>}
+      <T type="small">진행자가 참석을 확인한 사람 {summary.data.attended}명</T>
+      <T>실제 참석 {summary.data.attendedBookings}건 / 유효 확정 예약 {summary.data.endedBookings}건</T>
+      <CompositionSummary ageDistribution={summary.data.ageDistribution} genderDistribution={summary.data.genderDistribution} />
+    </Card>}
+    <ErrorText error={summary.error} retry={() => void summary.refetch()} />
+    <ParticipantBoard scope="program" id={program.id} active={active} available={mayApply} />
+    {program.sessions.length > 1 && <Card>
+      <Heading title="다시 만날 수 있는 일정" />
+      <T>{['EXISTING', 'NEW_COHORT', 'FOLLOWUP'].includes(program.format) ? '같은 참가 명단으로 이어지는 기수' : '여러 회차로 진행하는 활동'}</T>
+      <T>등록 일정 {program.sessions.length}회{activity?.repeat ? ' · 같은 기수에 두 번 이상 참석 ' + activity.repeat + '명' : ''}</T>
+      <T type="small">회차별 실제 출석은 참석 후 확인해요.</T>
+      {activity?.nextConfirmed != null && <T>다음 일정의 참가 확정 명단 {activity.nextConfirmed}명</T>}
+      {activity?.upcoming.slice(0, 4).map((date) => <T key={date}>{sessionTime(date)}</T>)}
+    </Card>}
     {Boolean(program.announcement) && <Card><T type="h3">운영자 공지</T><T>{program.announcement}</T></Card>}
     {Boolean(program.partnerIntroduction) && <Card>
       <Heading title={program.partnerName ?? '프로그램 운영자'} />
@@ -153,23 +179,9 @@ function Details({ program, active, shared }: { program: Detail; active: boolean
       <T type="h3">안전 안내</T><T>{program.safety}</T>
       {active && <NavRow href="/settings" title="신고·차단과 안전 설정" icon="shield" />}
     </Card>
-    {summary.data && <Card>
-      <Heading title="참가 현황" />
-      <Row style={{ flexWrap: 'wrap' }}>
-        <Badge>현재 등록 {summary.data.currentMembers}명</Badge>
-        <Badge>확정 {summary.data.confirmed}명</Badge>
-        <Badge>미확정 신청 {summary.data.applicants}명</Badge>
-      </Row>
-      <T>최근 30일 활동 {summary.data.active30}명 / 현재 등록 {summary.data.currentMembers}명</T>
-      <T type="small">진행자가 참석을 확인한 사람 {summary.data.attended}명</T>
-      <T>실제 참석 {summary.data.attendedBookings}건 / 유효 확정 예약 {summary.data.endedBookings}건</T>
-      <CompositionSummary ageDistribution={summary.data.ageDistribution} genderDistribution={summary.data.genderDistribution} />
-    </Card>}
-    <Card>
-      <Heading title="공개에 동의한 참가자" />
-      {active && <NavRow href={peopleHref('program', program.id)} title="이 프로그램에서 사람 찾기" icon="users" />}
-      {!active ? <T>로그인하면 가입 전 공개에 동의한 참가자를 검색할 수 있어요.</T>
-        : program.people.length === 0 ? <T>현재 볼 수 있는 참가자가 없어요.</T> : program.people.map((person) => <View key={person.id} style={{ gap: 7 }}>
+    {active && m?.state === 'CONFIRMED' && m.preview && program.people.length > 0 && <Card>
+      <Heading title="참가자 간 사전 선택" />
+      {program.people.map((person) => <View key={person.id} style={{ gap: 7 }}>
           <Row><Avatar path={person.photo} name={person.nickname} size={46} />
             <View style={{ flex: 1 }}><T type="h3">{person.nickname}</T>{Boolean(person.bio) && <T>{person.bio}</T>}</View>
           </Row>
@@ -179,7 +191,7 @@ function Details({ program, active, shared }: { program: Detail; active: boolean
               variant="secondary" busy={change.isPending} onPress={() => action('before_choice', { peer: person.id, enabled: !person.selected })} />}
           <NavRow href={peopleHref('program', program.id, person.id)} title={person.nickname + '님과 알아가기'} icon="users" />
           {person.mutual && m?.preview && <T>이 체험은 각자 신청할 수 있어요. 두 사람의 참가가 각각 확정되면 같은 체험에 참여해요.</T>}
-        </View>)}
-    </Card>
+      </View>)}
+    </Card>}
   </Screen>;
 }

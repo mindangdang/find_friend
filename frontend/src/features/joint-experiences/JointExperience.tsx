@@ -48,7 +48,7 @@ export function JointExperience() {
         href={{ pathname: '/joint-experience', params: { peer: partner.id, cohort } }} />)}
       {partners.data?.length === 0 && <T>조건에 맞는 공개 프로필이 없어요.</T>}
     </Card> : null}
-    {selected && <Card>
+    {selected && !cohort && <Card>
       <Field label="최대 참가비 (원)" value={budget} onChangeText={setBudget} keyboardType="number-pad" maxLength={8} />
       <Field label="희망 생활권" value={region} onChangeText={setRegion} maxLength={60} />
       <Field label="가능한 첫 날짜 (YYYY-MM-DD)" value={from} onChangeText={setFrom} maxLength={10} />
@@ -63,16 +63,17 @@ export function JointExperience() {
     {selected && candidates.data?.length === 0 && <Empty title="조건에 맞는 모집이 없어요" icon="calendar">
       <NavRow href="/activities" title="다른 활동 보기" icon="compass" />
     </Empty>}
-    {candidates.data?.map(({ program, venue, version, reason }) => <Card key={program.id}>
+    {candidates.data?.map(({ program, venue, version, reason, recipientRegistered }) => <Card key={program.id}>
       <NavRow href={experienceHref(program.id)} title={program.title} icon="calendar"
         subtitle={(program.startsAt ? sessionTime(program.startsAt) + ' · ' : '') + venue + ' · ' + money(program.price)} />
       <T>{reason} 두 사람의 일정, 이동과 비용은 응답 전에 확인해 주세요.</T>
       {proposal === program.id ? <>
-        <Row style={{ flexWrap: 'wrap' }}>{jointModes.map((option) => <Choice key={option} label={modeLabel[option]}
-          active={mode === option} onPress={() => setMode(option)} />)}</Row>
-        <T type="small">{mode === 'REQUIRED' ? '두 사람의 참가 조건이 모두 충족돼야 확정돼요.' : '승인과 수납은 각자 진행해요.'}</T>
+        {!recipientRegistered && <Row style={{ flexWrap: 'wrap' }}>{jointModes.map((option) => <Choice key={option} label={modeLabel[option]}
+          active={mode === option} onPress={() => setMode(option)} />)}</Row>}
+        <T type="small">{recipientRegistered ? '내 신청 조건을 확인하고, 상대는 확정된 자리를 유지해요.' :
+          mode === 'REQUIRED' ? '두 사람의 참가 조건이 모두 충족돼야 확정돼요.' : '승인과 수납은 각자 진행해요.'}</T>
         <Button label="이 조건으로 공동 참여 제안" busy={write.isPending} onPress={() => write.mutate({
-          action: 'request', body: { ...context, cohort: program.id, version, mode },
+          action: 'request', body: { ...context, cohort: program.id, version, mode: recipientRegistered ? 'PREFERRED' : mode },
         }, { onSuccess: () => setProposal(undefined) })} />
       </> : <Button label="공동 참여 제안 준비" variant="secondary" onPress={() => { setProposal(program.id); write.reset(); }} />}
     </Card>)}

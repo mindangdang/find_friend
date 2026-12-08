@@ -1,3 +1,5 @@
+import { useState } from 'react';
+import { useActivityReportEvidence } from '@/features/activity-connections/api';
 import { Badge, Busy, Button, Card, Empty, ErrorText, Heading, Row, Screen, T } from '@/components/ui';
 import { useCommand, useData } from '@/lib/api';
 
@@ -14,6 +16,7 @@ export default function Moderation() {
         {!result.data.reports.length && !result.data.disputes.length && !result.data.noShows?.length && <Empty title="검토할 요청이 없어요" />}
         {result.data.reports.map((item) => <Card key={item.id}><Badge icon="flag">신고</Badge><T>{item.reason}</T>
           {item.storyEvidence ? <T type="small">{item.storyEvidence}</T> : null}
+          {item.storyEvidence ? null : <ActivityEvidence id={item.id} />}
           <Row style={{ flexWrap: 'wrap' }}>
             <Button label="검토 완료" variant="secondary" compact disabled={update.isPending} onPress={() => review('review_report', item.id, 'RESOLVED')} />
             <Button label="기각" variant="ghost" compact disabled={update.isPending} onPress={() => review('review_report', item.id, 'DISMISSED')} />
@@ -31,4 +34,14 @@ export default function Moderation() {
         </Card>)}
       </>}
   </Screen>;
+}
+
+function ActivityEvidence({ id }: { id: string }) {
+  const [show, setShow] = useState(false);
+  const evidence = useActivityReportEvidence(id, show);
+  return <>
+    <Button label={show ? '대화 증거 접기' : '활동 대화 증거 확인'} variant="ghost" compact onPress={() => setShow(!show)} />
+    {show && (evidence.isPending ? <Busy /> : evidence.error ? <ErrorText error={evidence.error} /> :
+      <T selectable type="small">{evidence.data ?? '첨부된 활동 대화가 없어요.'}</T>)}
+  </>;
 }

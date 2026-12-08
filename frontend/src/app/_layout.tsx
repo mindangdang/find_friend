@@ -29,7 +29,7 @@ function Routes() {
       event: '*', schema: 'public', table: 'chat_policy_revisions', filter: `viewer=eq.${uid}`,
     }, () => {
       useApp.getState().clear();
-      void Promise.all(['discovery_map', 'profile', 'groups', 'group_candidates', 'invites', 'notifications', 'chatPolicy', 'activity_detail', 'activity_feed', 'group_experience', 'memory_photos', 'story_peer', 'social_profile', 'social_wishlist', 'group_recruitment', 'story_discovery', 'story_photo', 'photo', 'v7_discovery', 'v7_proposal', 'v7_relationship', 'experience_programs', 'v82_people', 'v82_program_summary', 'joint_experience', 'discovery_preview', 'community_activity_summary'].map((action) =>
+      void Promise.all(['discovery_map', 'profile', 'groups', 'group_candidates', 'invites', 'notifications', 'chatPolicy', 'activity_detail', 'activity_feed', 'group_experience', 'memory_photos', 'story_peer', 'social_profile', 'social_wishlist', 'group_recruitment', 'story_discovery', 'story_photo', 'photo', 'v7_discovery', 'v7_proposal', 'v7_relationship', 'experience_programs', 'v82_people', 'v82_program_summary', 'joint_experience', 'discovery_preview', 'community_activity_summary', 'activity_connections', 'activity_card_facts'].map((action) =>
         queryClient.resetQueries({ queryKey: [uid, action] })));
     }).subscribe();
     return () => { void supabase.removeChannel(channel); };
@@ -45,6 +45,7 @@ function Routes() {
     <Stack.Screen name="onboarding" options={{ presentation: 'modal' }} />
     <Stack.Protected guard={checkingSession || Boolean(self.data?.active)} redirectTo="/onboarding">
       <Stack.Screen name="activity/[id]" />
+      <Stack.Screen name="activity-conversation/[id]" />
       <Stack.Screen name="activity-library" />
       <Stack.Screen name="people-and-activities" />
       <Stack.Screen name="experience-session/[id]" />

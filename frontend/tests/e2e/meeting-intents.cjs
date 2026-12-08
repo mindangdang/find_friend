@@ -148,7 +148,7 @@ async function runMeetingIntents({ browser, apiPort, button, heading, text, visi
     await shot(author, '02-multiple-intents-mobile-dark');
 
     async function findPublished(page) {
-      await open(page, '/', heading(page, '오늘은 뭐 하고 싶어요?'));
+      await open(page, '/', heading(page, '이번 주엔 뭐 해볼까요?'));
       await button(page, '동네 소식과 지도').click();
       await button(page, '함께할 활동 검색').focus();
       await page.keyboard.press('Enter');

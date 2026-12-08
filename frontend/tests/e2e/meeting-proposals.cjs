@@ -35,7 +35,7 @@ async function runMeetingProposals({ browser, apiPort, button, heading, text, vi
     page.on('response', record);
     try {
       await button(page, name).click();
-      await visible(heading(page, '오늘은 뭐 하고 싶어요?'));
+      await visible(heading(page, '이번 주엔 뭐 해볼까요?'));
       await visible(heading(page, '지금 참여할 수 있는 활동'));
     } catch (error) {
       console.error('Signed-in home unavailable', {
@@ -58,7 +58,7 @@ async function runMeetingProposals({ browser, apiPort, button, heading, text, vi
     await open(guest, '/try-together', heading(guest, '동네에서 같이 해보기'));
     await shot(guest, 'public');
     await Promise.all(actors.map((page, i) => login(page, ['지우로 시작하기', '김서윤', '이준호'][i])));
-    for (const label of ['발견', '활동', '내 일정', '친구', '내 정보']) {
+    for (const label of ['발견', '내 활동', '대화', '친구', '내 정보']) {
       await visible(host.getByRole('tab', { name: label, exact: true }).or(host.getByRole('link', { name: label, exact: true })).first());
     }
     await shot(host, 'discovery-360');

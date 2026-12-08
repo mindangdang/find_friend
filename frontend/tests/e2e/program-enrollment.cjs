@@ -43,6 +43,14 @@ async function runProgramEnrollment({ browser, apiPort, button, heading, text, v
     await button(visitor, '지우로 시작하기').click();
     await visitor.waitForURL('**' + route + '?source=share');
     await visible(text(visitor, '김서윤'));
+    await visitor.getByRole('link', { name: /참여 전 활동 대화/ }).click();
+    await visible(heading(visitor, '참여 전 활동 대화'));
+    const question = '처음 참여하는데 준비물이 있나요?';
+    await field(visitor, '메시지').fill(question);
+    await button(visitor, '보내기').click();
+    await visible(text(visitor, question));
+    await visible(text(visitor, '관심자'));
+    await visitor.goBack();
     await button(visitor, '체험 신청하기').click();
     await visible(heading(visitor, '참가 확정'));
     await button(visitor, '이 프로그램에 내 프로필 공개').click();
@@ -53,7 +61,7 @@ async function runProgramEnrollment({ browser, apiPort, button, heading, text, v
 
     await open(peer, '/onboarding?accounts=1', button(peer, '김서윤'));
     await button(peer, '김서윤').click();
-    await visible(heading(peer, '오늘은 뭐 하고 싶어요?'));
+    await visible(heading(peer, '이번 주엔 뭐 해볼까요?'));
     await open(peer, route, heading(peer, trial.title));
     await button(peer, '지우 함께하고 싶어요').click();
     await visible(text(peer, '서로 함께하고 싶어요'));
@@ -61,7 +69,7 @@ async function runProgramEnrollment({ browser, apiPort, button, heading, text, v
 
     await open(admin, '/onboarding?accounts=1', button(admin, '한여름'));
     await button(admin, '한여름').click();
-    await visible(heading(admin, '오늘은 뭐 하고 싶어요?'));
+    await visible(heading(admin, '이번 주엔 뭐 해볼까요?'));
     await open(admin, ops, heading(admin, trial.title));
     await button(admin, '모집 마감').click();
     await button(admin, '운영 변경 확정').click();

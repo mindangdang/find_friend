@@ -29,6 +29,14 @@ export function matchesTime(start: string | null, when: When, now = new Date()) 
   return hour >= 18 && hour < 23;
 }
 
+export function matchesThisWeekend(start: string | null, now = new Date()) {
+  if (!start || !matchesTime(start, 'weekend', now)) return false;
+  const current = localTime.formatToParts(now);
+  const weekday = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'].indexOf(current.find(({ type }) => type === 'weekday')?.value ?? '');
+  const sunday = Date.parse(calendarDay(current) + 'T00:00:00Z') + (6 - weekday) * 86_400_000;
+  return calendarDay(localTime.formatToParts(new Date(start))) <= new Date(sunday).toISOString().slice(0, 10);
+}
+
 const activityInterests: Record<string, string> = {
   'cafe-study': 'coffee', 'pet-walk': 'walk', walk: 'walk', running: 'run', climbing: 'run',
   taekwondo: 'run', tennis: 'run', exhibition: 'show', 'reading-club': 'book',
@@ -56,4 +64,21 @@ export function searchIntent(input: string, catalog?: IntentCatalog) {
     }) || activity.tags.some((tag) => activitySearchKey(tag) === key)
   )) ?? [];
   return { when, peerAge, key, topic, activityIds: new Set(activities.map((activity) => activity.id)) };
+}
+
+type ActivitySignals = { upcoming: string[]; repeat: number; peerMatch?: boolean; commonMatch?: boolean };
+
+export function rankActivityPrograms(programs: Program[], region: string, interests: string[],
+  facts: ReadonlyMap<string, ActivitySignals>, now = Date.now()) {
+  const ranked = rankLocalPrograms(programs, region, interests, now).map((program, index) => {
+    const evidence = facts.get(program.id);
+    const interest = interests.includes(activityInterests[program.activity]);
+    const people = (Number(evidence?.peerMatch ?? false) + Number(evidence?.commonMatch ?? false)) / 2;
+    const recurrence = evidence ? Math.min(evidence.upcoming.length / 4, 1) * 0.75 + Math.min(evidence.repeat / 3, 1) * 0.25 : 0;
+    const scheduleAndRegion = program.region === region ? 1 : 0.5;
+    const operatingQuality = 0.5;
+    return { program, index, score: 0.35 * Number(interest) + 0.25 * people + 0.20 * recurrence +
+      0.10 * scheduleAndRegion + 0.10 * operatingQuality };
+  });
+  return ranked.sort((a, b) => b.score - a.score || a.index - b.index).map(({ program }) => program);
 }

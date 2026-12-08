@@ -31,6 +31,7 @@
     "demo": "node scripts/demo.mjs start",
     "demo:status": "node scripts/demo.mjs status",
     "demo:reset": "node scripts/demo.mjs reset --confirm",
+    "demo:time": "node scripts/demo.mjs time",
     "setup": "npm ci && uv sync --locked --project backend --python 3.12 && node scripts/local-db.mjs install",
     "test:ai:live": "node backend/scripts/live-tests.mjs",
     "ai:bench": "node backend/scripts/benchmark.mjs",

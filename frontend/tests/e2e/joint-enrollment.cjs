@@ -5,7 +5,7 @@ async function runJointEnrollment({ browser, apiPort, button, heading, text, vis
   const { id, title } = JSON.parse(execFileSync(process.execPath,
     [require.resolve('../integration/supplier-programs.mjs'), 'browser-setup'], { encoding: 'utf8' }));
   const program = '/experiences/' + id;
-  const welcome = '오늘은 뭐 하고 싶어요?';
+  const welcome = '이번 주엔 뭐 해볼까요?';
   const errors = [];
   const pageFor = async (width, colorScheme) => {
     const page = await browser.newPage({ viewport: { width, height: 880 }, isMobile: true, hasTouch: true, colorScheme });
@@ -65,7 +65,7 @@ async function runJointEnrollment({ browser, apiPort, button, heading, text, vis
   await visible(button(newcomer, '프로그램 신청하기'));
 
   await open(sender, '/', heading(sender, welcome));
-  await sender.getByRole('link', { name: /사람 찾기/ }).first().click();
+  await open(sender, '/people', heading(sender, '사람 찾기'));
   await sender.getByLabel('이름, 관심사 또는 소개').fill('김서윤');
   await Promise.all([
     sender.waitForResponse((response) => new URL(response.url()).pathname === '/rest/v1/rpc/v82_people' && response.ok()),

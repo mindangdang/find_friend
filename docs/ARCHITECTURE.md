@@ -123,3 +123,9 @@ npm exec --yes --package=oxfmt -- oxfmt frontend/src/infrastructure/supabase/dat
 4. 화면이 완료된 질문·답변만 다음 요청에 담습니다. 새 대화, 화면 종료, 로그아웃, 계정 변경 시 대화를 지웁니다. 토큰 한도를 넘으면 새 대화나 짧은 질문을 안내합니다.
 
 `frontend/src/features/ai`의 `protocol.ts`와 `backend/app`의 API가 JSON·SSE 계약을 정의합니다. 만남 의사 해석은 FastAPI의 `/api/v1/ai/intents/interpret`에서 현재 카탈로그와 입력을 검증해 구조화한 초안만 반환합니다. 앱에서 수정한 다음 공개 또는 검색을 선택합니다. Supabase는 기존 데이터와 앱 권한을 계속 관리합니다. FastAPI의 공개 상태 경로는 자체 상태와 모델 준비 여부만 반환합니다.
+
+## V9 활동 탐색과 교류
+
+발견과 통합 검색이 프로그램·공개 모집을 먼저 보여 줍니다. 카드의 확정·공개·최근 참석 요약은 `activity_card_facts`로 모아 조회합니다. `activity-connections`는 정보판, 호감 메시지 수신함, 활동과 개인 대화를 관리합니다. `experience-programs`는 일정·참가·수납 권한을, `joint-experiences`는 공동 참여 의사와 수락 트랜잭션을 관리합니다.
+
+프로그램은 확정 예약과 그 활동의 별도 공개 동의를 함께 확인합니다. 그룹은 모집 공개, 현재 멤버 자격과 개별 동의를 확인합니다. 개인 대화는 두 계정의 호감 메시지 수락에 종속됩니다. 신고 근거는 승인된 운영자가 해당 신고를 조회할 때만 열립니다.

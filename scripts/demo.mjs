@@ -14,6 +14,8 @@ const workdir = join(root, 'infrastructure');
 const project = 'dongne-friend-demo-' + fingerprint;
 const [apiPort, dbPort, inboxPort, webPort, backendPort] = ['61841', '61842', '61843', '8185', '8186'];
 const [command, option] = process.argv.slice(2);
+const demoCohorts = { taekwondo: '62000000-0000-4000-8000-000000000001', walk: '62000000-0000-4000-8000-000000000003' };
+const timeChoices = ['taekwondo-start', 'taekwondo-end', 'walk-start', 'walk-end', 'now'];
 delete process.env.SUPABASE_STACK;
 
 function prepare() {
@@ -61,30 +63,62 @@ function query(stack, input) {
 
 const marker = (stack) => query(stack, "select coalesce(to_regclass('app_private.interactive_demo')::text, '');");
 const checksum = (stack) => query(stack, 'select stack_id from app_private.interactive_demo where singleton;');
+
+function setDemoTime(stack, choice) {
+  const [activity, phase] = choice.split('-');
+  const point = phase === 'start' ? 'starts_at' : 'ends_at';
+  const timestamp = choice === 'now' ? 'null' : `(select ${point}+interval '1 minute'
+    from app_private.experience_sessions where cohort='${demoCohorts[activity]}' and starts_at>statement_timestamp()
+    order by starts_at limit 1)`;
+  const changed = query(stack, `begin;
+    set local dongne.demo_stack_id='${stack.identity.id}';
+    select app_private.lock_state();
+    with target as (select ${timestamp}::timestamptz as instant)
+    update app_private.runtime set test_now=target.instant from target
+    where runtime.singleton and app_private.mock()
+      and exists(select 1 from app_private.interactive_demo where singleton and stack_id=current_setting('dongne.demo_stack_id'))
+      and (${choice === 'now'} or target.instant is not null)
+    returning coalesce(to_char(test_now at time zone 'Asia/Seoul','YYYY-MM-DD HH24:MI')||' KST','현재 시각');
+    commit;`);
+  if (!changed) throw new Error('체험 시간을 바꿀 수 없습니다. 앞으로 열릴 예시 일정과 체험 스택을 확인해 주세요.');
+  console.log('체험 DB 시각 ' + changed);
+}
+
 function seed(stack) {
-  if (marker(stack)) {
-    if (checksum(stack) !== stack.identity.id) throw new Error('데모 데이터의 스택 식별자가 일치하지 않습니다.');
-    return;
+  const runFixture = (filename) => {
+    const fixture = readFileSync(new URL('../infrastructure/supabase/' + filename, import.meta.url), 'utf8');
+    query(stack, "begin; set local dongne.demo_stack_id='" + stack.identity.id + "'; " + fixture + ' commit;');
+  };
+  if (!marker(stack)) {
+    runFixture('demo.sql');
+    console.log('가상 사용자와 활동 데이터를 준비했습니다.');
   }
-  const fixture = readFileSync(new URL('../infrastructure/supabase/demo.sql', import.meta.url), 'utf8');
-  query(stack, "begin; set local dongne.demo_stack_id='" + stack.identity.id + "'; " + fixture + ' commit;');
-  console.log('가상 사용자와 활동 데이터를 준비했습니다.');
+  if (checksum(stack) !== stack.identity.id) throw new Error('데모 데이터의 스택 식별자가 일치하지 않습니다.');
+  runFixture('demo-activity-connections.sql');
 }
 
 async function main() {
-  if (!['start', 'status', 'reset'].includes(command) ||
-      (command === 'reset' ? option !== '--confirm' : command === 'start' ? option !== undefined && option !== '--ai' : option !== undefined) ||
-      process.argv.length > 4) throw new Error('npm run demo [-- --ai], npm run demo:status 또는 npm run demo:reset을 사용해 주세요.');
-  if (command === 'status') {
-    if (!existsSync(workdir)) return console.log('체험 스택이 아직 없습니다. npm run demo로 시작하세요.');
+  const options = { start: [undefined, '--ai'], status: [undefined], reset: ['--confirm'], time: timeChoices };
+  if (!Object.hasOwn(options, command) || !options[command].includes(option) || process.argv.length > 4) {
+    throw new Error('npm run demo [-- --ai], npm run demo:status, npm run demo:reset 또는 npm run demo:time -- ' + timeChoices.join('|'));
+  }
+  if (command === 'status' || command === 'time') {
     let stack;
-    try { stack = connection(); }
-    catch { return console.log('체험 스택에 연결할 수 없습니다. npm run demo로 시작하세요.'); }
-    const web = await fetch('http://localhost:' + webPort + '/status', { signal: AbortSignal.timeout(1000) }).catch(() => null);
+    try { if (existsSync(workdir)) stack = connection(); }
+    catch { /* A stopped local stack cannot be queried. */ }
+    if (!stack) {
+      const message = '체험 스택에 연결할 수 없습니다. npm run demo로 시작하세요.';
+      if (command === 'time') throw new Error(message);
+      return console.log(message);
+    }
     if (!marker(stack) || checksum(stack) !== stack.identity.id) throw new Error('체험 데이터 상태를 확인해 주세요.');
+    if (command === 'time') return setDemoTime(stack, option);
+    const web = await fetch('http://localhost:' + webPort + '/status', { signal: AbortSignal.timeout(1000) }).catch(() => null);
     const stats = query(stack, 'select stats from app_private.interactive_demo where singleton;');
+    const simulatedTime = query(stack, "select to_char(test_now at time zone 'Asia/Seoul','YYYY-MM-DD HH24:MI') from app_private.runtime where singleton;");
     console.log(`체험 스택 ${stack.identity.id.slice(0, 8)} 준비됨 · 웹 ${web?.ok ? '실행 중' : '중지'} · http://localhost:${webPort}`);
     console.log('초기 시드 ' + stats);
+    if (simulatedTime) console.log(`체험 DB 시각 ${simulatedTime} KST · 현재 시각으로 돌아가려면 npm run demo:time -- now`);
     return;
   }
   await requireAvailablePort(webPort);
