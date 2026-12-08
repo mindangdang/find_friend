@@ -1155,6 +1155,7 @@ export type Database = {
       can_read_group_chat: { Args: { gid: string }; Returns: boolean };
       can_read_group_message: { Args: { gid: string; sender: string }; Returns: boolean };
       can_read_meeting_revision: { Args: { mid: string }; Returns: boolean };
+      can_read_experience_photo: { Args: { object_name: string }; Returns: boolean };
       can_read_profile: { Args: { uid: string }; Returns: boolean };
       claim_content_jobs: { Args: Record<PropertyKey, never>; Returns: Json };
       claim_kakao_routes: { Args: { uid?: string }; Returns: Json };
@@ -1165,6 +1166,8 @@ export type Database = {
       content_operation_write: { Args: { action: string; body?: Json }; Returns: Json };
       dev_mock_enabled: { Args: Record<PropertyKey, never>; Returns: boolean };
       dev_seed_email: { Args: { slot: number }; Returns: string };
+      experience_command: { Args: { action: string; body?: Json }; Returns: Json };
+      experience_query: { Args: { action: string; body?: Json }; Returns: Json };
       experience_catalog: { Args: { action: string; body?: Json }; Returns: Json };
       experience_catalog_write: { Args: { action: string; body?: Json }; Returns: Json };
       finish_content_job: {

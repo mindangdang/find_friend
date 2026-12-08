@@ -61,7 +61,7 @@ export const ChatMessage = memo(function ChatMessage({ turn }: { turn: Turn }) {
           accessibilityElementsHidden importantForAccessibility="no">
           <Icon name="message-circle" size={16} color={colors.actionForeground} />
         </View>
-        <T type="small" style={styles.strong}>동네친구 AI</T>
+        <T type="small" style={styles.strong}>Find Friend AI</T>
       </Row>
       {reply.kind === 'streaming' ? <>
         <T type="caption" color={colors.textSecondary} accessibilityLiveRegion="polite">답변을 작성하고 있어요</T>

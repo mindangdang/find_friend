@@ -1,0 +1,150 @@
+import * as Linking from 'expo-linking';
+import { router, useLocalSearchParams } from 'expo-router';
+import { useState } from 'react';
+import { Share, View } from 'react-native';
+import { Avatar } from '@/components/photos';
+import { Badge, Brand, Button, Card, Empty, ErrorText, Heading, NavRow, Row, Screen, Skeleton, T, useColors } from '@/components/ui';
+import { queryClient, useApp, useCommand, useData } from '@/lib/api';
+import { useProgramCommand, useProgramDetails, type ProgramCommand } from './api';
+import { memberLabel, money, paymentLabel, programId, sessionTime, type ProgramDetail as Detail } from './contract';
+
+export default function ProgramDetail() {
+  const { id = '' } = useLocalSearchParams<{ id?: string }>();
+  const self = useData('self');
+  const uid = useApp((state) => state.uid);
+  const query = useProgramDetails(id);
+  if (!query.data) return <Screen back pageWidth={700}>
+    {programId.safeParse(id).success && query.isPending ? <Skeleton count={3} /> : query.error
+      ? <ErrorText error={query.error} retry={() => void query.refetch()} />
+      : <Empty title="공개되지 않은 프로그램이에요" icon="calendar"><NavRow href="/experiences" title="다른 체험 보기" icon="compass" /></Empty>}
+  </Screen>;
+  return <Details key={uid + ':' + id} program={query.data} active={self.data?.active === true} />;
+}
+
+function Details({ program, active }: { program: Detail; active: boolean }) {
+  const colors = useColors();
+  const change = useProgramCommand();
+  const safety = useCommand();
+  const [cancel, setCancel] = useState(false);
+  const [notice, setNotice] = useState('');
+  const m = program.membership;
+  const action = (name: ProgramCommand, extra = {}) => {
+    setNotice('');
+    change.mutate({ action: name, body: { id: program.id, version: program.version, ...extra } }, {
+      onSuccess: () => setNotice(name === 'before_choice' ? '내 선택을 저장했어요.' : '변경 내용을 저장했어요.'),
+    });
+  };
+  const mayApply = program.available && (!m || ['CANCELLED', 'EXPIRED', 'WAITING_TERMS'].includes(m.state));
+  const mayAccept = program.kind === 'SEASON' && program.status === 'RECRUITING'
+    && Boolean(m && (!m.agreed && m.state === 'OFFERED' || m.state === 'EXPIRED'));
+  const main = !active && program.available
+    ? <Button label="로그인하고 신청하기" icon="arrow-right" onPress={() => router.push({ pathname: '/onboarding', params: { experience: program.id } })} />
+    : active && program.kind === 'TRIAL' && mayApply
+      ? <Button label={m?.state === 'WAITING_TERMS' ? '변경된 조건에 동의하고 신청' : '체험 신청하기'} icon="arrow-right"
+        busy={change.isPending} onPress={() => action('apply')} />
+      : mayAccept ? <Button label="조건에 동의하고 후속 반 참여" icon="check-circle"
+        busy={change.isPending} onPress={() => action('accept')} /> : undefined;
+
+  async function share() {
+    const url = globalThis.location?.href;
+    try {
+      if (url && globalThis.navigator?.clipboard) {
+        await globalThis.navigator.clipboard.writeText(url);
+        setNotice('프로그램 링크를 복사했어요.');
+      } else if (url) setNotice(url);
+      else {
+        const path = '/experiences/' + program.id;
+        const origin = process.env.EXPO_PUBLIC_EXPERIENCE_WEB_ORIGIN;
+        const link = origin?.startsWith('https://') ? new URL(path, origin).href : Linking.createURL(path);
+        await Share.share({ message: program.title + '\n' + link });
+      }
+    } catch {
+      setNotice(url ?? '프로그램 주소를 복사하지 못했어요.');
+    }
+  }
+
+  return <Screen back pageWidth={750}>
+    <View style={{ gap: 13 }}>
+      {!active && <Brand />}
+      <Row style={{ flexWrap: 'wrap' }}>
+        <Badge icon="calendar">{program.kind === 'TRIAL' ? '한 번 체험' : '정기 반'}</Badge>
+        {program.fixture && <Badge tone="warning">개발용 예시</Badge>}
+        <T type="small" color={colors.textSecondary}>{program.region}</T>
+      </Row>
+      <Heading title={program.title} subtitle={program.description} />
+      <T type="h2">{money(program.price)}</T>
+      <T type="small" color={colors.textSecondary}>{program.available ? '신청 가능' : { DRAFT: '준비 중', RECRUITING: '추가 모집 없음',
+        CANCELLED: '운영 취소', CLOSED: '모집 종료', COMPLETED: '운영 완료' }[program.status]}</T>
+      {main}
+      {program.kind === 'TRIAL' && <Button label="프로그램 공유" icon="link" variant="secondary" onPress={() => void share()} />}
+    </View>
+    {Boolean(notice) && <T selectable accessibilityLiveRegion="polite">{notice}</T>}
+    <ErrorText error={change.error ?? safety.error} />
+    {m && <Card>
+      <Heading title={memberLabel[m.state]} />
+      {m.payment !== 'NONE' && <T>{program.fixture ? '모의 ' : ''}{paymentLabel[m.payment]}</T>}
+      {m.state === 'PAYMENT_PENDING' && m.payment !== 'COLLECTED' &&
+        <T>{program.paymentNotice} {m.holdUntil && '예약 기한 ' + sessionTime(m.holdUntil)}</T>}
+      {m.dependency === false && <T>공동 참여 조건을 확인하고 있어요. 참여가 어려우면 다른 체험을 둘러볼 수 있어요.</T>}
+      {m.state === 'CANCELLED' && <NavRow href="/experiences" title="다른 프로그램 둘러보기" icon="compass" />}
+      {m.state === 'CANCELLED' && m.payment !== 'REFUND_PENDING' && m.dependency !== null && program.kind === 'SEASON' &&
+        <Button label="상대와 별개로 이 반에 신청" variant="secondary" busy={change.isPending} onPress={() => action('independent')} />}
+      {m.state === 'CONFIRMED' && <>
+        <T>이 프로그램에서 내 닉네임, 사진과 소개를 다른 가입자에게 보여줄 수 있어요.</T>
+        <Button label={m.preview ? '내 프로필 공개 철회' : '이 프로그램에 내 프로필 공개'} variant="secondary"
+          busy={change.isPending} onPress={() => action('preview', { enabled: !m.preview })} />
+      </>}
+      {!['CANCELLED', 'EXPIRED'].includes(m.state) && (cancel ? <>
+        <T>취소하면 자리를 반납합니다. 결제 확인된 금액은 환불 확인 대기로 바뀝니다.</T>
+        <Button label="참가 취소 확정" variant="danger" busy={change.isPending}
+          onPress={() => { action('cancel'); setCancel(false); }} />
+        <Button label="신청 유지" variant="ghost" onPress={() => setCancel(false)} />
+      </> : <Button label="참가 취소" variant="ghost" onPress={() => setCancel(true)} />)}
+    </Card>}
+    {Boolean(program.announcement) && <Card><T type="h3">운영자 공지</T><T>{program.announcement}</T></Card>}
+    <Card>
+      <Heading title="일정과 장소" />
+      <T>{program.venue}</T>
+      <T color={colors.textSecondary}>강사 {program.instructor} · 진행 {program.host}</T>
+      {program.sessions.map((slot) => <View key={slot.id} style={{ gap: 7 }}>
+        <T type="h3">{sessionTime(slot.startsAt)}</T>
+        <T>{slot.agenda} · {Math.round((Date.parse(slot.endsAt) - Date.parse(slot.startsAt)) / 60000)}분</T>
+        {slot.attendance && <Badge tone="success">{slot.attendance === 'HOST' ? '진행자 참석 확인' : '내가 요청한 참석'}</Badge>}
+        {m?.state === 'CONFIRMED' && !slot.attendance && slot.checkInOpen &&
+          <Button label="현장 참석 확인 요청" variant="secondary" busy={change.isPending}
+            onPress={() => change.mutate({ action: 'self_attendance', body: { id: slot.id } })} />}
+        {slot.attendance === 'HOST' && slot.ended && <NavRow href={{ pathname: '/experience-session/[id]', params: { id: slot.id } }}
+          title="체험 후 선택과 만족도" icon="edit-3" />}
+      </View>)}
+    </Card>
+    <Card>
+      <Heading title="참가 안내" />
+      <T>난이도 {program.difficulty} · 최소 {program.minimum}명 · 정원 {program.capacity}명</T>
+      <T>{program.requirements}</T>
+      <T type="h3">취소와 환불</T><T>{program.policy}</T>
+      <T type="h3">안전 안내</T><T>{program.safety}</T>
+      {active && <NavRow href="/settings" title="신고·차단과 안전 설정" icon="shield" />}
+    </Card>
+    <Card>
+      <Heading title="공개에 동의한 참가자" />
+      {!active ? <T>가입 후 공개에 동의한 확정 참가자를 볼 수 있어요.</T>
+        : program.people.length === 0 ? <T>현재 볼 수 있는 참가자가 없어요.</T> : program.people.map((person) => <View key={person.id} style={{ gap: 7 }}>
+          <Row><Avatar path={person.photo} name={person.nickname} size={46} />
+            <View style={{ flex: 1 }}><T type="h3">{person.nickname}</T>{Boolean(person.bio) && <T>{person.bio}</T>}</View>
+          </Row>
+          {person.mutual && <Badge tone="success">서로 함께하고 싶어요</Badge>}
+          {program.kind === 'TRIAL' && program.status === 'RECRUITING' &&
+            <Button label={person.nickname + (person.selected ? ' 선택 취소' : ' 함께하고 싶어요')}
+              variant="secondary" busy={change.isPending} onPress={() => action('before_choice', { peer: person.id, enabled: !person.selected })} />}
+          <Row style={{ flexWrap: 'wrap' }}>
+            <NavRow href={{ pathname: '/report', params: { userId: person.id } }} title={person.nickname + ' 신고'} icon="flag" />
+            <Button label={person.nickname + ' 차단'} variant="ghost" compact busy={safety.isPending}
+              onPress={() => safety.mutate({ action: 'block', body: { userId: person.id } }, {
+                onSuccess: () => void queryClient.invalidateQueries({ queryKey: [useApp.getState().uid, 'experience_programs'] }),
+              })} />
+          </Row>
+          {person.mutual && m?.preview && <T>이 체험은 각자 신청할 수 있어요. 두 사람의 참가가 각각 확정되면 같은 체험에 참여해요.</T>}
+        </View>)}
+    </Card>
+  </Screen>;
+}

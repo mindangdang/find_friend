@@ -6,7 +6,7 @@ export type JsonRpc = 'app_query' | 'app_command' | 'experience_catalog' | 'expe
   | 'group_recruitment' | 'meeting_intent' | 'universal_intent' | 'intent_catalog' | 'friend_discovery' | 'lightning_read' | 'lightning_write' | 'transit_consent'
   | 'contact_privacy' | 'discovery_preferences' | 'invite_readiness' | 'social_profile' | 'social_story'
   | 'situation_home' | 'v7_discovery' | 'v7_proposal' | 'v7_relationship' | 'v7_market'
-  | 'group_experience_read' | 'group_experience_write' | 'content_operation' | 'content_operation_write';
+  | 'experience_query' | 'experience_command' | 'group_experience_read' | 'group_experience_write' | 'content_operation' | 'content_operation_write';
 
 export async function rpcOutput<Schema extends z.ZodType>(
   rpc: JsonRpc, action: string, body: RpcBody, schema: Schema,

@@ -148,7 +148,7 @@ export default function TryTogether() {
       </View>
 
       <View style={styles.section}>
-        <Heading title="동네친구에서 약속 잡기" />
+        <Heading title="Find Friend에서 약속 잡기" />
         <Card style={{ gap: 16 }}>
           {steps.map(({ icon, title, description }) => <Row key={title} style={{ alignItems: 'flex-start', gap: 12 }}>
             <View style={[styles.stepIcon, { backgroundColor: colors.surfaceSubtle }]}><Icon name={icon} color={colors.actionPrimary} /></View>

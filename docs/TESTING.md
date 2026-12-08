@@ -72,8 +72,8 @@ DB 검사에는 `DONGNE_TEST_STACK_DIR`, `DONGNE_TEST_API_PORT`, `DONGNE_TEST_DB
 
 ```bash
 test_root=$(mktemp -d)
-git archive HEAD infrastructure/supabase | tar -x -C "$test_root"
-cp infrastructure/supabase/seed.sql "$test_root/infrastructure/supabase/seed.sql"
+mkdir "$test_root/infrastructure"
+cp -R infrastructure/supabase "$test_root/infrastructure/"
 sed -e 's/54321/59621/' -e 's/54322/59622/' -e 's/54323/59623/' \
   infrastructure/supabase/config.toml > "$test_root/infrastructure/supabase/config.toml"
 printf '%s\n' "$test_root"
@@ -101,7 +101,8 @@ V6.2.2 또는 V6.2.1 전체를 확인할 때는 위 스택에서 웹 앱을 실�
 
 ```bash
 db_test_root=$(mktemp -d)
-git archive HEAD infrastructure/supabase | tar -x -C "$db_test_root"
+mkdir "$db_test_root/infrastructure"
+cp -R infrastructure/supabase "$db_test_root/infrastructure/"
 sed -e 's/54321/59721/' -e 's/54322/59722/' -e 's/54323/59723/' \
   infrastructure/supabase/config.toml > "$db_test_root/infrastructure/supabase/config.toml"
 SUPABASE_EXPERIMENTAL_STACK=1 npm exec --yes --package=supabase@3.5.0 -- supabase stack install --runtime native --workdir "$db_test_root/infrastructure"
@@ -115,7 +116,7 @@ DONGNE_TEST_STACK_DIR="$db_test_root/infrastructure" DONGNE_TEST_API_PORT=59721 
 
 ## V7 통합 검사
 
-위 절차로 **DB용과 브라우저용 임시 스택을 각각 준비**하고, 브라우저용 Expo를 V7 기본 홈으로 실행합니다. 전체 명령의 여섯 가지 `DONGNE_TEST_*`, `DONGNE_E2E_*` 스택·API·DB 설정과 `DONGNE_E2E_URL`은 위 예시와 동일합니다. 마지막 명령을 `npm run test:scenarios:v7`로 바꿉니다.
+위 절차로 **DB용과 브라우저용 임시 스택을 각각 준비**하고, 브라우저용 Expo를 `EXPO_PUBLIC_DONGNE_V7_HOME=1`로 실행합니다. 전체 명령의 여섯 가지 `DONGNE_TEST_*`, `DONGNE_E2E_*` 스택·API·DB 설정과 `DONGNE_E2E_URL`은 위 예시와 동일합니다. 마지막 명령을 `npm run test:scenarios:v7`로 바꿉니다.
 
 | 선택 실행 | 무엇을 확인하나요? | 결과는 어디서 보나요? |
 | --- | --- | --- |
@@ -127,6 +128,19 @@ DONGNE_TEST_STACK_DIR="$db_test_root/infrastructure" DONGNE_TEST_API_PORT=59721 
 기존 V6 브라우저 검사는 `EXPO_PUBLIC_DONGNE_LEGACY_HOME=1`을 지정해 별도 Expo를 띄우고 기존 명령으로 실행합니다. [직접 체험](SCENARIOS.md#v7-사람과-활동으로-만나기)
 
 같은 DB 검사 환경에서 `npm run test:db:v7 -- benchmark`를 실행합니다. 첫 줄은 기본 프로필 수입니다. 이후 각 줄의 `규모|요청|반복 수|p50 ms|p95 ms`를 확인합니다. 가상 계정과 검사 중 만든 약속은 측정이 끝나면 롤백합니다. [측정 결과와 범위](V7_REPORT.md#로컬-성능)
+
+## V8.1 통합 검사
+
+위 예시의 DB용과 브라우저용 임시 스택을 준비합니다. 전체 실행에서는 두 스택을 구분하며 같은 연결 변수와 `npm run test:scenarios:v81`을 사용합니다. 웹은 기본 V8.1 홈으로 실행합니다.
+
+| 선택 실행 | 이렇게 진행합니다 | 이렇게 확인합니다 |
+| --- | --- | --- |
+| `npm run test:scenarios:v81 -- db` | PostgreSQL의 비회원·사용자·운영자 권한으로 공개 조회부터 독립 신청, 두 사람의 개별 수납, 환불과 독립 재참여를 진행합니다. 프로그램 변경, 차단, 결제 만료와 경합도 검사합니다. | `PASS A–C`, `PASS D–E`, `PASS F–I`, `PASS J–K`를 확인합니다. |
+| `npm run test:scenarios:v81 -- browser` | 360px 라이트, 390px 다크, 데스크톱에서 독립된 브라우저 세션을 사용합니다. 공개 링크와 로그인 복귀, 단독 신청, 사전·사후 상호 선택, 진행자 참석, 응답 건너뛰기, 후속 반 제안·수납·철회·환불·독립 재신청을 진행합니다. | `PASS V8.1` 메시지를 확인합니다. `DONGNE_E2E_SCREENSHOTS=1`은 주요 화면을 `screenshots/local/v8.1/`에 저장합니다. |
+| `npm run test:db:v81 -- benchmark` | 같은 DB 시나리오에서 RPC의 SQL 실행 시각을 기록합니다. 주요 조회는 30번 더 실행합니다. | 첫 줄의 데이터 규모와 이후 각 줄의 `요청\|횟수\|p50 ms\|p95 ms`를 확인합니다. [측정 범위](V8.1_REPORT.md#로컬-성능과-조작-단계) |
+| `npm run test:scenarios:v81 -- frontend` · `-- backend` | 기존 단위 검사와 FastAPI 모의 모델 검사를 선택할 수 있습니다. | Jest·Node·pytest 요약을 확인합니다. |
+
+가상 프로그램만 넣으려면 브라우저용 임시 DB의 `DONGNE_E2E_STACK_DIR`, `DONGNE_E2E_API_PORT`, `DONGNE_E2E_DB_PORT`를 지정하고 `node frontend/tests/integration/experience-v81.mjs browser-setup`을 실행합니다. 체험 ID와 일정 ID를 반환합니다. [V8.1 직접 체험](SCENARIOS.md#v81-체험에서-후속-반으로)
 
 ## 실패 확인과 캡처
 

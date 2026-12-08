@@ -8,6 +8,8 @@ import { supabase, useData } from '@/lib/api';
 import { interests, mockMode } from '@/lib/config';
 import { detachPush } from '@/lib/push';
 
+import { v81Enabled } from '@/features/experience-programs/contract';
+
 export default function Me() {
   const colors = useColors();
   const result = useData('self');
@@ -60,6 +62,7 @@ export default function Me() {
       <T type="h3" accessibilityRole="header">지원과 보증금</T>
       <NavRow href="/settings?section=deposits" title="보증금·환불 내역" icon="credit-card" />
       <NavRow href="/settings?section=support" title="고객지원" icon="help-circle" />
+      {self.admin && v81Enabled && <NavRow href="/experience-operations" title="프로그램 운영" icon="settings" />}
       {self.admin && v7Enabled && <NavRow href="/market-admin" title="동네 수요와 운영 대기열" icon="settings" />}
       {self.admin && <NavRow href="/moderation" title="신고·이의제기 검토" icon="shield" />}
     </Card>

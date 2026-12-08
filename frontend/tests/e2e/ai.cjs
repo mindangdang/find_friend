@@ -10,7 +10,7 @@ const web = new URL(process.env.DONGNE_E2E_URL ?? 'http://localhost:8081');
 const gateway = new URL(process.env.DONGNE_E2E_AI_API_URL ?? 'http://127.0.0.1:8000');
 for (const url of [web, gateway]) assert.ok(['localhost', '127.0.0.1'].includes(url.hostname) && url.protocol === 'http:');
 const button = (page, name) => page.getByRole('button', { name, exact: true }).first();
-const heading = (page) => page.getByRole('heading', { name: '동네친구 AI', exact: true });
+const heading = (page) => page.getByRole('heading', { name: 'Find Friend AI', exact: true });
 const answer = (page) => page.getByTestId('ai-message-assistant').last();
 const koreanText = (page) => answer(page).getByTestId('ai-answer-text').getByText(/[가-힣]{2}/).first();
 const visible = (locator, timeout = 20000) => locator.waitFor({ timeout });
@@ -21,13 +21,13 @@ const question = (page) => page.getByRole('textbox', { name: '메시지 입력' 
 async function logIn(page, fixture) {
   await page.goto(new URL('/onboarding?accounts=1', web).href);
   await button(page, fixture).click();
-  await visible(page.getByRole('tab', { name: '놀거리', exact: true }));
+  await visible(page.getByRole('tab', { name: /^(활동|놀거리)$/ }));
 }
 
 async function enterChat(page) {
   assert.equal(await page.getByRole('tab').count(), 5);
-  await page.getByRole('tab', { name: '놀거리', exact: true }).click();
-  await page.getByRole('link', { name: /동네친구 AI/ }).click();
+  await page.getByRole('tab', { name: /^(활동|놀거리)$/ }).click();
+  await page.getByRole('link', { name: /Find Friend AI/ }).click();
   await visible(heading(page));
   await visible(page.getByText('로컬 모델 연결됨', { exact: true }));
   await visible(page.getByText('무엇이든 물어보세요.', { exact: true }));

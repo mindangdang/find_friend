@@ -11,6 +11,9 @@ import { useApp, useData } from '@/lib/api';
 import { dateLabel, meetingLabels } from '@/lib/format';
 import type { Meeting } from '@/lib/types';
 
+import { v81Enabled } from '@/features/experience-programs/contract';
+import { MyProgramList } from '@/features/experience-programs/ProgramCatalog';
+
 export default function Meetings() {
   const uid = useApp((state) => state.uid);
   const { section } = useLocalSearchParams<{ section?: string }>();
@@ -36,7 +39,9 @@ export default function Meetings() {
   const pending = proposalSection ? proposals.isPending : regular.isPending || lightning.isPending || (v7Enabled && proposals.isPending);
   const error = proposalSection ? proposals.error : regular.error ?? lightning.error ?? (v7Enabled ? proposals.error : null);
   return <Screen location={self.data?.region}>
-    <Heading title="약속" />
+    <Heading title={v81Enabled ? '내 일정' : '약속'} />
+    {v81Enabled && !section && <MyProgramList />}
+    {v81Enabled && <Heading title="친구와의 약속" />}
     <Row style={{ flexWrap: 'wrap' }}>
       <Choice label="다가오는 약속" active={!history && !waiting && !proposalSection} onPress={() => router.setParams({ section: '' })} />
       {v7Enabled && <Choice label="받은 제안과 진행 중" active={proposalSection} onPress={() => router.setParams({ section: 'proposals' })} />}

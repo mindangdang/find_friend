@@ -1,4 +1,5 @@
 import { Badge, Button, Card, Empty, ErrorText, Heading, NavRow, Row, Screen, Skeleton, T } from '@/components/ui';
+import { v81Enabled } from '@/features/experience-programs/contract';
 import { dateLabel } from '@/lib/format';
 import { useData } from '@/lib/api';
 import { useRelationshipWrite, useVerifiedFriends } from './api';
@@ -11,6 +12,7 @@ export default function FriendsTab() {
     <Heading title="친구" subtitle="동네에서 함께 만났던 사람들" />
     <Row style={{ flexWrap: 'wrap' }}>
       <NavRow href="/groups" title="내 그룹과 Journey" icon="layers" />
+      {v81Enabled && <NavRow href="/experiences" title="함께할 체험 고르기" icon="calendar" />}
       <NavRow href="/settings?section=privacy" title="차단 관리" icon="shield" />
     </Row>
     {friends.isPending && <Skeleton />}

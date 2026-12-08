@@ -9,6 +9,8 @@ import { v7Enabled } from '@/features/meeting-opportunities/config';
 import { layout } from '@/design/tokens';
 import { useApp, useData } from '@/lib/api';
 
+import { v81Enabled } from '@/features/experience-programs/contract';
+
 type Destination = { name: string; label: string; icon: IconName; hidden?: boolean };
 
 const legacyTabs: { name: string; label: string; icon: IconName }[] = [
@@ -24,7 +26,13 @@ const discoveryTabs: Destination[] = [
   { name: 'me', label: '내 정보', icon: 'user' },
   { name: 'groups', label: '그룹', icon: 'layers', hidden: true },
 ];
-const tabs: Destination[] = v7Enabled ? discoveryTabs : [
+const experienceTabs: Destination[] = [
+  { name: 'index', label: '발견', icon: 'search' },
+  { name: 'activities', label: '활동', icon: 'compass' },
+  { name: 'meetings', label: '내 일정', icon: 'calendar' },
+  ...discoveryTabs.slice(3),
+];
+const tabs: Destination[] = v81Enabled ? experienceTabs : v7Enabled ? discoveryTabs : [
   ...legacyTabs, { name: 'connections', label: '친구', icon: 'users', hidden: true },
 ];
 
@@ -36,10 +44,10 @@ export default function TabLayout() {
   const self = useData('self');
   const flags = useExperienceFlags(Boolean(self.data?.active));
   if (!ready || (uid && self.isPending)) return <View style={{ flex: 1, backgroundColor: colors.background }}><Busy /></View>;
-  if (!uid) return <Redirect href="/onboarding" />;
+  if (!uid) return <Redirect href={v81Enabled ? "/experiences" : "/onboarding"} />;
   if (self.error) return <Screen header={false}><ErrorText error={self.error} retry={() => void self.refetch()} /></Screen>;
   if (!self.data?.active) return <Redirect href="/onboarding" />;
-  if (flags.isPending) return <View style={{ flex: 1, backgroundColor: colors.background }}><Busy /></View>;
+  if (!v81Enabled && flags.isPending) return <View style={{ flex: 1, backgroundColor: colors.background }}><Busy /></View>;
   return <Tabs screenOptions={{
     headerShown: false, tabBarActiveTintColor: colors.textPrimary, tabBarInactiveTintColor: colors.textSecondary,
     tabBarHideOnKeyboard: true,
@@ -48,7 +56,7 @@ export default function TabLayout() {
     tabBarBackground: () => <GlassSurface pointerEvents="none" style={StyleSheet.absoluteFill} />,
   }} safeAreaInsets={{ bottom: 0 }}>
     {tabs.map((tab) => <Tabs.Screen key={tab.name} name={tab.name} options={{
-      title: tab.label, href: tab.hidden || (tab.name === 'activities' && !flags.data?.activities) ? null : undefined,
+      title: tab.label, href: tab.hidden || (!v81Enabled && tab.name === 'activities' && !flags.data?.activities) ? null : undefined,
       tabBarAccessibilityLabel: tab.label,
       tabBarIcon: ({ color, focused }) => <View style={[styles.tabIcon, focused && { backgroundColor: colors.surfaceSubtle }]}>
         <Icon name={tab.icon} color={color} size={19} />

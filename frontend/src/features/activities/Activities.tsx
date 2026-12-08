@@ -22,7 +22,7 @@ export default function Activities() {
     <Row style={{ flexWrap: 'wrap', justifyContent: 'space-between' }}>
       <Button label={section === 'saved' ? '전체 놀거리 보기' : '내 위시리스트'} icon="bookmark" compact variant="secondary"
         onPress={() => setSection(section === 'saved' ? 'all' : 'saved')} />
-      {Boolean(uid && getLocalAiOrigin()) && <NavRow href="/ai" title="동네친구 AI" icon="message-circle" />}
+      {Boolean(uid && getLocalAiOrigin()) && <NavRow href="/ai" title="Find Friend AI" icon="message-circle" />}
     </Row>
     <ScrollView horizontal showsHorizontalScrollIndicator={false} accessibilityLabel="놀거리 모아보기" contentContainerStyle={styles.filters}>
       {sections.filter(([id]) => id !== 'saved').map(([id, label]) => <Choice key={id} label={label} active={section === id} onPress={() => setSection(id)} />)}

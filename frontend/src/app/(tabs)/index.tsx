@@ -11,8 +11,11 @@ import { useCommand, useData } from '@/lib/api';
 import { brandCopy } from '@/lib/config';
 import type { Self, SocialMode } from '@/lib/types';
 
+import { v81Enabled } from '@/features/experience-programs/contract';
+import ProgramCatalog from '@/features/experience-programs/ProgramCatalog';
+
 export default function Home() {
-  return v7Enabled ? <Discovery /> : <LegacyHome />;
+  return v81Enabled ? <ProgramCatalog mode="discover" /> : v7Enabled ? <Discovery /> : <LegacyHome />;
 }
 
 function LegacyHome() {

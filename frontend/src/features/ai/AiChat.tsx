@@ -115,7 +115,7 @@ export function AiChat({ origin, uid }: { origin: string; uid: string }) {
         <Row style={styles.headerRow}>
           <IconButton name="arrow-left" label="뒤로 가기" onPress={() => router.canGoBack() ? router.back() : router.replace('/activities')} />
           <View style={styles.grow}>
-            <T type="h3" accessibilityRole="header">동네친구 AI</T>
+            <T type="h3" accessibilityRole="header">Find Friend AI</T>
             <ModelStatus {...connection} />
           </View>
           <Button label="새 대화" variant="ghost" icon="plus" compact onPress={newConversation}

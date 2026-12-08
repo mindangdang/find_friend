@@ -120,6 +120,7 @@ jobs:
     timeout-minutes: 20
     env:
       CI: 'true'
+      EXPO_PUBLIC_DONGNE_V7_HOME: '1'
       SUPABASE_EXPERIMENTAL_STACK: '1'
       DONGNE_TEST_API_PORT: '59621'
       DONGNE_TEST_DB_PORT: '59622'

@@ -4,6 +4,7 @@ import { Image } from 'expo-image';
 import { View } from 'react-native';
 import { cafePhoto } from '@/components/photos';
 import { Badge, Brand, Busy, Button, Card, Choice, Empty, ErrorText, Field, Heading, Row, Screen, T, useColors } from '@/components/ui';
+import { experienceHref, experienceReturnHref, v81Enabled } from '@/features/experience-programs/contract';
 import { marketReturnHref } from '@/features/v7-market/contract';
 import { v7Enabled } from '@/features/meeting-opportunities/config';
 import { ModeOptions } from '@/components/social-mode';
@@ -14,9 +15,10 @@ import type { SocialMode } from '@/lib/types';
 
 export default function Onboarding() {
   const colors = useColors();
-  const params = useLocalSearchParams<{ accounts?: string; market?: string; region?: string; activity?: string; slot?: string }>();
+  const params = useLocalSearchParams<{ accounts?: string; market?: string; experience?: string; region?: string; activity?: string; slot?: string }>();
   const { accounts } = params;
-  const destination = marketReturnHref(params) ?? '/';
+  const experience = experienceReturnHref(params);
+  const destination = experience ?? marketReturnHref(params) ?? '/';
   const uid = useApp((state) => state.uid);
   const ready = useApp((state) => state.ready);
   const self = useData('self');
@@ -41,10 +43,12 @@ export default function Onboarding() {
   const marketActivity = market?.params.activity;
   const marketSlot = market?.params.slot;
   const hasMarketReturn = Boolean(market);
+  const returnId = experience?.params.id;
+  const publicBrowse = market ?? (v81Enabled ? '/experiences' : '/try-together');
   useEffect(() => {
-    if (accountChanged && self.data?.active) router.replace(hasMarketReturn
+    if (accountChanged && self.data?.active) router.replace(returnId ? experienceHref(returnId) : hasMarketReturn
       ? { pathname: '/try-together', params: { region: marketRegion, activity: marketActivity, slot: marketSlot } } : '/');
-  }, [accountChanged, self.data?.active, hasMarketReturn, marketRegion, marketActivity, marketSlot]);
+  }, [accountChanged, self.data?.active, hasMarketReturn, marketRegion, marketActivity, marketSlot, returnId]);
 
   async function run(work: () => Promise<void>) {
     if (pendingAction.current) return;
@@ -102,7 +106,7 @@ export default function Onboarding() {
         <Heading title={brandCopy.welcomeTitle} subtitle={brandCopy.welcomeDescription} />
         {!v7Enabled && <ModeOptions value={mode} onChange={setMode} />}
         {v7Enabled && <Button label="가입 전 동네 활동 둘러보기" variant="secondary" icon="compass"
-          onPress={() => router.push(market ?? '/try-together')} />}
+          onPress={() => router.push(publicBrowse)} />}
         {mockMode && <Button label="지우로 시작하기" variant="ghost" icon="arrow-up-right" busy={busy} onPress={() => connectSeed(1)} />}
         {mockMode && <Button label="다른 테스트 계정" variant="ghost" onPress={() => setDemoMode(true)} />}
         <ErrorText error={error} />
@@ -147,7 +151,7 @@ export default function Onboarding() {
           <Heading title={brandCopy.welcomeTitle} />
           {!v7Enabled && <ModeOptions value={mode} onChange={setMode} />}
         {v7Enabled && <Button label="가입 전 동네 활동 둘러보기" variant="secondary" icon="compass"
-          onPress={() => router.push(market ?? '/try-together')} />}
+          onPress={() => router.push(publicBrowse)} />}
           <Button label="이 방식으로 계속" icon="arrow-right" disabled={!mode} busy={request.isPending} onPress={() => {
             if (mode) request.mutate({ action: 'social_preferences', body: { mode } }, { onSuccess: () => setEditMode(false) });
           }} />

@@ -1,0 +1,156 @@
+const assert = require('node:assert/strict');
+const { execFileSync } = require('node:child_process');
+
+const db = (...args) => execFileSync(process.execPath,
+  [require.resolve('../integration/experience-v81.mjs'), ...args], { encoding: 'utf8' }).trim();
+const seoul = (value) => new Date(Date.parse(value) + 9 * 3_600_000).toISOString().slice(0, 16).replace('T', ' ');
+const field = (page, label) => page.getByRole('textbox', { name: label, exact: true });
+
+async function runV81Scenarios({ browser, apiPort, button, heading, text, visible, open, shot }) {
+  const trial = JSON.parse(db('browser-setup'));
+  const route = '/experiences/' + trial.id;
+  const ops = '/experience-operations/' + trial.id;
+  const visitor = await browser.newPage({ viewport: { width: 360, height: 800 }, isMobile: true, hasTouch: true, colorScheme: 'light' });
+  const peer = await browser.newPage({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, colorScheme: 'dark' });
+  const admin = await browser.newPage({ viewport: { width: 1440, height: 900 } });
+  const pages = [visitor, peer, admin];
+  const errors = [];
+  try {
+    for (const page of pages) {
+      page.on('pageerror', (failure) => errors.push(failure.message));
+      await page.route(/\/(?:functions|rest|auth)\/v1\//, (request) => {
+        const url = new URL(request.request().url());
+        return ['localhost', '127.0.0.1'].includes(url.hostname) && url.port === apiPort ? request.continue() : request.abort();
+      });
+    }
+    await open(visitor, '/experiences/invalid', text(visitor, '공개되지 않은 프로그램이에요'));
+    await open(visitor, route, heading(visitor, trial.title));
+    await visible(text(visitor, '가상 실습 장소'));
+    await visible(text(visitor, '무료'));
+    assert.equal(await text(visitor, '김서윤').count(), 0);
+    await shot(visitor, '01-public-mobile-light');
+    await visitor.bringToFront();
+    await visitor.context().grantPermissions(['clipboard-read', 'clipboard-write']);
+    await button(visitor, '프로그램 공유').focus();
+    await visitor.keyboard.press('Enter');
+    await visible(text(visitor, '프로그램 링크를 복사했어요.'));
+    const shared = await visitor.evaluate(() => navigator.clipboard.readText());
+    assert.equal(shared, visitor.url());
+    await open(peer, shared, heading(peer, trial.title));
+    assert.equal(await text(peer, '김서윤').count(), 0);
+    await button(visitor, '로그인하고 신청하기').click();
+    await button(visitor, '지우로 시작하기').click();
+    await visitor.waitForURL('**' + route);
+    await visible(text(visitor, '김서윤'));
+    await button(visitor, '체험 신청하기').click();
+    await visible(heading(visitor, '참가 확정'));
+    await button(visitor, '이 프로그램에 내 프로필 공개').click();
+    await visible(button(visitor, '내 프로필 공개 철회'));
+    await button(visitor, '김서윤 함께하고 싶어요').click();
+    await visible(button(visitor, '김서윤 선택 취소'));
+    assert.equal(await text(visitor, '서로 함께하고 싶어요').count(), 0);
+
+    await open(peer, '/onboarding?accounts=1', button(peer, '김서윤'));
+    await button(peer, '김서윤').click();
+    await visible(text(peer, '같이 해보고 싶었던 일'));
+    await open(peer, route, heading(peer, trial.title));
+    await button(peer, '지우 함께하고 싶어요').click();
+    await visible(text(peer, '서로 함께하고 싶어요'));
+    await shot(peer, '02-trial-mutual-mobile-dark');
+
+    await open(admin, '/onboarding?accounts=1', button(admin, '한여름'));
+    await button(admin, '한여름').click();
+    await visible(text(admin, '같이 해보고 싶었던 일'));
+    await open(admin, ops, heading(admin, trial.title));
+    await button(admin, '모집 마감').click();
+    await button(admin, '운영 변경 확정').click();
+    await visible(button(admin, '운영 완료'));
+    db('browser-clock', trial.endsAt);
+    await button(admin, '지우 참석 확인').click();
+    await visible(button(admin, '지우 참석 확인 철회'));
+    await button(admin, '김서윤 참석 확인').click();
+    await visible(button(admin, '김서윤 참석 확인 철회'));
+    await shot(admin, '03-host-attendance-desktop');
+    await open(visitor, route, text(visitor, '진행자 참석 확인'));
+    await visitor.getByRole('link', { name: '체험 후 선택과 만족도', exact: false }).click();
+    await visible(heading(visitor, '다시 함께하고 싶은 사람'));
+    await button(visitor, '선호 응답 건너뛰기').click();
+    await visible(text(visitor, '선호 응답 없이 계속할 수 있어요.'));
+    await shot(visitor, '04-optional-follow-up-mobile-light');
+
+    const after = '/experience-session/' + trial.slotId;
+    await open(peer, after, heading(peer, '다시 함께하고 싶은 사람'));
+    await button(visitor, '김서윤 선택').click();
+    await button(peer, '지우 선택').click();
+    await visible(text(peer, '서로 선택'));
+    for (const [page, condition, name] of [[visitor, '함께할 때만 참여', '김서윤'], [peer, '같이 참여 선호', '지우']]) {
+      await field(page, '다음 활동').fill('climbing');
+      await button(page, '클라이밍').click();
+      await field(page, '참여 가능 기간 시작').fill(seoul(trial.season.from));
+      await field(page, '참여 가능 기간 종료').fill(seoul(trial.season.to));
+      await field(page, '최대 참가비 (원)').fill('20000');
+      await button(page, condition).click();
+      await button(page, name + ' 지정').click();
+      await button(page, '다음 활동 선호 저장').click();
+      await visible(text(page, '응답을 저장했어요.'));
+    }
+    await open(admin, '/experience-operations', heading(admin, '프로그램 운영'));
+    await button(admin, '프로그램 만들기').click();
+    await field(admin, '프로그램 활동').fill('climbing');
+    await button(admin, '클라이밍').click();
+    await button(admin, trial.title + ' 후속 반').click();
+    const seasonTitle = trial.title + ' 정기반';
+    for (const [label, value] of Object.entries({ '프로그램 이름': seasonTitle, '활동 내용과 성취': '클라이밍 기술을 함께 익혀요.',
+      '생활권': '마포구', '강사': '가상 강사', '현장 진행자': '가상 진행자', '장소': '가상 실습 장소', '난이도': '입문',
+      '참여 조건': '가상 운영', '취소와 환불 정책': '가상 환불', '안전 안내': '가상 안전 안내',
+      '모집 시작': seoul(trial.season.opensAt), '모집 마감': seoul(trial.season.closesAt), '참가비 (원)': '15000' })) {
+      await field(admin, label).fill(value);
+    }
+    await field(admin, '승인된 외부 결제 안내').fill('모의 입금 안내');
+    await button(admin, '프로그램 초안 저장').click();
+    await visible(heading(admin, seasonTitle));
+    for (const [from, to] of trial.season.slots) {
+      await field(admin, '회차 시작').fill(seoul(from));
+      await field(admin, '회차 종료').fill(seoul(to));
+      await field(admin, '회차 활동 내용').fill('기술 연습과 휴식');
+      await button(admin, '회차 일정 추가').click();
+      await admin.waitForFunction(() => document.querySelector('[aria-label="회차 활동 내용"]')?.value === '');
+    }
+    const season = new URL(admin.url()).pathname.split('/').pop();
+    const seasonRoute = '/experiences/' + season;
+    await button(admin, '모집 시작').click();
+    for (const name of ['지우', '김서윤']) await button(admin, name + ' 반 제안 대상').click();
+    await button(admin, '선택한 사람에게 반 제안').click();
+    await visible(text(admin, '후속 반 제안 · 결제 기록 없음').first());
+    for (const page of [visitor, peer]) {
+      await open(page, seasonRoute, heading(page, seasonTitle));
+      await button(page, '조건에 동의하고 후속 반 참여').click();
+      await visible(heading(page, '결제 확인 대기'));
+    }
+    await admin.reload();
+    for (const name of ['지우', '김서윤']) {
+      await field(admin, name + ' 실제 입금 확인 금액').fill('15000');
+      await button(admin, name + ' 모의 결제 확인').click();
+      await button(admin, name + ' 모의 결제 확인').waitFor({ state: 'hidden' });
+    }
+    await open(visitor, seasonRoute, heading(visitor, '참가 확정'));
+    await open(peer, seasonRoute, heading(peer, '참가 확정'));
+    await button(peer, '참가 취소').click();
+    await button(peer, '참가 취소 확정').click();
+    await visible(text(peer, '모의 환불 확인 대기'));
+    await open(visitor, seasonRoute, heading(visitor, '참가 취소'));
+    await visible(text(visitor, '모의 환불 확인 대기'));
+    await admin.reload();
+    await button(admin, '지우 모의 환불 완료').click();
+    await button(admin, '지우 모의 환불 완료').waitFor({ state: 'hidden' });
+    await open(visitor, seasonRoute, button(visitor, '상대와 별개로 이 반에 신청'));
+    await button(visitor, '상대와 별개로 이 반에 신청').click();
+    await visible(heading(visitor, '결제 확인 대기'));
+    assert.deepEqual(errors, []);
+    console.log('PASS V8.1 공개 상세, 로그인 복귀, 독립 신청, 사전·사후 상호 선택, 운영자 참석, 후속 반 편성·수납·철회·환불·독립 재신청');
+  } finally {
+    db('browser-clock', 'reset');
+  }
+}
+
+module.exports = { runV81Scenarios };

@@ -6,8 +6,8 @@ const browserVersion = 'DONGNE_E2E_V' + version.replaceAll('.', '');
 const scenarios = new Map([
   ['backend', { script: 'test:backend' }],
   ['browser', { script: 'test:e2e', env: { [browserVersion]: '1' } }],
-  ['db', { script: version === '7' ? 'test:db:v7' : 'test:db' }],
-  ...(version === '7' ? [['frontend', { script: 'test' }]] : []),
+  ['db', { script: version === '8.1' ? 'test:db:v81' : version === '7' ? 'test:db:v7' : 'test:db' }],
+  ...(['7', '8.1'].includes(version) ? [['frontend', { script: 'test' }]] : []),
 ]);
 const selection = process.argv.slice(2);
 const requested = selection.length ? selection : ['all'];

@@ -74,6 +74,14 @@
 - 프로필 사진에는 접근을 확인한 뒤 단기 서명 URL을 발급합니다. 본인·얼굴 인증은 분리된 서명 웹훅을 사용합니다. 중계 서버가 사업자의 원본 서명과 세션 매핑을 검증합니다. [제공자 계약](../infrastructure/supabase/functions/_shared/providers.ts)
 - 개발용 인증·위치·결제·경로와 가상 시계는 로컬 Seed 및 개발용 루프백 앱에서만 사용합니다. 가상 콘텐츠 출처와 수집 작업은 개발 DB에서만 켭니다. 실제 결제와 개인 정보 전송은 승인된 연동에서 실행합니다. [출시 체크리스트](PRODUCTION_CHECKLIST.md)
 
+## V8.1 프로그램과 후속 반
+
+- `/experiences`와 `/experiences/[id]`는 공개 진입점입니다. `/experience-session/[id]`는 진행자 확인 후 응답을, `/experience-operations`는 운영자 권한을 요구합니다. 화면과 응답 검증은 `frontend/src/features/experience-programs`에 모았습니다.
+- `experience_query`와 `experience_command`가 조회·변경을 나눕니다. 프로그램, 반, 일정, 원장, 참석, 비공개 선택, 선호와 이벤트는 `app_private`에 저장합니다. 정기 반 상세는 제안받은 계정과 운영자에게 열립니다.
+- 명단은 개인별 동의·계정 자격·차단·조건 버전을 확인해 공개합니다. 사진은 기존 비공개 버킷의 단기 URL을 사용합니다. 활동 이후 상대 선택과 후속 선호는 끝난 일정의 진행자 참석 기록에 연결합니다.
+- V7·기존 정규·번개약속과 예약 잠금과 겹침 검사를 공유합니다. 정원·조건·공동 참가·개별 수납은 동일 트랜잭션에서 검사합니다. 원장은 수납·환불 확인 이벤트를 추가해 이력을 남깁니다. [변경 047~050](../infrastructure/supabase/migrations)
+- 프로그램에서 실제로 만난 뒤 양쪽이 선택한 두 계정은 기존 V7 재만남 기능을 사용할 수 있습니다. V8.1 발견이 기본 홈이며 이전 홈을 재현할 수 있습니다. [호환 실행 방법](TESTING.md#v7-통합-검사)
+
 ## DB 타입 갱신
 
 로컬 DB에 마이그레이션을 적용한 뒤 프로젝트 폴더에서 실행합니다.
@@ -85,7 +93,7 @@ npm exec --yes --package=oxfmt -- oxfmt frontend/src/infrastructure/supabase/dat
 
 ## 로컬 AI
 
-1. 개발 웹의 놀거리에서 동네친구 AI를 엽니다. 기존 Supabase 세션 토큰으로 FastAPI를 호출합니다.
+1. 개발 웹의 활동에서 Find Friend AI를 엽니다. 기존 Supabase 세션 토큰으로 FastAPI를 호출합니다.
 2. FastAPI가 개발 웹 Origin과 Supabase 세션을 확인합니다. 토큰 예산, 요청 크기, 시간, 동시 처리 수를 제한합니다.
 3. llama.cpp가 이 컴퓨터의 GGUF 모델을 추론합니다. FastAPI가 답변 텍스트를 SSE로 전달하며, 사용자가 중지하거나 연결을 닫으면 모델 연결을 닫습니다.
 4. 화면이 완료된 질문·답변만 다음 요청에 담습니다. 새 대화, 화면 종료, 로그아웃, 계정 변경 시 대화를 지웁니다. 토큰 한도를 넘으면 새 대화나 짧은 질문을 안내합니다.
