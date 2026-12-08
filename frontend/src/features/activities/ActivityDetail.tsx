@@ -6,7 +6,6 @@ import { activityBudget, useActivity, useExperienceFlags, useExperienceWrite } f
 import { useApp, useData } from '@/lib/api';
 import { useIntentCatalog } from '@/features/meeting-intents/api';
 import { matchingActivityId } from '@/features/meeting-opportunities/Discovery';
-import { v7Enabled } from '@/features/meeting-opportunities/config';
 import { emptySearch } from '@/features/meeting-intents/contract';
 import { openGroupSearch } from '@/features/recruitment/navigation';
 import { dateLabel } from '@/lib/format';
@@ -17,7 +16,7 @@ export default function ActivityDetail() {
   const activity = detail.data;
   const flags = useExperienceFlags();
   const self = useData('self');
-  const catalog = useIntentCatalog(v7Enabled ? self.data?.id : undefined);
+  const catalog = useIntentCatalog(self.data?.id);
   const groups = useData('groups', {}, Boolean(activity));
   const write = useExperienceWrite('experience_catalog_write');
   const markViewed = write.mutate;
@@ -74,8 +73,8 @@ export default function ActivityDetail() {
       {activity.safety ? <T>안전 · {activity.safety}</T> : null}
     </Card> : null}
     <Button label={activity.saved ? '저장 해제' : '위시리스트에 저장'} icon="bookmark" busy={write.isPending} onPress={() => change(activity.saved ? 'unsave' : 'save')} />
-    {v7Enabled && <Button label="이 놀거리 함께할 사람 찾기" variant="secondary" icon="users" onPress={() =>
-      router.push({ pathname: '/meeting-opportunities', params: { activity: matchingActivityId(activity.title, catalog.data), q: activity.title } })} />}
+    <Button label="이 놀거리 함께할 사람 찾기" variant="secondary" icon="users" onPress={() =>
+      router.push({ pathname: '/meeting-opportunities', params: { activity: matchingActivityId(activity.title, catalog.data), q: activity.title } })} />
     {activity.saved && <Button label="저장한 놀거리로 만남 의사 초안 만들기" variant="secondary" icon="clock"
       onPress={() => router.push({ pathname: '/meeting-intent', params: { activity: activity.id } })} />}
     {canPublish && !activity.saved ? <View style={{ gap: 5 }}>

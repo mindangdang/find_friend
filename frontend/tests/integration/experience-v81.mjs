@@ -79,6 +79,9 @@ if (mode === 'browser-setup') {
   const trial = ops(slot(create(title, 'climbing', 0, 8, undefined, 3), 12), 'ops_publish');
   join(2, trial);
   preview(2, trial.id);
+  psql(transaction(2, `select public.discovery_preview('set',${literal(JSON.stringify({
+    scope: 'program', id: trial.id, enabled: true,
+  }))})`));
   const samples = [
     ['어른들의 체육시간', 'fitness', 36, '피구·배드민턴·협동 게임을 돌아가며 해요. 미니 체육대회 뒤 식사는 선택이에요.'],
     ['퇴근 후 태권도', 'fitness', 48, '성인 초보자가 기본자세와 발차기를 배우고 짝과 기술을 연습해요.'],

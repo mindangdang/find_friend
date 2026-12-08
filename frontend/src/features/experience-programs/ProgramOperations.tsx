@@ -2,12 +2,12 @@ import { router, useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
 import { Badge, Button, Card, Choice, Empty, ErrorText, Field, Heading, NavRow, Row, Screen, Skeleton, T } from '@/components/ui';
 import type { RpcBody } from '@/infrastructure/supabase/contracts';
-import { hybridEnabled } from '@/features/people-discovery/api';
 import { useData } from '@/lib/api';
 import { mockMode } from '@/lib/config';
 import { useOperationDetail, useProgramCommand, useProgramOperations, type ProgramCommand } from './api';
 import { ActivityField, localSchedule, ScheduleField, scheduleInput } from './ProgramFields';
 import { usePartners, type Partner } from './partner-api';
+import { AcquisitionForm } from './PartnerBusiness';
 import { admissionLabel, admissions, formatLabel, formats, experienceHref, memberLabel, money, paymentLabel, programId, sessionTime, type Dashboard, type Program } from './contract';
 
 const opsHref = (id: string) => ({ pathname: '/experience-operations/[id]' as const, params: { id } });
@@ -15,7 +15,7 @@ const opsHref = (id: string) => ({ pathname: '/experience-operations/[id]' as co
 export function OperationList() {
   const list = useProgramOperations();
   const self = useData('self');
-  const partnerList = usePartners(hybridEnabled);
+  const partnerList = usePartners();
   const partners = partnerList.data?.filter((item) => item.status==='APPROVED' && item.role && item.role!=='INSTRUCTOR') ?? [];
   const platform = self.data?.admin === true;
   const [create, setCreate] = useState(false);
@@ -71,7 +71,6 @@ function ProgramEditor({ initial, existing = [], partners = [], platform = false
     <Heading title={initial ? '참가 조건 수정' : '새 프로그램'} />
     {initial ? <T>공개한 조건을 바꾸면 참가자가 다시 동의해야 합니다. 결제 확인 금액은 환불 확인 대기로 전환됩니다.</T> : <>
       <ActivityField label="프로그램 활동" value={activity} onChange={setActivity} />
-      {hybridEnabled && <>
         <T type="h3">공급자와 프로그램 유형</T>
         <Row style={{ flexWrap: 'wrap' }}>
           {platform && <Choice label="플랫폼 운영" active={!partner} onPress={() => { setPartner(undefined); setSource(undefined); }} />}
@@ -83,16 +82,14 @@ function ProgramEditor({ initial, existing = [], partners = [], platform = false
             setFormat(entry);
             if (entry !== 'FOLLOWUP') setSource(undefined);
           }} />)}</Row>
-      </>}
-      {(!hybridEnabled || format === 'FOLLOWUP') && <>
+      {format === 'FOLLOWUP' && <>
       <T type="h3">후속 반의 출발 체험</T>
       <Row style={{ flexWrap: 'wrap' }}>
-        {!hybridEnabled && <Choice label="새 체험으로 운영" active={!source} onPress={() => setSource(undefined)} />}
         {existing.filter((p) => p.kind === 'TRIAL' && ['CLOSED', 'COMPLETED'].includes(p.status) && p.fixture === fixture && p.partnerId === (partner ?? null)).map((p) =>
           <Choice key={p.id} label={p.title + ' 후속 반'} active={source === p.id} onPress={() => setSource(p.id)} />)}
       </Row>
       </>}
-      {hybridEnabled && format !== 'FOLLOWUP' && <>
+      {format !== 'FOLLOWUP' && <>
         <T type="h3">가입 정책</T>
         <Row style={{ flexWrap: 'wrap' }}>{admissions.filter((entry) => entry !== 'AFTER_TRIAL').map((entry) =>
           <Choice key={entry} label={admissionLabel[entry]} active={effectiveAdmission === entry} onPress={() => setAdmission(entry)} />)}</Row>
@@ -114,8 +111,8 @@ function ProgramEditor({ initial, existing = [], partners = [], platform = false
     <Button label={initial ? '변경된 운영 조건 저장' : '프로그램 초안 저장'} busy={submit.isPending} disabled={!ready} onPress={() =>
       submit.mutate({ action: initial ? 'ops_update' : 'ops_create', body: { ...copy, activity, price: Number(price), minimum: Number(minimum),
         capacity: Number(capacity), opensAt: start, closesAt: end, paymentNotice,
-        ...(initial ? { id: initial.id, version: initial.version } : { source, experiment, fixture, partner, format: hybridEnabled ? format : undefined,
-          admission: hybridEnabled ? effectiveAdmission : undefined }) } }, {
+        ...(initial ? { id: initial.id, version: initial.version } : { source, experiment, fixture, partner, format,
+          admission: effectiveAdmission }) } }, {
         onSuccess: (data) => { if (!initial && typeof data === 'object' && 'title' in data) router.replace(opsHref(data.id)); },
       })} />
     {submit.isSuccess && initial && <T accessibilityLiveRegion="polite">운영 조건을 저장했어요.</T>}
@@ -274,6 +271,7 @@ function ManageMember({ member, program, apply, busy }: { member: Dashboard['ros
           variant="secondary" busy={busy} onPress={() => apply(member.attendance[session.id] === 'HOST' ? 'ops_unattend' : 'ops_attend',
             { user: member.id, session: session.id })} />
       </Row>)}
+    {!instructor && program.partnerId ? <AcquisitionForm partner={program.partnerId} cohort={program.id} user={member.id} /> : null}
     {!instructor && !['CANCELLED', 'EXPIRED', 'REJECTED'].includes(member.state) && <Button label={cancel ? member.nickname + ' 참가 취소 확정' : '참가 취소'}
       variant="ghost" busy={busy} onPress={() => { if (cancel) { apply('ops_cancel_member', { user: member.id }); setCancel(false); } else setCancel(true); }} />}
   </Card>;

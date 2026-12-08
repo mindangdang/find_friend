@@ -116,7 +116,7 @@ DONGNE_TEST_STACK_DIR="$db_test_root/infrastructure" DONGNE_TEST_API_PORT=59721 
 
 ## V7 통합 검사
 
-위 절차로 **DB용과 브라우저용 임시 스택을 각각 준비**하고, 브라우저용 Expo를 `EXPO_PUBLIC_DONGNE_V7_HOME=1`로 실행합니다. 전체 명령의 여섯 가지 `DONGNE_TEST_*`, `DONGNE_E2E_*` 스택·API·DB 설정과 `DONGNE_E2E_URL`은 위 예시와 동일합니다. 마지막 명령을 `npm run test:scenarios:v7`로 바꿉니다.
+위 절차로 **DB용과 브라우저용 임시 스택을 각각 준비**합니다. 전체 명령의 `DONGNE_TEST_*`, `DONGNE_E2E_*` 스택·API·DB 설정과 `DONGNE_E2E_URL`은 위 예시와 동일합니다. 마지막 명령을 `npm run test:scenarios:v7`로 바꿉니다. 브라우저는 현재 홈에서 같은 약속 기능에 진입합니다.
 
 | 선택 실행 | 무엇을 확인하나요? | 결과는 어디서 보나요? |
 | --- | --- | --- |
@@ -125,7 +125,7 @@ DONGNE_TEST_STACK_DIR="$db_test_root/infrastructure" DONGNE_TEST_API_PORT=59721 
 | `npm run test:scenarios:v7 -- frontend` | 단위 검사와 네이티브 텍스트 규칙 | Jest와 Node 통과 수 및 `Native JSX text checks passed.`를 확인합니다. |
 | `npm run test:scenarios:v7 -- backend` | 모의 Gemma와 기존 FastAPI 동작 | pytest의 통과·건너뜀 수를 확인합니다. |
 
-기존 V6 브라우저 검사는 `EXPO_PUBLIC_DONGNE_LEGACY_HOME=1`을 지정해 별도 Expo를 띄우고 기존 명령으로 실행합니다. [직접 체험](SCENARIOS.md#v7-사람과-활동으로-만나기)
+기존 V6 브라우저 검사도 같은 홈을 사용합니다. [직접 체험](SCENARIOS.md#v7-사람과-활동으로-만나기)
 
 같은 DB 검사 환경에서 `npm run test:db:v7 -- benchmark`를 실행합니다. 첫 줄은 기본 프로필 수입니다. 이후 각 줄의 `규모|요청|반복 수|p50 ms|p95 ms`를 확인합니다. 가상 계정과 검사 중 만든 약속은 측정이 끝나면 롤백합니다. [측정 결과와 범위](V7_REPORT.md#로컬-성능)
 
@@ -143,7 +143,7 @@ DB 성능을 재려면 새 테스트 스택에서 `npm run test:db:v82 -- benchm
 
 ## V8.1 통합 검사
 
-위 예시의 DB용과 브라우저용 임시 스택을 준비합니다. 전체 실행에서는 두 스택을 구분하며 같은 연결 변수와 `npm run test:scenarios:v81`을 사용합니다. 웹은 기본 V8.1 홈으로 실행합니다.
+위 예시의 DB용과 브라우저용 임시 스택을 준비합니다. 전체 실행에서는 두 스택을 구분하며 같은 연결 변수와 `npm run test:scenarios:v81`을 사용합니다.
 
 | 선택 실행 | 이렇게 진행합니다 | 이렇게 확인합니다 |
 | --- | --- | --- |
@@ -154,11 +154,24 @@ DB 성능을 재려면 새 테스트 스택에서 `npm run test:db:v82 -- benchm
 
 가상 프로그램만 넣으려면 브라우저용 임시 DB의 `DONGNE_E2E_STACK_DIR`, `DONGNE_E2E_API_PORT`, `DONGNE_E2E_DB_PORT`를 지정하고 `node frontend/tests/integration/experience-v81.mjs browser-setup`을 실행합니다. 체험 ID와 일정 ID를 반환합니다. [V8.1 직접 체험](SCENARIOS.md#v81-체험에서-후속-반으로)
 
+## V8.3 출시 흐름
+
+위와 같이 초기 데이터가 있는 임시 DB를 준비합니다. 브라우저는 해당 임시 API를 향하게 하고, DB 검사에 다른 스택을 지정하거나 브라우저 검사 전에 테스트 스택만 초기화합니다.
+
+| 실행 | 진행 | 확인 |
+| --- | --- | --- |
+| `npm run test:scenarios:v83 -- db` | 프로그램 가입 전 공개·철회, 공동 동의와 각자의 승인·수납, 업체별 유입·수수료·환불을 역할별로 실행합니다. | 로그의 `PASS joint consent`와 종료 코드 0을 확인합니다. |
+| `npm run test:scenarios:v83 -- browser` | 공개 링크에서 모의 로그인 요청 실패 후 재시도하고, 로그인 복귀·새로고침과 신규 계정 E/I를 확인합니다. 사람 검색에서 프로그램을 골라 두 브라우저로 공동 동의합니다. 로그아웃·계정 전환·만료된 세션·외부 복귀 URL과 보호 화면 진입을 검사합니다. | `PASS mobile login retry`와 종료 코드 0을 확인합니다. 모바일 가로 넘침 검사도 실행합니다. |
+| `DONGNE_BENCH_SIZE=245 npm run test:benchmark` | 새 임시 DB에 합성 데이터를 넣고 현재 RPC와 053의 RPC를 같은 스냅샷에서 반복합니다. `1000`, `10000`도 선택할 수 있습니다. 규모별로 새 DB를 사용합니다. | 각 JSON 줄에서 `phase`, `label`, `rows`, `p50`, `p95`와 SQL 실행 계획을 봅니다. 결과 ID와 순서도 비교합니다. |
+| `npm run test:benchmark -- --density` | 별도의 초기화된 임시 DB에서 같은 가상 프로그램의 활동 밀도 집계를 변경 전후 비교합니다. | `label`이 `density`인 값의 `p50`, `p95`와 새 응답의 `counts`에서 종료 예약 25건, 참석 24건을 확인합니다. |
+
+[직접 체험](SCENARIOS.md#v83-사람에서-프로그램으로) · [측정 및 검증 결과](V8.3_REPORT.md)
+
 ## 실패 확인과 캡처
 
 - 브라우저 테스트가 화면 진행 중 실패하면 터미널의 오류 문구와 실패 지점을 먼저 봅니다. 캡처를 켠 경우 `screenshots/local/` 아래 버전 폴더에서 `failure-session-*.png`를 확인합니다.
 - 성공 화면도 필요하면 명령 앞에 `DONGNE_E2E_SCREENSHOTS=1`을 붙입니다. 가로 넘침 검사는 캡처 설정과 상관없이 실행됩니다. 로컬 캡처는 Git에서 제외합니다.
-- GitHub의 **Actions → App checks**에서는 `quality`의 정적 검사·테스트·감사·번들 생성, `local-flows`의 V6 회귀, `v7-flows`의 V7 DB·브라우저 흐름을 봅니다. 캡처가 생성되면 실행 하단 **Artifacts**에서 받습니다. [검사 설정](../.github/workflows/checks.yml)
+- GitHub의 **Actions → App checks**에서는 `quality`의 정적 검사·테스트·감사·번들 생성과 `local-flows`, `v7-flows`, `v81-flows`, `v82-flows`, `v83-flows`의 기능 회귀를 봅니다. 캡처가 생성되면 실행 하단 **Artifacts**에서 받습니다. [검사 설정](../.github/workflows/checks.yml)
 
 ## 로컬 AI 검사
 

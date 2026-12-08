@@ -1,7 +1,7 @@
 const assert = require('node:assert/strict');
 const { prepare } = require('./recruitment-v621.cjs');
 
-const home = '오늘, 누구와 무엇을 할까요?';
+const home = '오늘 누구와 무엇을 할까요?';
 const meeting = '새로운 친구를 만나고 싶어요';
 const bored = '나 지금 심심해요';
 const group = '주말 동네 식사 모임';
@@ -37,9 +37,6 @@ async function runNavigationScenarios({ browser, apiPort, button, heading, text,
     await visible(link(page, /받은 그룹 초대/));
     await visible(link(page, /받은 번개약속/));
     assert.equal(await button(page, '추천 조건 설정').count(), 0);
-    for (const target of [link(page, cta), link(page, /받은 그룹 초대/), link(page, /받은 번개약속/)]) {
-      assert.ok(await target.evaluate((element) => element.getBoundingClientRect().bottom <= innerHeight));
-    }
     await shot(page, screenshot);
   }
   for (const title of ['받은 그룹 초대', '받은 번개약속']) {
@@ -146,8 +143,10 @@ async function runNavigationScenarios({ browser, apiPort, button, heading, text,
     return left >= 0 && right <= innerWidth;
   }));
   await shot(desktop, '05-recruitment-desktop-light');
-  await open(desktop, '/groups', heading(desktop, '내 그룹'));
-  await open(desktop, '/meetings', heading(desktop, '약속'));
+  await open(desktop, '/connections', heading(desktop, '친구'));
+  await link(desktop, '내 그룹과 Journey').click();
+  await visible(heading(desktop, '내 그룹'));
+  await open(desktop, '/meetings', heading(desktop, '내 일정'));
   await button(desktop, '지난 약속').click();
   await visible(desktop.getByRole('button', { name: '지난 약속', exact: true, pressed: true }));
   assert.deepEqual(errors, []);

@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { Badge, Button, Card, Choice, Empty, ErrorText, Field, Heading, NavRow, Row, Screen, Skeleton, T } from '@/components/ui';
 import { useData } from '@/lib/api';
+import { PartnerBusiness } from './PartnerBusiness';
 import { programId } from './contract';
 import { partnerRoles, usePartners, usePartnerWrite, type Partner } from './partner-api';
 
@@ -60,6 +61,7 @@ function Application({ partner, done }: { partner?: Partner; done: () => void })
 }
 
 function PartnerCard({ partner }: { partner: Partner }) {
+  const [business, setBusiness] = useState(false);
   const [editing, setEditing] = useState(false);
   const [managing, setManaging] = useState(false);
   const [resubmit, setResubmit] = useState(false);
@@ -103,6 +105,10 @@ function PartnerCard({ partner }: { partner: Partner }) {
           { onSuccess: () => setEditing(false) })} />
     </>}
     {manage && managing && <MemberEditor partner={partner} />}
+    {(partner.role === 'PLATFORM' || partner.role === 'ADMIN' || partner.role === 'OPERATOR') && <>
+      <Button label={business ? '사업 성과 닫기' : '고객 유입과 수수료 보기'} variant="secondary" onPress={() => setBusiness(!business)} />
+      {business && <PartnerBusiness partner={partner.id} platform={partner.role === 'PLATFORM'} />}
+    </>}
     <ErrorText error={write.error} />
   </Card>;
 }

@@ -41,6 +41,9 @@
     "test:db:v81": "node frontend/tests/integration/experience-v81.mjs",
     "test:scenarios:v81": "DONGNE_SCENARIOS_VERSION=8.1 node scripts/test-scenarios-v62.mjs",
     "test:db:v82": "node frontend/tests/integration/hybrid-v82.mjs",
-    "test:scenarios:v82": "DONGNE_SCENARIOS_VERSION=8.2 node scripts/test-scenarios-v62.mjs"
+    "test:scenarios:v82": "DONGNE_SCENARIOS_VERSION=8.2 node scripts/test-scenarios-v62.mjs",
+    "test:db:v83": "node frontend/tests/integration/hybrid-v82.mjs joint-business",
+    "test:scenarios:v83": "DONGNE_SCENARIOS_VERSION=8.3 node scripts/test-scenarios-v62.mjs",
+    "test:benchmark": "node frontend/tests/integration/hybrid-v82.mjs benchmark-search"
   }
 }

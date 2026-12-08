@@ -1,6 +1,6 @@
 import { useEffect, useRef } from 'react';
 import { View } from 'react-native';
-import { Button, Heading, NavRow, Row } from '@/components/ui';
+import { Button, NavRow, Row } from '@/components/ui';
 import type { Self } from '@/lib/types';
 import { router } from 'expo-router';
 import { recordSituation, useSituations } from './api';
@@ -19,7 +19,6 @@ export function FriendSituations({ me }: { me: Self }) {
     }
   }, [cards, me.id]);
   return <View style={{ gap: 12 }}>
-    <Heading title="오늘, 누구와 무엇을 할까요?" />
     <Button label="함께할 활동 검색" icon="search" onPress={() => router.push('/activity-search')} />
     {cards.length > 0 && <Row style={{ flexWrap: 'wrap' }}>
       {cards.map((card) => <Button key={card.id} label={card.title} icon={card.icon} variant="secondary" compact

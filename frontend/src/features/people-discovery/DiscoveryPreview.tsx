@@ -1,0 +1,55 @@
+import { useMutation, useQuery } from '@tanstack/react-query';
+import { z } from 'zod';
+import { Button, ErrorText, T } from '@/components/ui';
+import { rpcOutput } from '@/infrastructure/supabase/rpc';
+import { queryClient, supabase, useApp } from '@/lib/api';
+
+export function DiscoveryPreview({ id, scope, open }: { id: string; scope: 'program' | 'community'; open?: boolean }) {
+  const uid = useApp((state) => state.uid);
+  const key = [uid, 'discovery_preview', scope, id];
+  const body = { id, scope };
+  const consent = useQuery({
+    queryKey: key, enabled: Boolean(uid), queryFn: () => rpcOutput('discovery_preview', 'get', body, z.boolean()),
+  });
+  const status = useQuery({
+    queryKey: [...key, 'status'], enabled: Boolean(uid) && scope === 'community',
+    queryFn: () => rpcOutput('discovery_preview', 'status', body, z.boolean()),
+  });
+  const write = useMutation({
+    mutationFn: (enabled: boolean) => rpcOutput('discovery_preview', 'set', { ...body, enabled }, z.boolean()),
+    onSuccess: async (value) => {
+      queryClient.setQueryData(key, value);
+      await queryClient.invalidateQueries({ queryKey: [uid, 'v82_people'] });
+    },
+  });
+  if (consent.isPending) return null;
+  if (!consent.data && !(open ?? status.data)) return null;
+  return <>
+    <T type="small">가입을 검토 중인 사용자에게 이 곳에서 내 공개 프로필을 보여줘요.</T>
+    <Button label={consent.data ? '가입 전 프로필 공개 철회' : '가입 전 프로필 공개 동의'}
+      variant="secondary" busy={write.isPending} onPress={() => write.mutate(!consent.data)} />
+    <ErrorText error={consent.error ?? status.error ?? write.error} />
+  </>;
+}
+
+const summaryShape = z.object({
+  currentMembers: z.number(), active30: z.number(), endedBookings: z.number(), attendedBookings: z.number(),
+});
+
+export function CommunityActivity({ id }: { id: string }) {
+  const uid = useApp((state) => state.uid);
+  const query = useQuery({
+    queryKey: [uid, 'community_activity_summary', id], enabled: Boolean(uid),
+    queryFn: async () => {
+      const { data, error } = await supabase.rpc('community_activity_summary', { group_id: id });
+      if (error) throw new Error('모임 활동 현황을 읽지 못했어요.');
+      return summaryShape.nullable().parse(data);
+    },
+  });
+  const summary = query.data;
+  if (!summary) return query.error ? <ErrorText error={query.error} retry={() => void query.refetch()} /> : null;
+  return <>
+    <T>최근 30일 활동 {summary.active30}명 / 현재 등록 {summary.currentMembers}명</T>
+    <T>실제 참석 {summary.attendedBookings}건 / 유효 확정 예약 {summary.endedBookings}건</T>
+  </>;
+}

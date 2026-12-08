@@ -52,7 +52,7 @@ async function runV81Scenarios({ browser, apiPort, button, heading, text, visibl
 
     await open(peer, '/onboarding?accounts=1', button(peer, '김서윤'));
     await button(peer, '김서윤').click();
-    await visible(text(peer, '같이 해보고 싶었던 일'));
+    await visible(heading(peer, '오늘 누구와 무엇을 할까요?'));
     await open(peer, route, heading(peer, trial.title));
     await button(peer, '지우 함께하고 싶어요').click();
     await visible(text(peer, '서로 함께하고 싶어요'));
@@ -60,7 +60,7 @@ async function runV81Scenarios({ browser, apiPort, button, heading, text, visibl
 
     await open(admin, '/onboarding?accounts=1', button(admin, '한여름'));
     await button(admin, '한여름').click();
-    await visible(text(admin, '같이 해보고 싶었던 일'));
+    await visible(heading(admin, '오늘 누구와 무엇을 할까요?'));
     await open(admin, ops, heading(admin, trial.title));
     await button(admin, '모집 마감').click();
     await button(admin, '운영 변경 확정').click();
@@ -98,6 +98,7 @@ async function runV81Scenarios({ browser, apiPort, button, heading, text, visibl
     await button(admin, '프로그램 만들기').click();
     await field(admin, '프로그램 활동').fill('climbing');
     await button(admin, '클라이밍').click();
+    await button(admin, '후속 반').click();
     await button(admin, trial.title + ' 후속 반').click();
     const seasonTitle = trial.title + ' 정기반';
     for (const [label, value] of Object.entries({ '프로그램 이름': seasonTitle, '활동 내용과 성취': '클라이밍 기술을 함께 익혀요.',

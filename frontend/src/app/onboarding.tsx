@@ -1,15 +1,14 @@
 import { Redirect, router, useLocalSearchParams } from 'expo-router';
-import { useEffect, useRef, useState } from 'react';
+import { useRef, useState } from 'react';
 import { Image } from 'expo-image';
 import { View } from 'react-native';
 import { cafePhoto } from '@/components/photos';
 import { Badge, Brand, Busy, Button, Card, Choice, Empty, ErrorText, Field, Heading, Row, Screen, T, useColors } from '@/components/ui';
-import { experienceHref, experienceReturnHref, v81Enabled } from '@/features/experience-programs/contract';
+import { experienceReturnHref } from '@/features/experience-programs/contract';
 import { marketReturnHref } from '@/features/v7-market/contract';
-import { v7Enabled } from '@/features/meeting-opportunities/config';
 import { ModeOptions } from '@/components/social-mode';
 import { DemoFaceForm, LocationForm, ProfileForm } from '@/components/profile-form';
-import { command, createMockAccount, queryClient, signInSeedAccount, supabase, useApp, useCommand, useData } from '@/lib/api';
+import { createMockAccount, signInSeedAccount, supabase, useApp, useCommand, useData } from '@/lib/api';
 import { appName, brandCopy, configured, mockAccounts, mockMode } from '@/lib/config';
 import type { SocialMode } from '@/lib/types';
 
@@ -18,7 +17,8 @@ export default function Onboarding() {
   const params = useLocalSearchParams<{ accounts?: string; market?: string; experience?: string; region?: string; activity?: string; slot?: string }>();
   const { accounts } = params;
   const experience = experienceReturnHref(params);
-  const destination = experience ?? marketReturnHref(params) ?? '/';
+  const market = marketReturnHref(params);
+  const destination = experience ?? market ?? '/';
   const uid = useApp((state) => state.uid);
   const ready = useApp((state) => state.ready);
   const self = useData('self');
@@ -34,21 +34,10 @@ export default function Onboarding() {
   const [codeSent, setCodeSent] = useState(false);
   const [position, setPosition] = useState<{ region: string; lat: number; lon: number }>();
   const [demoMode, setDemoMode] = useState(false);
-  const [accountChanged, setAccountChanged] = useState(false);
-  const accountPicker = mockMode && (accounts === '1' || demoMode);
+  const [selectedUid, setSelectedUid] = useState<string>();
+  const accountPicker = mockMode && (demoMode || accounts === '1' && selectedUid !== uid);
   const pendingAction = useRef(false);
-
-  const market = marketReturnHref(params);
-  const marketRegion = market?.params.region;
-  const marketActivity = market?.params.activity;
-  const marketSlot = market?.params.slot;
-  const hasMarketReturn = Boolean(market);
-  const returnId = experience?.params.id;
-  const publicBrowse = market ?? (v81Enabled ? '/experiences' : '/try-together');
-  useEffect(() => {
-    if (accountChanged && self.data?.active) router.replace(returnId ? experienceHref(returnId) : hasMarketReturn
-      ? { pathname: '/try-together', params: { region: marketRegion, activity: marketActivity, slot: marketSlot } } : '/');
-  }, [accountChanged, self.data?.active, hasMarketReturn, marketRegion, marketActivity, marketSlot, returnId]);
+  const publicBrowse = experience ?? market ?? '/experiences';
 
   async function run(work: () => Promise<void>) {
     if (pendingAction.current) return;
@@ -61,22 +50,18 @@ export default function Onboarding() {
   }
   function connectSeed(slot: number) {
     void run(async () => {
-      await signInSeedAccount(slot);
+      setSelectedUid(await signInSeedAccount(slot));
       setDemoMode(false);
-      setAccountChanged(true);
-      if (accounts) router.setParams({ accounts: undefined });
     });
   }
   function openNew() {
     void run(async () => {
-      if (uid) await supabase.auth.signOut({ scope: 'local' });
-      await createMockAccount();
-      if (mode) {
-        await command({ action: 'social_preferences', body: { mode } });
-        await queryClient.invalidateQueries({ queryKey: [useApp.getState().uid, 'self'] });
+      if (uid) {
+        const { error: signout } = await supabase.auth.signOut({ scope: 'local' });
+        if (signout) throw new Error('로그아웃을 완료하지 못했어요.');
       }
-      setDemoMode(false); setAccountChanged(false); setConsent(false); setPosition(undefined);
-      if (accounts) router.setParams({ accounts: undefined });
+      setSelectedUid(await createMockAccount());
+      setDemoMode(false); setConsent(false); setPosition(undefined);
     });
   }
   function emailCode() {
@@ -97,16 +82,15 @@ export default function Onboarding() {
   const limited = ['RESTRICTED', 'DELETION_REQUESTED'].includes(self.data?.status ?? '');
 
   if (!uid || accountPicker) return <Screen header={Boolean(uid)} back={Boolean(uid)} tabbed={false} pageWidth={565}
-    dock={!uid && !accountPicker && !started ? <Button label="계속하기" icon="arrow-right" disabled={!v7Enabled && !mode} onPress={() => setStarted(true)} /> : undefined}>
+    dock={!uid && !accountPicker && !started ? <Button label="계속하기" icon="arrow-right" onPress={() => setStarted(true)} /> : undefined}>
     <View style={{ gap: 14, paddingTop: 2 }}>
       {!uid && <Brand />}
       {!accountPicker && !started ? <>
         <Image source={cafePhoto} contentFit="cover" contentPosition="center" style={{ height: 126, width: '100%', borderRadius: 15 }}
           accessibilityLabel="카페에서 모인 동네 친구들" />
         <Heading title={brandCopy.welcomeTitle} subtitle={brandCopy.welcomeDescription} />
-        {!v7Enabled && <ModeOptions value={mode} onChange={setMode} />}
-        {v7Enabled && <Button label="가입 전 동네 활동 둘러보기" variant="secondary" icon="compass"
-          onPress={() => router.push(publicBrowse)} />}
+        <Button label="가입 전 동네 활동 둘러보기" variant="secondary" icon="compass"
+          onPress={() => router.push(publicBrowse)} />
         {mockMode && <Button label="지우로 시작하기" variant="ghost" icon="arrow-up-right" busy={busy} onPress={() => connectSeed(1)} />}
         {mockMode && <Button label="다른 테스트 계정" variant="ghost" onPress={() => setDemoMode(true)} />}
         <ErrorText error={error} />
@@ -133,7 +117,7 @@ export default function Onboarding() {
         {codeSent && <Button label="다른 이메일 사용" variant="ghost" onPress={() => { setCodeSent(false); setCode(''); }} />}
       </Card>}
       <ErrorText error={error} />
-      {!accountPicker && <Button label="모드 다시 고르기" variant="ghost" onPress={() => setStarted(false)} />}
+      {!accountPicker && <Button label="시작 화면으로 돌아가기" variant="ghost" onPress={() => setStarted(false)} />}
       </>}
     </View>
   </Screen>;
@@ -149,9 +133,9 @@ export default function Onboarding() {
       {limited ? <Empty title={state.status === 'RESTRICTED' ? '이용이 제한된 계정이에요' : '개인정보 삭제 요청을 접수했어요'} icon="lock" /> :
         chooseMode ? <View style={{ gap: 12 }}>
           <Heading title={brandCopy.welcomeTitle} />
-          {!v7Enabled && <ModeOptions value={mode} onChange={setMode} />}
-        {v7Enabled && <Button label="가입 전 동네 활동 둘러보기" variant="secondary" icon="compass"
-          onPress={() => router.push(publicBrowse)} />}
+          <ModeOptions value={mode} onChange={setMode} />
+          <Button label="가입 전 동네 활동 둘러보기" variant="secondary" icon="compass"
+            onPress={() => router.push(publicBrowse)} />
           <Button label="이 방식으로 계속" icon="arrow-right" disabled={!mode} busy={request.isPending} onPress={() => {
             if (mode) request.mutate({ action: 'social_preferences', body: { mode } }, { onSuccess: () => setEditMode(false) });
           }} />
@@ -172,7 +156,7 @@ export default function Onboarding() {
           <LocationForm onChoose={setPosition} />
           <Button label="거주지 저장" icon="map-pin" disabled={!position} busy={request.isPending}
             onPress={() => { if (position) request.mutate({ action: 'set_location', body: position }); }} />
-        </> : <ProfileForm self={state} onSaved={() => router.replace(destination)} />}
+        </> : <ProfileForm self={state} />}
       <ErrorText error={error ?? request.error} />
       <Button label={mockMode ? '나가기 · 계정 전환' : '로그아웃'} variant="ghost" onPress={() => void run(async () => {
         const { error: signout } = await supabase.auth.signOut({ scope: 'local' });

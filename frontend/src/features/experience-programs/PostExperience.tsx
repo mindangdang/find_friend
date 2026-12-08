@@ -1,4 +1,4 @@
-import { hybridEnabled, peopleHref } from '@/features/people-discovery/api';
+import { peopleHref } from '@/features/people-discovery/api';
 import { useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
 import { Badge, Button, Card, Choice, Empty, ErrorText, Field, Heading, NavRow, Row, Screen, Skeleton, T } from '@/components/ui';
@@ -48,7 +48,7 @@ function Responses({ session }: { session: AfterSession }) {
   return <>
     <Card>
       <Heading title="다시 함께하고 싶은 사람" subtitle="내 선택은 비공개예요. 서로 선택한 사람에게만 상호 의사가 보여요." />
-      {hybridEnabled && <NavRow href={peopleHref('attended', session.id)} title="함께 참석한 사람 찾기" icon="users" />}
+      <NavRow href={peopleHref('attended', session.id)} title="함께 참석한 사람 찾기" icon="users" />
       {!session.people.length && <T>지금 선택할 수 있는 함께한 사람이 없어요. 다음 활동만 선택할 수 있어요.</T>}
       {session.people.map((person) => <Row key={person.id} style={{ flexWrap: 'wrap' }}>
         <Choice label={person.nickname + ' 선택'} active={person.selected} onPress={() =>

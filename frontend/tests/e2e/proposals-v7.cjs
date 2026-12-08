@@ -27,18 +27,19 @@ async function runV7Scenarios({ browser, apiPort, button, heading, text, visible
     const statuses = new Set();
     const record = (response) => {
       const url = new URL(response.url());
-      if (url.pathname.startsWith('/auth/v1/')) statuses.add('auth ' + response.status());
+      if (url.pathname === '/functions/v1/dev-session' || url.pathname === '/auth/v1/verify') {
+        statuses.add(url.pathname + ' ' + response.status());
+      }
       if (url.pathname.endsWith('/rpc/app_query')) statuses.add('app_query ' + response.status());
     };
     page.on('response', record);
     try {
       await button(page, name).click();
       await visible(heading(page, '오늘 누구와 무엇을 할까요?'));
-      await visible(heading(page, '함께할 수 있는 만남'));
+      await visible(heading(page, '지금 모집 중'));
     } catch (error) {
       console.error('V7 signed-in home unavailable', {
         path: new URL(page.url()).pathname, statuses: [...statuses],
-        v81HomeVisible: await heading(page, '같이 해보고 싶었던 일').isVisible(),
       });
       throw error;
     } finally {
@@ -57,7 +58,7 @@ async function runV7Scenarios({ browser, apiPort, button, heading, text, visible
     await open(guest, '/try-together', heading(guest, '동네에서 같이 해보기'));
     await shot(guest, 'public');
     await Promise.all(actors.map((page, i) => login(page, ['지우로 시작하기', '김서윤', '이준호'][i])));
-    for (const label of ['발견', '약속', '놀거리', '친구', '내 정보']) {
+    for (const label of ['발견', '활동', '내 일정', '친구', '내 정보']) {
       await visible(host.getByRole('tab', { name: label, exact: true }).or(host.getByRole('link', { name: label, exact: true })).first());
     }
     await shot(host, 'discovery-360');

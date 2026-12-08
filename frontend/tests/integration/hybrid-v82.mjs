@@ -65,6 +65,75 @@ const schedule = (user, draft) => {
 };
 const fixture = readFileSync(new URL('v7-fixtures.sql', import.meta.url), 'utf8');
 psql(`begin; ${guard} ${fixture} commit;`);
+if (mode === 'benchmark-search') {
+  const size = Number(process.env.DONGNE_BENCH_SIZE ?? 245);
+  const density = process.argv.includes('--density');
+  assert.ok([245, 1000, 10000].includes(size));
+  const scale = readFileSync(new URL('v82-benchmark-fixtures.sql', import.meta.url), 'utf8');
+  const previous = (filename, name) => {
+    const sql = readFileSync(new URL('../../../infrastructure/supabase/migrations/' + filename, import.meta.url), 'utf8');
+    const start = sql.indexOf('function ' + name + '(');
+    assert.ok(start >= 0);
+    return 'create or replace ' + sql.slice(start, sql.indexOf('$$;', start) + 3);
+  };
+  const base = [
+    previous('202612080052_experience_partners.sql', 'app_private.experience_preview'),
+    ...['app_private.v82_people_scope', 'app_private.v82_person', 'public.v82_people']
+      .map((name) => previous('202612080053_people_and_participation.sql', name)),
+    previous('202612080053_people_and_participation.sql', 'public.experience_summary'),
+  ].join('\n');
+  const users = Number(psql('select count(*) from public.profiles'));
+  psql(`begin; ${guard} set local dongne.bench_size='${size - users}'; ${scale} commit;`);
+  const cohort = psql(`select cohort from app_private.experience_members group by cohort having count(*)=24 order by cohort limit 1;`);
+  psql(`insert into app_private.experience_members(cohort,uid,state,agreed,preview,experiment)
+    values (${literal(cohort)},${literal(account(1))},'CONFIRMED',1,false,'C'); analyze;`);
+  const samples = size === 10000 ? 5 : 15;
+  if (density) {
+    psql(`insert into app_private.experience_events(cohort,actor,event,fixture,created_at)
+      select m.cohort,m.uid,'confirmed',true,min(s.starts_at)-interval '1 day'
+      from app_private.experience_members m join app_private.experience_sessions s using (cohort)
+      where m.cohort=${literal(cohort)} group by m.cohort,m.uid; analyze app_private.experience_events;`);
+  }
+  const scopes = [
+    ['name', { query: '김서윤' }],
+    ['global', {}],
+    ['program', { scope: 'program', scopeId: cohort }],
+  ];
+  const requests = density ? [['density', `public.experience_summary(${literal(cohort)})`]]
+    : scopes.map(([label, body]) => [label, `public.v82_people('search',${literal(JSON.stringify(body))})`]);
+  const comparison = density ? "value-'endedBookings'-'attendedBookings'"
+    : "(select jsonb_agg(item->>'id') from jsonb_array_elements(value) item)";
+  const same = new Map();
+  for (const [phase, update] of [['after', ''], ['before', base]]) {
+    for (const [label, query] of requests) {
+      const report = psql(`begin; ${update} set local role authenticated;
+        set local request.jwt.claim.sub=${literal(account(1))};
+        explain (analyze,buffers) select ${query};
+        do $bench$ declare t timestamptz; value jsonb; elapsed float8[]:='{}'; begin
+          for i in 1..${samples}+2 loop
+            t:=clock_timestamp(); value:=${query};
+            if i>2 then elapsed:=array_append(elapsed,extract(epoch from clock_timestamp()-t)*1000); end if;
+          end loop;
+          perform set_config('dongne.search_benchmark',jsonb_build_object('phase',${literal(phase)},'label',${literal(label)},
+            'size',${size},'n',${samples},'warmup',3,'comparison',${comparison},
+            'counts',${density && phase === 'after' ? "jsonb_build_array(value->'endedBookings',value->'attendedBookings')" : 'null'},
+            'percentiles',(select array_agg(x order by x) from unnest(elapsed) x))::text,true);
+        end $bench$; select current_setting('dongne.search_benchmark'); rollback;`);
+      const lines = report.split('\n');
+      const { comparison: value, counts, percentiles, ...result } = JSON.parse(lines.pop());
+      if (phase === 'after') same.set(label, value);
+      else assert.deepEqual(value, same.get(label));
+      if (density && counts) assert.deepEqual(counts, [25, 24]);
+      console.log(JSON.stringify({ ...result, ...(density ? { counts } : { rows: value?.length ?? 0 }),
+        p50: percentiles[Math.ceil(samples * 0.5) - 1], p95: percentiles[Math.ceil(samples * 0.95) - 1] }));
+      console.log(lines.join('\n'));
+    }
+  }
+  if (!density) console.log(psql(`explain (analyze,buffers) select p.user_id,p.nickname
+    from app_private.people_candidate_ids(${literal(account(1))},'program',${literal(cohort)}) ids
+    join public.profiles p on p.user_id=ids.uid order by p.nickname,p.user_id;`));
+  process.exit(0);
+}
 if (mode === 'benchmark-scaled') {
   const scale = readFileSync(new URL('v82-benchmark-fixtures.sql', import.meta.url), 'utf8');
   psql(`begin; ${guard} ${scale} commit;`);
@@ -81,6 +150,82 @@ try {
   const program = ops(2, schedule(2, create(2, gym.id)), 'ops_publish');
   if (mode === 'browser-setup') {
     console.log(JSON.stringify({ id: program.id, title, partner: gym.id }));
+  } else if (mode === 'joint-business') {
+    const joint = (user, action, body) => call(user, 'joint_experience', action, body);
+    const preview = (user, action, enabled) => call(user, 'discovery_preview', action, { scope: 'program', id: program.id, enabled });
+    const business = (user, action, body) => call(user, 'partner_business', action, { partner: gym.id, ...body });
+    const apply = (user) => ops(user, program, 'apply');
+    const recommend = (body = {}) => joint(1, 'recommend', { scope: 'global', peer: account(2), ...body });
+    assert.ok(recommend().some((entry) => entry.program.id === program.id));
+    assert.ok(!recommend({ budget: 11999 }).some((entry) => entry.program.id === program.id));
+    assert.ok(!recommend({ to: date(1) }).some((entry) => entry.program.id === program.id));
+    const command = { peer: account(2), cohort: program.id, version: program.version, mode: 'REQUIRED', scope: 'global' };
+    const request = joint(1, 'request', command);
+    assert.equal(request.state, 'PENDING');
+    assert.equal(query(2, 'detail', program.id).membership, null);
+    rejected(() => joint(1, 'accept', { id: request.id }), /상태/);
+    rejected(() => joint(3, 'accept', { id: request.id }), /확인/);
+    rejected(() => joint(2, 'request', { ...command, peer: account(1) }), /이미/);
+    assert.equal(joint(2, 'accept', { id: request.id }).state, 'ACCEPTED');
+    assert.equal(joint(2, 'accept', { id: request.id }).state, 'ACCEPTED');
+    for (const user of [1, 2]) ops(2, program, 'ops_approve', { user: account(user) });
+    ops(2, program, 'ops_payment', { user: account(1), amount: 12000 });
+    assert.equal(query(1, 'detail', program.id).membership.state, 'PAYMENT_PENDING');
+    assert.equal(summary(program.id).confirmed, 0);
+    ops(2, program, 'ops_payment', { user: account(2), amount: 12000 });
+    assert.equal(summary(program.id).confirmed, 2);
+    assert.equal(joint(1, 'list', {})[0].state, 'CONFIRMED');
+    const scoped = () => people(3, 'search', { scope: 'program', scopeId: program.id, person: account(2) });
+    ops(2, program, 'preview', { enabled: true });
+    assert.ok(!scoped().some((entry) => entry.id === account(2)));
+    assert.equal(preview(2, 'set', true), true);
+    assert.ok(scoped().some((entry) => entry.id === account(2)));
+    assert.equal(preview(2, 'set', false), false);
+    assert.ok(!scoped().some((entry) => entry.id === account(2)));
+    const recruitmentFixture = readFileSync(new URL('../e2e/recruitment-fixtures.sql', import.meta.url), 'utf8');
+    psql(recruitmentFixture);
+    const group = '20000000-0000-4000-8000-000000000621';
+    const community = () => people(2, 'search', { scope: 'community', scopeId: group, person: account(1) });
+    const reveal = (enabled) => call(1, 'discovery_preview', 'set', { scope: 'community', id: group, enabled });
+    assert.deepEqual(community(), []);
+    assert.equal(reveal(true), true);
+    assert.equal(community()[0]?.id, account(1));
+    assert.equal(reveal(false), false);
+    assert.deepEqual(community(), []);
+    const partnerB = supply(3, 'HOST');
+    review(partnerB, 'APPROVED');
+    rejected(() => business(3, 'list', {}), /권한/);
+    rejected(() => business(2, 'terms', { basisPoints: 1000, evidence: '계약 시험' }), /권한/);
+    business(30, 'terms', { basisPoints: 1000, evidence: '계약 시험' });
+    const report = { cohort: program.id, user: account(1), source: 'PROGRAM', evidence: '최초 유입 확인' };
+    business(2, 'report', report);
+    rejected(() => business(2, 'report', report), /duplicate key/);
+    const records = () => business(2, 'list', {}).records;
+    const id = records()[0].id;
+    const record = (user, event, amount) => business(user, 'record', { id, event, amount, evidence: event + ' 확인 번호' });
+    rejected(() => record(2, 'NEW'), /권한/);
+    rejected(() => business(30, 'record', { partner: partnerB.id, id, event: 'NEW', evidence: '확인 번호' }), /유입 기록/);
+    record(30, 'NEW');
+    record(30, 'REGISTERED', 100000);
+    assert.equal(records()[0].due, 10000);
+    record(30, 'FEE_CONFIRMED');
+    record(30, 'FEE_RECEIVED', 10000);
+    record(30, 'RENEWED', 90000);
+    record(30, 'REFUNDED', 25000);
+    assert.equal(records()[0].due, 7500);
+    assert.equal(records()[0].receipts, 10000);
+    record(30, 'FEE_RETURNED', 2500);
+    assert.equal(records()[0].receipts, 7500);
+    assert.equal(records()[0].renewals, 1);
+    assert.equal(business(2, 'list', {}).summary.gross, 0);
+    joint(1, 'withdraw', { id: request.id });
+    assert.equal(query(2, 'detail', program.id).membership.payment, 'REFUND_PENDING');
+    ops(2, program, 'ops_refund', { user: account(1) });
+    assert.equal(apply(1).membership.state, 'APPROVAL_PENDING');
+    ops(2, program, 'ops_approve', { user: account(1) });
+    ops(2, program, 'ops_payment', { user: account(1), amount: 12000 });
+    assert.equal(query(1, 'detail', program.id).membership.state, 'CONFIRMED');
+    console.log('PASS joint consent, separate approval and payment, public preview withdrawal, supplier isolation, fee and refund, independent retry');
   } else {
     assert.equal(query(0, 'detail', program.id).partnerName, gym.name);
     assert.deepEqual(query(0, 'detail', program.id).people, []);

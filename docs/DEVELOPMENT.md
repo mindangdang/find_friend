@@ -30,7 +30,8 @@
 | --- | --- |
 | 공통 | `npm run lint`, `npm run typecheck`, `npm test` |
 | V8.1 프로그램·참석·결제·후속 반 | 임시 DB와 웹에서 `npm run test:scenarios:v81`. 공개 범위, 독립 신청, 정원 경합, 개별 동의, 진행자 참석과 원장을 확인합니다. |
-| V7 발견·제안·스토리·관계·공개 체험 | `npm run test:scenarios:v7`. DB와 브라우저를 분리하고 웹에 `EXPO_PUBLIC_DONGNE_V7_HOME=1`을 설정합니다. V6 홈 회귀는 `EXPO_PUBLIC_DONGNE_LEGACY_HOME=1`을 사용합니다. |
+| 공동 참여·가입 전 공개·공급자 원장 | `npm run test:scenarios:v83`. 정원·상태·테넌트는 격리 DB에서 확인하고 최신 홈에서 진입을 검증합니다. |
+| V7 발견·제안·스토리·관계·공개 체험 | `npm run test:scenarios:v7`. 별도 DB와 같은 최신 웹 UI를 사용해 기존 약속·공개 정책을 검증합니다. |
 | 코드 경계·가져오기 | `npm run test:structure` |
 | 서버 규칙 | 임시 로컬 DB에서 `npm run test:db` |
 | UI·이미지 등 앱 디자인 | `npm run test:design`, 모바일·데스크톱의 라이트·다크 화면 렌더링 |

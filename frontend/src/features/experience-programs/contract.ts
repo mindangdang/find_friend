@@ -15,6 +15,7 @@ export const admissionLabel: Record<typeof admissions[number], string> = {
 };
 export const programSummary = z.object({
   currentMembers: z.number(), applicants: z.number(), confirmed: z.number(), attended: z.number(), active30: z.number(),
+  endedBookings: z.number(), attendedBookings: z.number(),
   ageBands: z.array(z.string()).nullable(), genders: z.array(z.string()).nullable(),
 });
 const attendance = z.enum(['HOST', 'SELF']);
@@ -67,8 +68,6 @@ export type ProgramDetail = z.infer<typeof programDetail>;
 export type AfterSession = z.infer<typeof afterSession>;
 export type Dashboard = z.infer<typeof dashboard>;
 
-export const v81Enabled = process.env.EXPO_PUBLIC_DONGNE_LEGACY_HOME !== '1'
-  && process.env.EXPO_PUBLIC_DONGNE_V7_HOME !== '1';
 export const experienceHref = (id: string) => ({ pathname: '/experiences/[id]' as const, params: { id } });
 export function experienceReturnHref(params: { experience?: string }) {
   const id = programId.safeParse(params.experience).data;

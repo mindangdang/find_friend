@@ -1169,6 +1169,7 @@ export type Database = {
       experience_command: { Args: { action: string; body?: Json }; Returns: Json };
       experience_partner: { Args: { action: string; body?: Json }; Returns: Json };
       experience_query: { Args: { action: string; body?: Json }; Returns: Json };
+      community_activity_summary: { Args: { group_id: string }; Returns: Json };
       experience_summary: { Args: { cohort_id: string }; Returns: Json };
       experience_catalog: { Args: { action: string; body?: Json }; Returns: Json };
       experience_catalog_write: { Args: { action: string; body?: Json }; Returns: Json };
@@ -1218,6 +1219,9 @@ export type Database = {
       v7_market_metrics: { Args: { month_start: string }; Returns: Json };
       v7_proposal: { Args: { action: string; body?: Json }; Returns: Json };
       v7_relationship: { Args: { action: string; body?: Json }; Returns: Json };
+      discovery_preview: { Args: { action: string; body?: Json }; Returns: Json };
+      joint_experience: { Args: { action: string; body?: Json }; Returns: Json };
+      partner_business: { Args: { action: string; body?: Json }; Returns: Json };
       v82_people: { Args: { action: string; body?: Json }; Returns: Json };
     };
     Enums: {

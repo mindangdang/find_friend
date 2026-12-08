@@ -46,7 +46,10 @@ async function runV82Scenarios({ browser, apiPort, button, heading, text, visibl
   await visitor.getByRole('link', { name: /사람 찾기/ }).first().click();
   await visible(heading(visitor, '사람 찾기'));
   await visitor.getByLabel('이름, 관심사 또는 소개').fill('김서윤');
-  await button(visitor, '사람 검색').click();
+  await Promise.all([
+    visitor.waitForResponse((response) => new URL(response.url()).pathname === '/rest/v1/rpc/v82_people' && response.ok()),
+    button(visitor, '사람 검색').click(),
+  ]);
   await button(visitor, '김서윤님과 알아가기').click();
   await shot(visitor, 'person-mobile');
   await visitor.getByRole('link', { name: /둘이서 활동 제안/ }).click();

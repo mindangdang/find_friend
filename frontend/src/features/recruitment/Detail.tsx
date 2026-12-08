@@ -2,6 +2,8 @@ import { useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
 import { Badge, Button, Card, Choice, Empty, ErrorText, Field, Heading, NavRow, Row, Screen, Skeleton, T, useColors } from '@/components/ui';
 import { useUniversalIntents } from '@/features/meeting-intents/api';
+import { peopleHref } from '@/features/people-discovery/api';
+import { CommunityActivity } from '@/features/people-discovery/DiscoveryPreview';
 import { idSchema } from '@/infrastructure/supabase/contracts';
 import { useApp, useData } from '@/lib/api';
 import { useRecruitment, useRecruitmentWrite } from './api';
@@ -45,7 +47,8 @@ export default function Detail() {
             <Card>
               <T type="h3">공개 활동 기록</T>
               <Badge icon="check-circle">{group.meetingCount ? '확인된 그룹 만남 ' + group.meetingCount + '회' : '공개된 만남 기록 없음'}</Badge>
-              <T type="small" color={colors.textSecondary}>가입 후 그룹 소개와 기록에서 공개 범위에 맞는 활동을 확인할 수 있어요.</T>
+              <CommunityActivity id={id} />
+              {state === 'eligible' && <NavRow href={peopleHref('community', id)} title="가입 전 공개 구성원 찾기" icon="users" />}
             </Card>
           </> : <Empty title={state === 'checking' ? '이동시간을 확인하고 있어요' :
             state === 'closed' ? '지금은 모집이 마감됐어요' : '지금은 참여할 수 없는 그룹이에요'} icon="users">

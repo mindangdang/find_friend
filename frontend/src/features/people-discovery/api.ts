@@ -6,8 +6,6 @@ import { idSchema, type RpcBody } from '@/infrastructure/supabase/contracts';
 import { rpcOutput } from '@/infrastructure/supabase/rpc';
 import { queryClient, useApp } from '@/lib/api';
 
-export const hybridEnabled = process.env.EXPO_PUBLIC_DONGNE_V81_HOME !== '1'
-  && process.env.EXPO_PUBLIC_DONGNE_V7_HOME !== '1' && process.env.EXPO_PUBLIC_DONGNE_LEGACY_HOME !== '1';
 export const directPurpose = z.enum(['friend', 'hobby', 'companion', 'conversation', 'study', 'regular', 'dating']);
 export const directLabel = { ...purposeLabels, dating: '연애' };
 export const peopleScope = z.enum(['global', 'program', 'community', 'attended', 'friends', 'saved']);

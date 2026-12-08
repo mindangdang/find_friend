@@ -25,7 +25,7 @@ export default function Groups() {
       ordered.length ? <View>{ordered.map((group) => <GroupRow key={group.id} group={group} now={self.data?.now}
         recruiting={openGroups.has(group.id)} />)}</View> :
         <Empty title="아직 가입한 그룹이 없어요" icon="users">
-          <NavRow href="/" title="친구 탭에서 둘러보기" icon="compass" />
+          <NavRow href="/connections" title="친구 탭에서 둘러보기" icon="compass" />
         </Empty>}
   </Screen>;
 }

@@ -148,7 +148,7 @@ async function runIntentScenarios({ browser, apiPort, screenshots, button, headi
     await shot(author, '02-multiple-intents-mobile-dark');
 
     async function findPublished(page) {
-      await open(page, '/', heading(page, '오늘, 누구와 무엇을 할까요?'));
+      await open(page, '/', heading(page, '오늘 누구와 무엇을 할까요?'));
       await button(page, '함께할 활동 검색').focus();
       await page.keyboard.press('Enter');
       const search = page.getByRole('textbox', { name: '함께할 활동 검색', exact: true });
@@ -222,7 +222,7 @@ async function runIntentScenarios({ browser, apiPort, screenshots, button, headi
     await removeIntent(storyTitle);
     if (createdStory) await clearStory();
 
-    await open(author, '/activities', heading(author, '같이 가볼까요?'));
+    await open(author, '/activity-library', heading(author, '같이 가볼까요?'));
     await author.getByRole('link', { name: activityName }).click();
     await visible(heading(author, activityName));
     const activityPath = new URL(author.url()).pathname;

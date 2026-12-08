@@ -1,6 +1,6 @@
 -- Both fixture loaders run inside the disposable database guard.
 create temporary table v82_bench_users as
-  select n,gen_random_uuid() as id from generate_series(1,240) n;
+  select n,gen_random_uuid() as id from generate_series(1,coalesce(nullif(current_setting('dongne.bench_size',true),'')::int,240)) n;
 insert into auth.users(id,aud,role) select id,'authenticated','authenticated' from v82_bench_users;
 insert into public.private_user_data(user_id,birth_date,terms_at,identity_at,face_at,status)
   select id,case when n%2=0 then date '2001-01-01' else date '1991-01-01' end,now(),now(),now(),'ACTIVE' from v82_bench_users;

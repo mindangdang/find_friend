@@ -3,6 +3,7 @@ const { mkdirSync, realpathSync } = require('node:fs');
 const { dirname, resolve } = require('node:path');
 const { runNavigationScenarios } = require('./navigation-v622.cjs');
 const { runRecruitmentScenarios } = require('./recruitment-v621.cjs');
+const { runLaunchScenarios } = require('./launch-readiness.cjs');
 const { runV82Scenarios } = require('./hybrid-v82.cjs');
 const { runV81Scenarios } = require('./experience-v81.cjs');
 const { runV7Scenarios } = require('./proposals-v7.cjs');
@@ -18,6 +19,7 @@ assert.ok(apiPort, 'Set DONGNE_E2E_API_PORT to the disposable Supabase API port.
 const lightning = process.env.DONGNE_E2E_LIGHTNING === '1';
 const experience = lightning || process.env.DONGNE_E2E_EXPERIENCE === '1';
 const social = process.env.DONGNE_E2E_SOCIAL === '1';
+const v83 = process.env.DONGNE_E2E_V83 === '1';
 const v82 = process.env.DONGNE_E2E_V82 === '1';
 const v81 = process.env.DONGNE_E2E_V81 === '1';
 const v7 = process.env.DONGNE_E2E_V7 === '1';
@@ -25,7 +27,7 @@ const v622 = process.env.DONGNE_E2E_V622 === '1';
 const v621 = process.env.DONGNE_E2E_V621 === '1';
 const v62 = process.env.DONGNE_E2E_V62 === '1';
 const captureScreenshots = process.env.DONGNE_E2E_SCREENSHOTS === '1';
-const screenshots = resolve(process.env.DONGNE_E2E_SCREENSHOT_DIR || 'screenshots/local', v82 ? 'v8.2' : v81 ? 'v8.1' : v7 ? 'v7' : v622 ? 'v6.2.2' : v621 ? 'v6.2.1' : v62 ? 'v6.2' : social ? 'v6.1' : lightning ? 'v5' : experience ? 'v4' : 'v3');
+const screenshots = resolve(process.env.DONGNE_E2E_SCREENSHOT_DIR || 'screenshots/local', v83 ? 'v8.3' : v82 ? 'v8.2' : v81 ? 'v8.1' : v7 ? 'v7' : v622 ? 'v6.2.2' : v621 ? 'v6.2.1' : v62 ? 'v6.2' : social ? 'v6.1' : lightning ? 'v5' : experience ? 'v4' : 'v3');
 const meetingPosition = { latitude: 37.555, longitude: 126.922, accuracy: 8 };
 const button = (page, name) => page.getByRole('button', { name, exact: typeof name === 'string' }).first();
 const heading = (page, name) => page.getByRole('heading', { name, exact: true }).first();
@@ -52,7 +54,7 @@ async function photosReady(page, people) {
 async function login(page, name, welcome) {
   await open(page, '/onboarding?accounts=1', button(page, name));
   await button(page, name).click();
-  await visible(heading(page, '오늘, 누구와 무엇을 할까요?'));
+  await visible(heading(page, '오늘 누구와 무엇을 할까요?'));
   if (welcome === '가까운 동네 친구') {
     await page.getByRole('link', { name: '가까운 친구 지도 열기' }).click();
     await visible(heading(page, welcome));
@@ -162,7 +164,7 @@ async function extendedFlow(run) {
   try {
     await run({ browser, apiPort, screenshots, button, heading, text, visible, open, login, shot });
   } catch (error) {
-    if (((v7 || v81 || v82) && captureScreenshots) || v622) await Promise.all(browser.contexts().flatMap((context) => context.pages()).map((page, index) =>
+    if (((v7 || v81 || v82 || v83) && captureScreenshots) || v622) await Promise.all(browser.contexts().flatMap((context) => context.pages()).map((page, index) =>
       page.screenshot({ path: resolve(screenshots, `failure-session-${index + 1}.png`) }).catch(() => undefined)));
     throw error;
   } finally {
@@ -243,7 +245,7 @@ async function main() {
       await button(b, '가능 시간 공유 끄기').click();
       await button(b, '이 시간 공유하기').waitFor();
       await button(a, '전체 친구 보기').click();
-      await open(a, '/activities', heading(a, '같이 가볼까요?'));
+      await open(a, '/activity-library', heading(a, '같이 가볼까요?'));
       const activity = a.getByRole('link', { name: activityName });
       await visible(activity);
       await shot(a, '01-activity-feed');
@@ -467,7 +469,7 @@ async function main() {
         await a.waitForURL('**/lightning/*');
         const lightningRoute = new URL(a.url()).pathname;
         await open(c, lightningRoute, text(c, '열 수 없는 번개약속이에요'));
-        await open(b, '/', heading(b, '오늘, 누구와 무엇을 할까요?'));
+        await open(b, '/', heading(b, '오늘 누구와 무엇을 할까요?'));
         await b.getByRole('link', { name: /받은 번개약속/ }).click();
         await visible(heading(b, '받은 번개약속'));
         await b.getByRole('link', { name: /커피.*망원한강공원/ }).and(b.locator(`a[href="${lightningRoute}"]`)).click();
@@ -512,7 +514,7 @@ async function main() {
     await button(desktop, '지도 축소').click();
     await shot(desktop, experience ? '13-discovery-desktop-dark' : '10-desktop-dark');
     if (experience) {
-      await open(desktop, '/activities', heading(desktop, '같이 가볼까요?'));
+      await open(desktop, '/activity-library', heading(desktop, '같이 가볼까요?'));
       await visible(desktop.getByRole('link', { name: activityName }));
       await shot(desktop, '14-activities-desktop-dark');
       await open(desktop, '/content-admin', text(desktop, '콘텐츠 운영 권한이 필요해요'));
@@ -553,4 +555,4 @@ async function main() {
   }
 }
 
-(v82 ? extendedFlow(runV82Scenarios) : v81 ? extendedFlow(runV81Scenarios) : v7 ? extendedFlow(runV7Scenarios) : v622 ? extendedFlow(runNavigationScenarios) : v621 ? extendedFlow(runRecruitmentScenarios) : v62 ? extendedFlow(runIntentScenarios) : social ? socialFlow() : main()).catch((error) => { console.error(error.stack || error.message); process.exitCode = 1; });
+(v83 ? extendedFlow(runLaunchScenarios) : v82 ? extendedFlow(runV82Scenarios) : v81 ? extendedFlow(runV81Scenarios) : v7 ? extendedFlow(runV7Scenarios) : v622 ? extendedFlow(runNavigationScenarios) : v621 ? extendedFlow(runRecruitmentScenarios) : v62 ? extendedFlow(runIntentScenarios) : social ? socialFlow() : main()).catch((error) => { console.error(error.stack || error.message); process.exitCode = 1; });

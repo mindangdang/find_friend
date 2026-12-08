@@ -71,7 +71,7 @@ function PeopleResults({ scope, scopeId, personId }: { scope: Scope; scopeId?: s
           active={purpose === entry} onPress={() => setPurpose(purpose === entry ? undefined : entry)} />)}</Row>
         {!valid && <T type="small">나이는 19~120세, 이동 시간은 5~120분으로 입력해 주세요.</T>}
       </>}
-      {scope === 'program' && <Choice label="최근 30일 참석자만" active={activeOnly} onPress={() => setActiveOnly(!activeOnly)} />}
+      {(scope === 'program' || scope === 'community') && <Choice label="최근 30일 참석자만" active={activeOnly} onPress={() => setActiveOnly(!activeOnly)} />}
       <Button label="사람 검색" icon="search" disabled={!valid} onPress={submit} />
     </Card>}
     {!personId && <InterpretDraft value={draft} onChange={(next) => {
@@ -89,7 +89,7 @@ function PeopleResults({ scope, scopeId, personId }: { scope: Scope; scopeId?: s
       <T>검색 조건을 바꾸거나 다른 탐색 범위를 선택해 보세요.</T>
       {fixedScope && <NavRow href={peopleHref()} title="전체에서 사람 찾기" icon="search" />}
     </Empty>}
-    {search.data?.map((person) => <PersonCard key={person.id} person={person} scope={scope} />)}
+    {search.data?.map((person) => <PersonCard key={person.id} person={person} scope={scope} scopeId={scopeId} />)}
     {(offset > 0 || search.data?.length === 30 && offset < 990) && <Row style={styles.wrap}>
       {offset > 0 && <Button label="이전 결과" variant="secondary" onPress={() => setOffset(offset - 30)} />}
       {search.data?.length === 30 && offset < 990 && <Button label="다음 결과" variant="secondary" onPress={() => setOffset(offset + 30)} />}
@@ -97,7 +97,7 @@ function PeopleResults({ scope, scopeId, personId }: { scope: Scope; scopeId?: s
   </Screen>;
 }
 
-function PersonCard({ person, scope }: { person: Person; scope: Scope }) {
+function PersonCard({ person, scope, scopeId }: { person: Person; scope: Scope; scopeId?: string }) {
   const colors = useColors();
   const write = usePeopleWrite();
   const safety = useCommand();
@@ -132,9 +132,9 @@ function PersonCard({ person, scope }: { person: Person; scope: Scope }) {
         href={{ pathname: '/direct-proposal', params: { personId: person.id } }} />}
       {person.group && <NavRow title="여럿이 함께 활동 제안" icon="users"
         href={{ pathname: '/profile/[id]', params: { id: person.id, v7: '1' } }} />}
-      <NavRow title="함께할 공개 프로그램 둘러보기" icon="compass" href={{ pathname: '/activities',
-        params: { interest: person.common.slice(0, 8).join(',') } }} />
-      {person.met && <NavRow title="재만남과 번개약속" icon="repeat" href="/connections" />}
+      <NavRow title="함께할 프로그램 추천" icon="compass" href={{ pathname: '/joint-experience',
+        params: { peer: person.id, scope, scopeId } }} />
+      {person.met && <NavRow title="재만남과 번개약속" icon="repeat" href={{ pathname: '/connections', params: { person: person.id } }} />}
       {(scope === 'global' || scope === 'saved' || person.group || person.direct.length > 0) && <Button
         label={person.saved ? '저장 취소' : '나만 볼 수 있게 저장'} icon="bookmark" variant="ghost" busy={write.isPending}
         onPress={() => write.mutate({ action: 'save', body: { person: person.id, enabled: !person.saved } })} />}

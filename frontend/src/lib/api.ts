@@ -82,12 +82,14 @@ export async function signInSeedAccount(slot: number) {
   });
   if (!response.ok) throw new Error('테스트 계정을 열지 못했어요. 로컬 Supabase를 확인해 주세요.');
   const { hash } = z.object({ hash: z.string().min(1) }).parse(await response.json());
-  const { error } = await supabase.auth.verifyOtp({ token_hash: hash, type: 'magiclink' });
-  if (error) throw new Error('테스트 계정에 로그인하지 못했어요.');
+  const { data, error } = await supabase.auth.verifyOtp({ token_hash: hash, type: 'magiclink' });
+  if (error || !data.user) throw new Error('테스트 계정에 로그인하지 못했어요.');
+  return data.user.id;
 }
 
 export async function createMockAccount() {
   if (!mockMode) throw new Error('개발 환경 전용 기능이에요.');
-  const { error } = await supabase.auth.signInAnonymously();
-  if (error) throw new Error('가입을 시작하지 못했어요. 잠시 후 다시 시도해 주세요.');
+  const { data, error } = await supabase.auth.signInAnonymously();
+  if (error || !data.user) throw new Error('가입을 시작하지 못했어요. 잠시 후 다시 시도해 주세요.');
+  return data.user.id;
 }

@@ -29,7 +29,7 @@ function Routes() {
       event: '*', schema: 'public', table: 'chat_policy_revisions', filter: `viewer=eq.${uid}`,
     }, () => {
       useApp.getState().clear();
-      void Promise.all(['discovery_map', 'profile', 'groups', 'group_candidates', 'invites', 'notifications', 'chatPolicy', 'activity_detail', 'activity_feed', 'group_experience', 'memory_photos', 'story_peer', 'social_profile', 'social_wishlist', 'group_recruitment', 'story_discovery', 'story_photo', 'photo', 'v7_discovery', 'v7_proposal', 'v7_relationship', 'experience_programs', 'v82_people', 'v82_program_summary'].map((action) =>
+      void Promise.all(['discovery_map', 'profile', 'groups', 'group_candidates', 'invites', 'notifications', 'chatPolicy', 'activity_detail', 'activity_feed', 'group_experience', 'memory_photos', 'story_peer', 'social_profile', 'social_wishlist', 'group_recruitment', 'story_discovery', 'story_photo', 'photo', 'v7_discovery', 'v7_proposal', 'v7_relationship', 'experience_programs', 'v82_people', 'v82_program_summary', 'joint_experience', 'discovery_preview', 'community_activity_summary'].map((action) =>
         queryClient.resetQueries({ queryKey: [uid, action] })));
     }).subscribe();
     return () => { void supabase.removeChannel(channel); };
@@ -50,6 +50,8 @@ function Routes() {
       <Stack.Screen name="experience-session/[id]" />
       <Stack.Screen name="people" />
       <Stack.Screen name="people-settings" />
+      <Stack.Screen name="joint-experience" />
+      <Stack.Screen name="joint-requests" />
       <Stack.Screen name="direct-proposal" />
       <Stack.Screen name="experience-partners" />
       <Stack.Screen name="experience-operations/index" />
@@ -76,6 +78,7 @@ function Routes() {
       <Stack.Screen name="payment" options={{ presentation: 'modal' }} />
       <Stack.Screen name="checkin" options={{ presentation: 'modal' }} />
       <Stack.Screen name="group/[id]" />
+      <Stack.Screen name="groups" />
       <Stack.Screen name="group-discovery" />
       <Stack.Screen name="group-applications" />
       <Stack.Screen name="group-recruitment/[id]" />

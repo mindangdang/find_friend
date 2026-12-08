@@ -4,7 +4,7 @@ import { StyleSheet, View } from 'react-native';
 import { Badge, Brand, Card, Choice, Empty, ErrorText, Heading, Icon, NavRow, Row, Screen, Skeleton, T, useColors } from '@/components/ui';
 import { getLocalAiOrigin } from '@/features/ai/config';
 import { useIntentCatalog } from '@/features/meeting-intents/api';
-import { hybridEnabled } from '@/features/people-discovery/api';
+import { FriendSituations } from '@/features/situations/FriendSituations';
 import { useApp, useData } from '@/lib/api';
 import { useMyPrograms, useProgramCatalog } from './api';
 import { experienceHref, formatLabel, formats, memberLabel, money, sessionTime, type Program } from './contract';
@@ -14,7 +14,7 @@ export function ProgramRow({ program, label }: { program: Program; label?: strin
   const colors = useColors();
   return <Card style={styles.program}>
     <Row style={styles.wrap}>
-      <Badge icon={program.kind === 'TRIAL' ? 'compass' : 'calendar'}>{hybridEnabled ? formatLabel[program.format] : program.kind === 'TRIAL' ? '한 번 체험' : '정기 반'}</Badge>
+      <Badge icon={program.kind === 'TRIAL' ? 'compass' : 'calendar'}>{formatLabel[program.format]}</Badge>
       {program.fixture && <Badge tone="warning">개발용 예시</Badge>}
       <T type="small" color={colors.textSecondary}>{label ?? (program.available ? '신청 가능' : '모집 상태 확인')}</T>
     </Row>
@@ -48,7 +48,7 @@ export default function ProgramCatalog({ mode = 'public' }: { mode?: 'public' | 
   const interestCatalog = useIntentCatalog(interests.length ? uid ?? undefined : undefined);
   const entries = useMyPrograms(mode === 'discover' && Boolean(uid && self.data?.active));
   const [activity, setActivity] = useState('');
-  const discoverHybrid = hybridEnabled && mode === 'discover';
+  const discoverHybrid = mode === 'discover';
   const [format, setFormat] = useState<typeof formats[number]>();
   const programs = catalog.data?.filter((program) => (!activity || program.activity === activity) && (!format || program.format === format)) ?? [];
   const related = interests.length > 0 ? programs.filter((program) => {
@@ -70,16 +70,23 @@ export default function ProgramCatalog({ mode = 'public' }: { mode?: 'public' | 
       {browse && <NavRow href={uid && self.data?.active ? '/' : '/onboarding'}
         title={uid && self.data?.active ? '내 발견으로 가기' : '로그인 또는 가입'} icon="arrow-right" />}
     </View>}
-    {!discoverHybrid && toReview.length > 0 && <>
+    {toReview.length > 0 && <>
       <Heading title="확인할 후속 활동" />
       {toReview.map((program) => <ProgramRow key={program.id} program={program} label={memberLabel[program.membershipState]} />)}
     </>}
+    {discoverHybrid && self.data && <Card>
+      <FriendSituations me={self.data} />
+      <NavRow href="/friends" title="가까운 친구 지도 열기" icon="map" />
+      <NavRow href="/story" title="스토리 올리기" icon="message-circle" />
+      <NavRow href="/friend-invites?kind=groups" title="받은 그룹 초대" icon="mail" />
+      <NavRow href="/friend-invites?kind=lightning" title="받은 번개약속" icon="zap" />
+    </Card>}
     <Heading title={browseActivities ? '활동' : discoverHybrid ? '지금 모집 중' : '참여할 수 있는 체험'} />
     {interests.length > 0 && <Card>
       <T>공통 관심사 {interests.join(', ')}</T>
       <NavRow href={{ pathname: '/activities', params: { interest: '' } }} title="모든 공개 프로그램 보기" icon="compass" />
     </Card>}
-    {hybridEnabled && (browseActivities || browse) && <Row style={styles.wrap}>
+    {(browseActivities || browse) && <Row style={styles.wrap}>
       <Choice label="전체" active={!format} onPress={() => setFormat(undefined)} />
       {formats.filter((entry) => entry !== 'FOLLOWUP').map((entry) => <Choice key={entry} label={formatLabel[entry]}
         active={format === entry} onPress={() => setFormat(entry)} />)}
@@ -95,7 +102,7 @@ export default function ProgramCatalog({ mode = 'public' }: { mode?: 'public' | 
     </View>
     {!browse && <Card>
       <Icon name="users" />
-      {!discoverHybrid && <NavRow href={hybridEnabled ? "/people" : "/meeting-opportunities?mode=people"} title="함께하고 싶은 사람 찾기" icon="search" />}
+      {!discoverHybrid && <NavRow href={"/people"} title="함께하고 싶은 사람 찾기" icon="search" />}
       <NavRow href="/people-and-activities" title="활동과 스토리에서 사람 만나기" icon="message-circle" />
       {browseActivities && Boolean(getLocalAiOrigin()) && <NavRow href="/ai" title="Find Friend AI" icon="message-circle" />}
       {browseActivities && <NavRow href="/activity-library" title="저장한 놀거리와 기존 활동" icon="bookmark" />}

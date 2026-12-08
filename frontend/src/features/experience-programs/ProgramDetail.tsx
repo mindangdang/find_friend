@@ -4,8 +4,9 @@ import { useState } from 'react';
 import { Share, View } from 'react-native';
 import { Avatar } from '@/components/photos';
 import { Badge, Brand, Button, Card, Empty, ErrorText, Heading, NavRow, Row, Screen, Skeleton, T, useColors } from '@/components/ui';
-import { hybridEnabled, peopleHref } from '@/features/people-discovery/api';
-import { queryClient, useApp, useCommand, useData } from '@/lib/api';
+import { DiscoveryPreview } from '@/features/people-discovery/DiscoveryPreview';
+import { peopleHref } from '@/features/people-discovery/api';
+import { useApp, useData } from '@/lib/api';
 import { useProgramCommand, useProgramDetails, useProgramSummary, type ProgramCommand } from './api';
 import { admissionLabel, formatLabel, memberLabel, money, paymentLabel, programId, sessionTime, type ProgramDetail as Detail } from './contract';
 
@@ -25,11 +26,10 @@ export default function ProgramDetail() {
 function Details({ program, active }: { program: Detail; active: boolean }) {
   const colors = useColors();
   const change = useProgramCommand();
-  const safety = useCommand();
   const [cancel, setCancel] = useState(false);
   const [notice, setNotice] = useState('');
   const m = program.membership;
-  const summary = useProgramSummary(program.id, hybridEnabled);
+  const summary = useProgramSummary(program.id, true);
   const action = (name: ProgramCommand, extra = {}) => {
     setNotice('');
     change.mutate({ action: name, body: { id: program.id, version: program.version, ...extra } }, {
@@ -69,20 +69,23 @@ function Details({ program, active }: { program: Detail; active: boolean }) {
     <View style={{ gap: 13 }}>
       {!active && <Brand />}
       <Row style={{ flexWrap: 'wrap' }}>
-        <Badge icon="calendar">{hybridEnabled ? formatLabel[program.format] : program.kind === 'TRIAL' ? '한 번 체험' : '정기 반'}</Badge>
+        <Badge icon="calendar">{formatLabel[program.format]}</Badge>
         {program.fixture && <Badge tone="warning">개발용 예시</Badge>}
         <T type="small" color={colors.textSecondary}>{program.region}</T>
       </Row>
       <Heading title={program.title} subtitle={program.description} />
       <T type="h2">{money(program.price)}</T>
-      {hybridEnabled && <T>{admissionLabel[program.admission]}{program.partnerName ? ' · ' + program.partnerName : ''}</T>}
+      <T>{admissionLabel[program.admission]}{program.partnerName ? ' · ' + program.partnerName : ''}</T>
       <T type="small" color={colors.textSecondary}>{program.available ? '신청 가능' : { DRAFT: '준비 중', RECRUITING: '추가 모집 없음',
         CANCELLED: '운영 취소', CLOSED: '모집 종료', COMPLETED: '운영 완료' }[program.status]}</T>
       {main}
+      {active && !m && program.available && !program.source && !['AFTER_TRIAL', 'INVITE'].includes(program.admission) &&
+        <NavRow href={{ pathname: '/joint-experience', params: { cohort: program.id } }}
+          title="이 프로그램에 함께 신청" icon="users" />}
       {!program.source && program.admission !== 'INVITE' && <Button label="프로그램 공유" icon="link" variant="secondary" onPress={() => void share()} />}
     </View>
     {Boolean(notice) && <T selectable accessibilityLiveRegion="polite">{notice}</T>}
-    <ErrorText error={change.error ?? safety.error} />
+    <ErrorText error={change.error} />
     {m && <Card>
       <Heading title={memberLabel[m.state]} />
       {m.payment !== 'NONE' && <T>{program.fixture ? '모의 ' : ''}{paymentLabel[m.payment]}</T>}
@@ -98,6 +101,7 @@ function Details({ program, active }: { program: Detail; active: boolean }) {
         <T>이 프로그램에서 내 닉네임, 사진과 소개를 다른 가입자에게 보여줄 수 있어요.</T>
         <Button label={m.preview ? '내 프로필 공개 철회' : '이 프로그램에 내 프로필 공개'} variant="secondary"
           busy={change.isPending} onPress={() => action('preview', { enabled: !m.preview })} />
+        {m.preview && <DiscoveryPreview id={program.id} scope="program" open={program.available} />}
       </>}
       {!['CANCELLED', 'EXPIRED', 'REJECTED'].includes(m.state) && (cancel ? <>
         <T>취소하면 자리를 반납합니다. 결제 확인된 금액은 환불 확인 대기로 바뀝니다.</T>
@@ -107,7 +111,7 @@ function Details({ program, active }: { program: Detail; active: boolean }) {
       </> : <Button label="참가 취소" variant="ghost" onPress={() => setCancel(true)} />)}
     </Card>}
     {Boolean(program.announcement) && <Card><T type="h3">운영자 공지</T><T>{program.announcement}</T></Card>}
-    {hybridEnabled && Boolean(program.partnerIntroduction) && <Card>
+    {Boolean(program.partnerIntroduction) && <Card>
       <Heading title={program.partnerName ?? '프로그램 운영자'} />
       <T>{program.partnerIntroduction}</T>
     </Card>}
@@ -134,7 +138,7 @@ function Details({ program, active }: { program: Detail; active: boolean }) {
       <T type="h3">안전 안내</T><T>{program.safety}</T>
       {active && <NavRow href="/settings" title="신고·차단과 안전 설정" icon="shield" />}
     </Card>
-    {hybridEnabled && summary.data && <Card>
+    {summary.data && <Card>
       <Heading title="참가 현황" />
       <Row style={{ flexWrap: 'wrap' }}>
         <Badge>현재 등록 {summary.data.currentMembers}명</Badge>
@@ -143,30 +147,24 @@ function Details({ program, active }: { program: Detail; active: boolean }) {
       </Row>
       <T>최근 30일 활동 {summary.data.active30}명 / 현재 등록 {summary.data.currentMembers}명</T>
       <T type="small">진행자가 참석을 확인한 사람 {summary.data.attended}명</T>
+      <T>실제 참석 {summary.data.attendedBookings}건 / 유효 확정 예약 {summary.data.endedBookings}건</T>
       {summary.data.ageBands && <T>공개 집계 연령대 {summary.data.ageBands.join(', ')}</T>}
       {summary.data.genders && <T>공개 집계 성별 {summary.data.genders.join(', ')}</T>}
       {!summary.data.ageBands && !summary.data.genders && <T type="small">구성 집계는 동의 인원이 충분할 때 표시돼요.</T>}
     </Card>}
     <Card>
       <Heading title="공개에 동의한 참가자" />
-      {hybridEnabled && active && <NavRow href={peopleHref('program', program.id)} title="이 프로그램에서 사람 찾기" icon="users" />}
-      {!active ? <T>가입 후 공개에 동의한 확정 참가자를 볼 수 있어요.</T>
+      {active && <NavRow href={peopleHref('program', program.id)} title="이 프로그램에서 사람 찾기" icon="users" />}
+      {!active ? <T>로그인하면 가입 전 공개에 동의한 참가자를 검색할 수 있어요.</T>
         : program.people.length === 0 ? <T>현재 볼 수 있는 참가자가 없어요.</T> : program.people.map((person) => <View key={person.id} style={{ gap: 7 }}>
           <Row><Avatar path={person.photo} name={person.nickname} size={46} />
             <View style={{ flex: 1 }}><T type="h3">{person.nickname}</T>{Boolean(person.bio) && <T>{person.bio}</T>}</View>
           </Row>
           {person.mutual && <Badge tone="success">서로 함께하고 싶어요</Badge>}
-          {program.kind === 'TRIAL' && program.status === 'RECRUITING' &&
+          {m?.state === 'CONFIRMED' && m.preview && program.kind === 'TRIAL' && program.status === 'RECRUITING' &&
             <Button label={person.nickname + (person.selected ? ' 선택 취소' : ' 함께하고 싶어요')}
               variant="secondary" busy={change.isPending} onPress={() => action('before_choice', { peer: person.id, enabled: !person.selected })} />}
-          {hybridEnabled ? <NavRow href={peopleHref('program', program.id, person.id)} title={person.nickname + '님과 알아가기'} icon="users" />
-          : <Row style={{ flexWrap: 'wrap' }}>
-            <NavRow href={{ pathname: '/report', params: { userId: person.id } }} title={person.nickname + ' 신고'} icon="flag" />
-            <Button label={person.nickname + ' 차단'} variant="ghost" compact busy={safety.isPending}
-              onPress={() => safety.mutate({ action: 'block', body: { userId: person.id } }, {
-                onSuccess: () => void queryClient.invalidateQueries({ queryKey: [useApp.getState().uid, 'experience_programs'] }),
-              })} />
-          </Row>}
+          <NavRow href={peopleHref('program', program.id, person.id)} title={person.nickname + '님과 알아가기'} icon="users" />
           {person.mutual && m?.preview && <T>이 체험은 각자 신청할 수 있어요. 두 사람의 참가가 각각 확정되면 같은 체험에 참여해요.</T>}
         </View>)}
     </Card>

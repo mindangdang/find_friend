@@ -59,6 +59,8 @@ jobs:
       - run: uv run --locked --project backend ruff format --check backend
       - run: uv run --locked --project backend pytest backend/tests
   local-flows:
+    env:
+      SUPABASE_EXPERIMENTAL_STACK: '1'
     runs-on: ubuntu-24.04
     timeout-minutes: 25
     steps:
@@ -104,7 +106,6 @@ jobs:
           done
         env:
           CI: 'true'
-          EXPO_PUBLIC_DONGNE_LEGACY_HOME: '1'
           DONGNE_TEST_STACK_DIR: infrastructure
           DONGNE_E2E_SCREENSHOTS: '1'
           DONGNE_E2E_CHANNEL: chromium
@@ -123,26 +124,21 @@ jobs:
         include:
           - name: v7-flows
             version: '7'
-            v7_home: '1'
-            v81_home: '0'
             screenshots: v7
           - name: v81-flows
             version: '81'
-            v7_home: '0'
-            v81_home: '1'
             screenshots: v8.1
           - name: v82-flows
             version: '82'
-            v7_home: '0'
-            v81_home: '0'
             screenshots: v8.2
+          - name: v83-flows
+            version: '83'
+            screenshots: v8.3
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     env:
       CI: 'true'
       EXPO_NO_DOTENV: '1'
-      EXPO_PUBLIC_DONGNE_V7_HOME: ${{ matrix.v7_home }}
-      EXPO_PUBLIC_DONGNE_V81_HOME: ${{ matrix.v81_home }}
       SUPABASE_EXPERIMENTAL_STACK: '1'
       DONGNE_TEST_API_PORT: '59621'
       DONGNE_TEST_DB_PORT: '59622'
@@ -178,6 +174,7 @@ jobs:
       - name: Test the selected flow in Chromium
         run: |
           npm exec --yes --package=playwright@1.65.2 -- playwright install --with-deps chromium
+          npm exec --yes --package=supabase@3.5.0 -- supabase db reset --local --workdir "$DONGNE_E2E_STACK_DIR" > "$RUNNER_TEMP/browser-reset.log" 2>&1
           node --input-type=module <<'JS' > "$RUNNER_TEMP/expo-web.log" 2>&1 &
           import { spawn } from 'node:child_process';
           import { stackEnvironment } from './scripts/local-env.mjs';
