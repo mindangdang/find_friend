@@ -51,7 +51,8 @@ async function runSupplierDirectMeetings({ browser, apiPort, button, heading, te
   await visible(heading(visitor, '김서윤님께 1:1 활동 제안'));
   await visitor.getByRole('textbox', { name: '활동 검색', exact: true }).fill('커피');
   await button(visitor, '커피 한잔').click();
-  const day = new Date(Date.now() + 48 * 3_600_000).toISOString().slice(0, 10);
+  const day = new Intl.DateTimeFormat('sv-SE', { timeZone: 'Asia/Seoul', dateStyle: 'short' })
+    .format(new Date(Date.now() + 96 * 3_600_000));
   await visitor.getByLabel('약속 날짜 (YYYY-MM-DD)').fill(day);
   await visitor.getByLabel('시작 시각 (서울, HH:MM)').fill('13:00');
   await button(visitor, '망원한강공원').click();

@@ -1171,6 +1171,7 @@ export type Database = {
       experience_partner: { Args: { action: string; body?: Json }; Returns: Json };
       experience_query: { Args: { action: string; body?: Json }; Returns: Json };
       activity_card_facts: { Args: { ids: string[] }; Returns: Json };
+      activity_list_context: { Args: { program_ids: string[]; group_ids: string[] }; Returns: Json };
       activity_connections: { Args: { action: string; body?: Json }; Returns: Json };
       community_activity_summary: { Args: { group_id: string }; Returns: Json };
       experience_summary: { Args: { cohort_id: string }; Returns: Json };

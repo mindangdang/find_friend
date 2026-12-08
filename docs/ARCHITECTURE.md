@@ -124,8 +124,10 @@ npm exec --yes --package=oxfmt -- oxfmt frontend/src/infrastructure/supabase/dat
 
 `frontend/src/features/ai`의 `protocol.ts`와 `backend/app`의 API가 JSON·SSE 계약을 정의합니다. 만남 의사 해석은 FastAPI의 `/api/v1/ai/intents/interpret`에서 현재 카탈로그와 입력을 검증해 구조화한 초안만 반환합니다. 앱에서 수정한 다음 공개 또는 검색을 선택합니다. Supabase는 기존 데이터와 앱 권한을 계속 관리합니다. FastAPI의 공개 상태 경로는 자체 상태와 모델 준비 여부만 반환합니다.
 
-## V9 활동 탐색과 교류
+## 활동 탐색과 교류
 
-발견과 통합 검색이 프로그램·공개 모집을 먼저 보여 줍니다. 카드의 확정·공개·최근 참석 요약은 `activity_card_facts`로 모아 조회합니다. `activity-connections`는 정보판, 호감 메시지 수신함, 활동과 개인 대화를 관리합니다. `experience-programs`는 일정·참가·수납 권한을, `joint-experiences`는 공동 참여 의사와 수락 트랜잭션을 관리합니다.
+발견, 통합 검색, 프로그램 목록은 `ActivityList`를 공유합니다. 카드의 활동·확정 인원은 기존 `activity_card_facts`에서 조회합니다. `activity_list_context`는 현재 로그인한 사용자의 출발 위치와 공개 시설의 직선거리 및 읽을 수 있는 모임의 활동 인원만 반환합니다. 거리를 구할 수 없으면 생활권을 표시합니다.
+
+목록에서 카드를 펼칠 때와 상세에 진입할 때는 같은 `ParticipantBoard`를 사용합니다. 계정·활동·필터별로 조회하고, 요약과 전체를 전환하며 전체는 8명씩 표시합니다. `activity-connections`는 정보판·호감 메시지·활동 대화·개인 대화를, `experience-programs`는 일정·신청·수납·내 프로그램을, `joint-experiences`는 공동 참여와 수락을 관리합니다.
 
 프로그램은 확정 예약과 그 활동의 별도 공개 동의를 함께 확인합니다. 그룹은 모집 공개, 현재 멤버 자격과 개별 동의를 확인합니다. 개인 대화는 두 계정의 호감 메시지 수락에 종속됩니다. 신고 근거는 승인된 운영자가 해당 신고를 조회할 때만 열립니다.

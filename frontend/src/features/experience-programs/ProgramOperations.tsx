@@ -38,6 +38,11 @@ const contentFields = [
   ['instructor', '강사', 80], ['host', '현장 진행자', 80], ['venue', '장소', 140], ['difficulty', '난이도', 80],
   ['requirements', '참여 조건', 350], ['policy', '취소와 환불 정책', 500], ['safety', '안전 안내', 500],
 ] as const;
+const contentExamples: Partial<Record<typeof contentFields[number][0], string>> = {
+  description: '첫날 함께 할 활동과 끝나고 할 수 있게 되는 것을 적어 주세요.',
+  venue: '처음 온 참가자도 찾을 수 있는 공개 장소 이름을 적어 주세요.',
+  requirements: '초보자 참여 여부, 준비물, 체험 뒤 이어갈 수 있는 활동을 알려 주세요.',
+};
 
 function ProgramEditor({ initial, existing = [], partners = [], platform = false }: {
   initial?: Dashboard; existing?: Program[]; partners?: Partner[]; platform?: boolean;
@@ -100,7 +105,7 @@ function ProgramEditor({ initial, existing = [], partners = [], platform = false
       </Row>}
       {fixture && <Badge tone="warning">개발용 예시</Badge>}
     </>}
-    {contentFields.map(([key, label, max]) => <Field key={key} label={label} value={copy[key]} maxLength={max}
+    {contentFields.map(([key, label, max]) => <Field key={key} label={label} value={copy[key]} maxLength={max} placeholder={contentExamples[key]}
       multiline={max > 80} onChangeText={(text) => setCopy((previous) => ({ ...previous, [key]: text }))} />)}
     <ScheduleField label="모집 시작" value={opens} onChange={setOpens} />
     <ScheduleField label="모집 마감" value={closes} onChange={setCloses} />

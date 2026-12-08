@@ -39,9 +39,9 @@ export default function Meetings() {
   return <Screen location={self.data?.region}>
     <Heading title="내 활동" />
     {!section && <>
+      <MyProgramList />
       <NavRow href="/joint-requests" title="공동 참여 제안" icon="users" />
       <NavRow href="/friend-invites?kind=lightning" title="받은 번개약속" icon="zap" />
-      <MyProgramList />
     </>}
     <Heading title="친구와의 약속" />
     <Row style={{ flexWrap: 'wrap' }}>

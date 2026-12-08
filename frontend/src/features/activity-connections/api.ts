@@ -50,7 +50,8 @@ function useActivityQuery<Schema extends z.ZodType>(
   const uid = useApp((state) => state.uid);
   return useQuery({
     queryKey: [uid, connectionQueryKey, action, body], enabled: Boolean(uid) && enabled,
-    refetchOnMount: 'always', refetchInterval: interval,
+    refetchOnMount: action === 'board' ? true : 'always', refetchInterval: interval,
+    staleTime: action === 'board' ? 5000 : 0,
     queryFn: () => rpcOutput('activity_connections', action, body, schema),
   });
 }
@@ -67,6 +68,29 @@ export function useActivityFacts(ids: string[]) {
       return z.array(activityFacts).parse(data);
     },
   });
+}
+
+const listContext = z.array(z.object({
+  scope: activityScope, id: idSchema, km: z.number().nullable(), active30: z.number().nullable(), mock: z.boolean(),
+}));
+
+export function useActivityListContext(programs: string[], groups: string[]) {
+  const uid = useApp((state) => state.uid);
+  const programIds = programs.slice(0, 60).sort();
+  const groupIds = groups.slice(0, 60).sort();
+  return useQuery({
+    queryKey: [uid, 'activity_list_context', programIds, groupIds],
+    enabled: Boolean(uid && (programIds.length || groupIds.length)), staleTime: 30_000,
+    queryFn: async () => {
+      const { data, error } = await supabase.rpc('activity_list_context', { program_ids: programIds, group_ids: groupIds });
+      if (error) throw new Error('활동 목록의 거리와 참여 기록을 읽지 못했어요.');
+      return listContext.parse(data);
+    },
+  });
+}
+
+export function distanceLabel(km: number, mock: boolean) {
+  return (mock ? '가상 직선 ' : '직선 ') + (km < 0.1 ? '100m 미만' : km.toFixed(1) + 'km');
 }
 
 export function useParticipantBoard(scope: ActivityScope, context: string, filter: string, offset: number,

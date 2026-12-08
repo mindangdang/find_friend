@@ -56,7 +56,7 @@ async function runGroupRecruitment({ browser, apiPort, button, heading, text, vi
     login(manager, '지우로 시작하기', '가까운 동네 친구'),
   ]);
   await login(blocker, '지우로 시작하기', '가까운 동네 친구');
-  await open(applicant, '/', heading(applicant, '이번 주엔 뭐 해볼까요?'));
+  await open(applicant, '/connections', heading(applicant, '친구'));
   await button(applicant, '동네 소식과 지도').click();
   await visible(button(applicant, dinner));
   assert.equal(await button(applicant, '초대 수락').count(), 0);
@@ -131,7 +131,7 @@ async function runGroupRecruitment({ browser, apiPort, button, heading, text, vi
   const elapsed = [];
   for (const page of [applicant, second]) {
     const start = performance.now();
-    await open(page, '/', button(page, '동네 소식과 지도'));
+    await open(page, '/connections', button(page, '동네 소식과 지도'));
     await button(page, '동네 소식과 지도').click();
     await visible(button(page, dinner));
     elapsed.push(Math.round(performance.now() - start));
@@ -144,7 +144,7 @@ async function runGroupRecruitment({ browser, apiPort, button, heading, text, vi
     }));
   }
   assert.deepEqual(errors, []);
-  console.log('Mobile web signed-in home to first situation card (360px light / 390px dark): %s ms / %s ms',
+  console.log('Mobile web friends tab to first situation card (360px light / 390px dark): %s ms / %s ms',
     ...elapsed);
   console.log('Browser passed situation discovery, recruitment, final accept, Journey and blocked approval.');
 }

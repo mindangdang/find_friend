@@ -1,5 +1,7 @@
 import { useLocalSearchParams } from 'expo-router';
+import { useState } from 'react';
 import { idSchema } from '@/infrastructure/supabase/contracts';
+import { FriendSituations } from '@/features/situations/FriendSituations';
 import { peopleHref } from '@/features/people-discovery/api';
 import { Badge, Button, Card, Empty, ErrorText, Heading, NavRow, Row, Screen, Skeleton, T } from '@/components/ui';
 import { dateLabel } from '@/lib/format';
@@ -12,6 +14,7 @@ export default function FriendsTab() {
   const self = useData('self');
   const friends = useVerifiedFriends();
   const write = useRelationshipWrite();
+  const [localNews, setLocalNews] = useState(false);
   const entries = friends.data?.filter((friend) => !person || friend.id === person);
   return <Screen location={self.data?.region}>
     <Heading title="친구" subtitle="동네에서 함께 만났던 사람들" />
@@ -22,6 +25,13 @@ export default function FriendsTab() {
       <NavRow href="/experiences" title="함께할 체험 고르기" icon="calendar" />
       <NavRow href="/settings?section=privacy" title="차단 관리" icon="shield" />
     </Row>
+    <Button label={localNews ? '동네 소식 접기' : '동네 소식과 지도'} variant="secondary" icon="map" onPress={() => setLocalNews(!localNews)} />
+    {localNews && self.data && <Card>
+      <NavRow href="/friends" title="가까운 친구 지도 열기" icon="map" />
+      <NavRow href="/story" title="스토리 올리기" icon="message-circle" />
+      <NavRow href="/people-and-activities" title="활동과 스토리에서 사람 만나기" icon="compass" />
+      <FriendSituations me={self.data} />
+    </Card>}
     {friends.isPending && <Skeleton />}
     <ErrorText error={friends.error ?? write.error} retry={() => void friends.refetch()} />
     {person ? <NavRow href="/connections" title="모든 친구 보기" icon="users" /> : null}

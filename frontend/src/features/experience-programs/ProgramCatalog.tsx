@@ -8,7 +8,7 @@ import { useIntentCatalog } from '@/features/meeting-intents/api';
 import { useApp, useData } from '@/lib/api';
 import { useProgramCatalog } from './api';
 import { formatLabel, formats } from './contract';
-import { ProgramRow } from './ProgramCard';
+import { ActivityList } from './ActivityList';
 import { ActivityField, WishForm } from './ProgramFields';
 
 export default function ProgramCatalog({ mode = 'public' }: { mode?: 'public' | 'activities' }) {
@@ -55,9 +55,7 @@ export default function ProgramCatalog({ mode = 'public' }: { mode?: 'public' | 
     {catalog.data && !related.length && !interestCatalog.isFetching && <Empty title="현재 조건에서 모집 중인 체험이 없어요" icon="calendar">
       {!uid && <NavRow href="/onboarding" title="가입하고 희망 활동 남기기" icon="arrow-right" />}
     </Empty>}
-    <View style={styles.programs}>
-      {related.map((program) => <View style={styles.tile} key={program.id}><ProgramRow program={program} facts={byId.get(program.id)} /></View>)}
-    </View>
+    <ActivityList programs={related} facts={byId} active={self.data?.active === true} />
     {!browse && <Card>
       <Icon name="users" />
       <NavRow href="/people" title="함께하고 싶은 사람 찾기" icon="search" />
@@ -71,7 +69,5 @@ export default function ProgramCatalog({ mode = 'public' }: { mode?: 'public' | 
 
 const styles = StyleSheet.create({
   intro: { padding: 22, gap: 12, borderRadius: 24, borderWidth: 1 },
-  programs: { flexDirection: 'row', flexWrap: 'wrap', gap: 12 },
-  tile: { flexGrow: 1, flexBasis: 290, minWidth: 0 },
   wrap: { flexWrap: 'wrap', gap: 8 },
 });

@@ -1,12 +1,12 @@
 import * as Linking from 'expo-linking';
 import { router, useLocalSearchParams } from 'expo-router';
-import { useEffect, useRef, useState } from 'react';
-import { Share, View } from 'react-native';
-import { useActivityFacts } from '@/features/activity-connections/api';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { Share, StyleSheet, View, useWindowDimensions } from 'react-native';
+import { distanceLabel, useActivityFacts, useActivityListContext } from '@/features/activity-connections/api';
 import { ParticipantBoard } from '@/features/activity-connections/ParticipantBoard';
 import { Avatar } from '@/components/photos';
-import { Badge, Brand, Button, Card, Empty, ErrorText, Heading, NavRow, Row, Screen, Skeleton, T, useColors } from '@/components/ui';
-import { CompositionSummary, DiscoveryPreview } from '@/features/people-discovery/DiscoveryPreview';
+import { Badge, Button, Choice, Empty, ErrorText, Heading, Icon, NavRow, Row, Screen, Skeleton, T, useColors, type IconName } from '@/components/ui';
+import { DiscoveryPreview } from '@/features/people-discovery/DiscoveryPreview';
 import { peopleHref } from '@/features/people-discovery/api';
 import { useApp, useData } from '@/lib/api';
 import { observeProgramDetail } from '@/lib/product-observation';
@@ -30,11 +30,14 @@ export default function ProgramDetail() {
 function Details({ program, active, shared }: { program: Detail; active: boolean; shared: boolean }) {
   const colors = useColors();
   const change = useProgramCommand();
+  const mobile = useWindowDimensions().width < 700;
   const [cancel, setCancel] = useState(false);
+  const [beforeChoice, setBeforeChoice] = useState(false);
   const [notice, setNotice] = useState('');
   const m = program.membership;
   const summary = useProgramSummary(program.id, true);
   const activity = useActivityFacts([program.id]).data?.[0];
+  const local = useActivityListContext([program.id], []).data?.[0];
   const observed = useRef(false);
   const publicLink = !program.source && program.admission !== 'INVITE';
   useEffect(() => {
@@ -81,29 +84,40 @@ function Details({ program, active, shared }: { program: Detail; active: boolean
     }
   }
 
-  return <Screen back pageWidth={750}>
-    <View style={{ gap: 13 }}>
-      {!active && <Brand />}
-      <Row style={{ flexWrap: 'wrap' }}>
+  const place = local?.km == null ? program.venue : program.venue + ' · ' + distanceLabel(local.km, local.mock);
+  const facts: { label: string; text: string; icon: IconName }[] = [
+    { label: '일정', text: nextStart ? sessionTime(nextStart) : '일정 미정', icon: 'calendar' },
+    { label: '장소', text: place, icon: 'map-pin' },
+    { label: '참가비', text: money(program.price), icon: 'credit-card' },
+    { label: '상태', text: m ? memberLabel[m.state] : programStatus(program), icon: 'info' },
+  ];
+
+  return <Screen back pageWidth={750} dock={mobile ? main : undefined}>
+    <View style={styles.hero}>
+      <ProgramPhoto activity={program.activity} fixture={program.fixture} hero />
+      <Row style={styles.wrap}>
         <Badge icon="calendar">{formatLabel[program.format]}</Badge>
-        {program.fixture && <Badge tone="warning">개발용 예시</Badge>}
+        {program.fixture && <T type="caption" color={colors.textSecondary}>가상 예시</T>}
         <T type="small" color={colors.textSecondary}>{program.region}</T>
       </Row>
-      <ProgramPhoto activity={program.activity} fixture={program.fixture} />
-      <Heading title={program.title} subtitle={program.description} />
-      <T type="h2">{money(program.price)}</T>
-      {nextStart ? <T>{sessionTime(nextStart)} · {program.venue}</T> : <T>{program.venue}</T>}
-      <T>{admissionLabel[program.admission]}{program.partnerName ? ' · ' + program.partnerName : ''}</T>
-      <T type="small" color={colors.textSecondary}>{programStatus(program)}</T>
-      {main}
+      <T type="title" accessibilityRole="header">{program.title}</T>
+      <T color={colors.textSecondary}>{program.description}</T>
+      <View style={[styles.facts, { borderColor: colors.border }]}>
+        {facts.map(({ label, text, icon }) => <Row key={label} style={styles.fact}>
+          <Icon name={icon} size={16} color={colors.textSecondary} />
+          <T type="small" color={colors.textSecondary} style={styles.factLabel}>{label}</T>
+          <T type="small" style={styles.factValue}>{text}</T>
+        </Row>)}
+      </View>
+      {!mobile && main}
       {active && !m && program.available && !program.source && !['AFTER_TRIAL', 'INVITE'].includes(program.admission) &&
         <NavRow href={{ pathname: '/joint-experience', params: { cohort: program.id } }}
           title="이 프로그램에 함께 신청" icon="users" />}
-      {publicLink && <Button label="프로그램 공유" icon="link" variant="secondary" onPress={() => void share()} />}
+      {publicLink && <View style={styles.share}><Button label="프로그램 공유" icon="link" variant="ghost" compact onPress={() => void share()} /></View>}
     </View>
     {Boolean(notice) && <T selectable accessibilityLiveRegion="polite">{notice}</T>}
     <ErrorText error={change.error} />
-    {m && <Card>
+    {m && <Section>
       <Heading title={memberLabel[m.state]} />
       {m.payment !== 'NONE' && <T>{program.fixture ? '모의 ' : ''}{paymentLabel[m.payment]}</T>}
       {refundPending && <T>환불 확인이 끝나면 다시 신청할 수 있어요.</T>}
@@ -127,40 +141,26 @@ function Details({ program, active, shared }: { program: Detail; active: boolean
           onPress={() => { action('cancel'); setCancel(false); }} />
         <Button label="신청 유지" variant="ghost" onPress={() => setCancel(false)} />
       </> : <Button label="참가 취소" variant="ghost" onPress={() => setCancel(true)} />)}
-    </Card>}
-    {summary.data && <Card>
-      <Heading title="참가 현황" subtitle="동네친구에서 확인한 참가 기록" />
-      <Row style={{ flexWrap: 'wrap' }}>
-        <Badge>현재 등록 {summary.data.currentMembers}명</Badge>
-        <Badge>확정 {summary.data.confirmed}명</Badge>
-        <Badge>미확정 신청 {summary.data.applicants}명</Badge>
-      </Row>
-      <T>최근 30일 활동 {summary.data.active30}명 / 현재 등록 {summary.data.currentMembers}명</T>
-      {activity && <T type="small">공개 동의 {activity.publicCount}명</T>}
-      <T type="small">진행자가 참석을 확인한 사람 {summary.data.attended}명</T>
-      <T>실제 참석 {summary.data.attendedBookings}건 / 유효 확정 예약 {summary.data.endedBookings}건</T>
-      <CompositionSummary ageDistribution={summary.data.ageDistribution} genderDistribution={summary.data.genderDistribution} />
-    </Card>}
-    <ErrorText error={summary.error} retry={() => void summary.refetch()} />
-    <ParticipantBoard scope="program" id={program.id} active={active} available={mayApply} />
-    {program.sessions.length > 1 && <Card>
-      <Heading title="다시 만날 수 있는 일정" />
-      <T>{['EXISTING', 'NEW_COHORT', 'FOLLOWUP'].includes(program.format) ? '같은 참가 명단으로 이어지는 기수' : '여러 회차로 진행하는 활동'}</T>
-      <T>등록 일정 {program.sessions.length}회{activity?.repeat ? ' · 같은 기수에 두 번 이상 참석 ' + activity.repeat + '명' : ''}</T>
-      <T type="small">회차별 실제 출석은 참석 후 확인해요.</T>
-      {activity?.nextConfirmed != null && <T>다음 일정의 참가 확정 명단 {activity.nextConfirmed}명</T>}
-      {activity?.upcoming.slice(0, 4).map((date) => <T key={date}>{sessionTime(date)}</T>)}
-    </Card>}
-    {Boolean(program.announcement) && <Card><T type="h3">운영자 공지</T><T>{program.announcement}</T></Card>}
-    {Boolean(program.partnerIntroduction) && <Card>
-      <Heading title={program.partnerName ?? '프로그램 운영자'} />
-      <T>{program.partnerIntroduction}</T>
-    </Card>}
-    <Card>
+    </Section>}
+    <Section>
+      <ParticipantBoard scope="program" id={program.id} active={active} available={mayApply} />
+      {summary.data && <>
+        <T type="h3" accessibilityRole="header">참가 현황</T>
+        <T>최근 30일 활동 회원 {summary.data.active30}명 · 참가 확정 {summary.data.confirmed}명</T>
+        <T type="caption" color={colors.textSecondary}>활동 회원은 최근 30일간 운영자가 참석을 확인한 현재 등록 회원이에요.</T>
+        <T type="small" color={colors.textSecondary}>현재 등록 {summary.data.currentMembers}명 · 미확정 신청 {summary.data.applicants}명</T>
+        <T type="small" color={colors.textSecondary}>진행자가 참석을 확인한 사람 {summary.data.attended}명 · 실제 참석 {summary.data.attendedBookings}건 / 유효 확정 예약 {summary.data.endedBookings}건</T>
+      </>}
+    </Section>
+    <Section>
       <Heading title="일정과 장소" />
+      {program.sessions.length > 1 && <>
+        <T>등록 일정 {program.sessions.length}회{activity?.repeat ? ' · 같은 기수에 두 번 이상 참석 ' + activity.repeat + '명' : ''}</T>
+        {activity?.nextConfirmed != null && <T type="small">다음 일정의 참가 확정 명단 {activity.nextConfirmed}명</T>}
+      </>}
       <T>{program.venue}</T>
       <T color={colors.textSecondary}>강사 {program.instructor} · 진행 {program.host}</T>
-      {program.sessions.map((slot) => <View key={slot.id} style={{ gap: 7 }}>
+      {program.sessions.map((slot) => <View key={slot.id} style={[styles.session, { borderColor: colors.border }]}>
         <T type="h3">{sessionTime(slot.startsAt)}</T>
         <T>{slot.agenda} · {Math.round((Date.parse(slot.endsAt) - Date.parse(slot.startsAt)) / 60000)}분</T>
         {slot.attendance && <Badge tone="success">{slot.attendance === 'HOST' ? '진행자 참석 확인' : '내가 요청한 참석'}</Badge>}
@@ -170,18 +170,24 @@ function Details({ program, active, shared }: { program: Detail; active: boolean
         {slot.attendance === 'HOST' && slot.ended && <NavRow href={{ pathname: '/experience-session/[id]', params: { id: slot.id } }}
           title="체험 후 선택과 만족도" icon="edit-3" />}
       </View>)}
-    </Card>
-    <Card>
+    </Section>
+    {(Boolean(program.announcement) || Boolean(program.partnerIntroduction)) && <Section>
+      {Boolean(program.announcement) && <><T type="h3">운영자 공지</T><T>{program.announcement}</T></>}
+      {Boolean(program.partnerIntroduction) && <><T type="h3">{program.partnerName ?? '프로그램 운영자'}</T><T>{program.partnerIntroduction}</T></>}
+    </Section>}
+    <Section>
       <Heading title="참가 안내" />
+      <T>{admissionLabel[program.admission]}{program.partnerName ? ' · ' + program.partnerName : ''}</T>
       <T>난이도 {program.difficulty} · 최소 {program.minimum}명 · 정원 {program.capacity}명</T>
       <T>{program.requirements}</T>
       <T type="h3">취소와 환불</T><T>{program.policy}</T>
       <T type="h3">안전 안내</T><T>{program.safety}</T>
       {active && <NavRow href="/settings" title="신고·차단과 안전 설정" icon="shield" />}
-    </Card>
-    {active && m?.state === 'CONFIRMED' && m.preview && program.people.length > 0 && <Card>
-      <Heading title="참가자 간 사전 선택" />
-      {program.people.map((person) => <View key={person.id} style={{ gap: 7 }}>
+    </Section>
+    {active && m?.state === 'CONFIRMED' && m.preview && program.people.length > 0 && <Section>
+      <Row><Choice label={beforeChoice ? '사전 선택 접기' : '참가자 간 사전 선택'} active={beforeChoice}
+        icon={beforeChoice ? 'chevron-up' : 'chevron-down'} onPress={() => setBeforeChoice(!beforeChoice)} /></Row>
+      {beforeChoice && program.people.map((person) => <View key={person.id} style={{ gap: 7 }}>
           <Row><Avatar path={person.photo} name={person.nickname} size={46} />
             <View style={{ flex: 1 }}><T type="h3">{person.nickname}</T>{Boolean(person.bio) && <T>{person.bio}</T>}</View>
           </Row>
@@ -192,6 +198,23 @@ function Details({ program, active, shared }: { program: Detail; active: boolean
           <NavRow href={peopleHref('program', program.id, person.id)} title={person.nickname + '님과 알아가기'} icon="users" />
           {person.mutual && m?.preview && <T>이 체험은 각자 신청할 수 있어요. 두 사람의 참가가 각각 확정되면 같은 체험에 참여해요.</T>}
       </View>)}
-    </Card>}
+    </Section>}
   </Screen>;
 }
+
+function Section({ children }: { children: ReactNode }) {
+  const colors = useColors();
+  return <View style={[styles.section, { borderColor: colors.border }]}>{children}</View>;
+}
+
+const styles = StyleSheet.create({
+  hero: { gap: 10 },
+  wrap: { flexWrap: 'wrap' },
+  facts: { paddingVertical: 10, borderTopWidth: 1, borderBottomWidth: 1, gap: 7 },
+  fact: { alignItems: 'flex-start' },
+  factLabel: { width: 48 },
+  factValue: { flex: 1, minWidth: 0, fontWeight: '700' },
+  share: { alignSelf: 'flex-start' },
+  section: { borderTopWidth: 1, paddingTop: 16, gap: 10 },
+  session: { borderTopWidth: 1, paddingTop: 10, gap: 6 },
+});

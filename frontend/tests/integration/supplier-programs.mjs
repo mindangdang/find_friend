@@ -201,6 +201,21 @@ try {
     assert.equal(anonymousFacts[0].publicCount, 7);
     assert.equal(anonymousFacts[0].ageDistribution, null);
     assert.equal(anonymousFacts[0].peerMatch, false);
+    const draft = create(2, gym.id);
+    psql(`update app_private.experience_programs set venue='망원한강공원' where id in
+      (select program from app_private.experience_cohorts where id in (${literal(program.id)}, ${literal(draft.id)}));`);
+    const listContext = (user) => sqlCall(user, null, `public.activity_list_context(
+      array[${literal(program.id)},${literal(draft.id)},${literal(first.id)}]::uuid[],
+      array['00000000-0000-4000-8000-000000000000']::uuid[])`);
+    rejected(() => listContext(0), /permission denied/);
+    assert.deepEqual(listContext(999), []);
+    const [nearby, ...other] = listContext(1);
+    assert.deepEqual(other, []);
+    assert.equal(nearby.id, program.id);
+    assert.equal(nearby.scope, 'program');
+    assert.equal(nearby.mock, true);
+    assert.ok(Number.isFinite(nearby.km) && nearby.km >= 0);
+    assert.deepEqual(Object.keys(nearby).sort(), ['active30', 'id', 'km', 'mock', 'scope']);
     rejected(() => connection(0, 'board', context), /permission denied/);
     rejected(() => psql('begin; set local role authenticated; select * from app_private.monthly_activity_connection_metrics; rollback;'), /permission denied/);
     assert.equal(psql('select count(*) from app_private.monthly_activity_connection_metrics;'), '0');

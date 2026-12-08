@@ -170,10 +170,12 @@ export function Field({ label, style, ...props }: TextInputProps & { label: stri
   </View>;
 }
 
-export function Choice({ label, active, onPress, icon }: { label: string; active: boolean; onPress: () => void; icon?: IconName }) {
+export function Choice({ label, active, onPress, icon, compact = false }: {
+  label: string; active: boolean; onPress: () => void; icon?: IconName; compact?: boolean;
+}) {
   const colors = useColors();
   return <Pressable accessibilityRole="button" accessibilityLabel={label} accessibilityState={{ selected: active }} aria-pressed={active} onPress={onPress}
-    style={({ pressed }) => [styles.choice, { backgroundColor: active ? colors.actionPrimary : colors.surface,
+    style={({ pressed }) => [styles.choice, compact && styles.choiceCompact, { backgroundColor: active ? colors.actionPrimary : colors.surface,
       borderColor: active ? colors.actionPrimary : colors.border }, pressed && { transform: [{ scale: 0.98 }] }]}>
     {icon && <Icon name={icon} size={15} color={active ? colors.actionForeground : colors.textPrimary} />}
     <T type="small" color={active ? colors.actionForeground : colors.textPrimary} style={{ fontWeight: '700', flexShrink: 1 }}>{label}</T>
@@ -249,6 +251,7 @@ const styles = StyleSheet.create({
   input: { borderWidth: StyleSheet.hairlineWidth, borderRadius: 12, paddingHorizontal: 13, paddingVertical: 12, fontSize: 16, minHeight: 50 },
   choice: { paddingHorizontal: 13, minHeight: 48, borderRadius: 100, borderWidth: StyleSheet.hairlineWidth,
     flexDirection: 'row', alignItems: 'center', gap: 6 },
+  choiceCompact: { minHeight: 44, paddingHorizontal: 10 },
   empty: { alignItems: 'flex-start', paddingVertical: 24 },
   navRow: { flexDirection: 'row', alignItems: 'center', gap: 11, minHeight: 54, paddingVertical: 4 },
   navIcon: { width: 37, height: 37, borderRadius: 11, alignItems: 'center', justifyContent: 'center' },

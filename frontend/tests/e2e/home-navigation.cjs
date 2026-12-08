@@ -30,11 +30,13 @@ async function runHomeNavigation({ browser, apiPort, button, heading, text, visi
 
   await Promise.all([login(author, '김서윤'), login(viewer, '지우로 시작하기'), login(desktop, '이준호')]);
   await link(author, /^활동과 모임 검색/).click();
-  await visible(heading(author, '사람·활동 통합 검색'));
+  await visible(heading(author, '이런 활동 어때요?'));
   const unified = author.getByRole('textbox', { name: '무엇을 찾고 있나요?' });
+  assert.equal(await unified.evaluate((input) => input === document.activeElement), true);
   await unified.fill('지우');
   await button(author, '검색').click();
   await visible(text(author, '지우'));
+  assert.equal(await heading(author, '이런 활동 어때요?').count(), 0);
   await button(author, '지우님과 알아가기').click();
   await link(author, '함께할 프로그램 추천').click();
   await author.waitForURL('**/joint-experience?**');
@@ -52,7 +54,9 @@ async function runHomeNavigation({ browser, apiPort, button, heading, text, visi
   ]) {
     assert.equal(await link(page, /받은 그룹 초대/).count(), 0);
     assert.equal(await link(page, /받은 번개약속/).count(), 0);
+    assert.equal(await button(page, '동네 소식과 지도').count(), 0);
     await shot(page, screenshot);
+    await open(page, '/connections', heading(page, '친구'));
     await button(page, '동네 소식과 지도').click();
     await visible(link(page, cta));
   }
@@ -101,7 +105,7 @@ async function runHomeNavigation({ browser, apiPort, button, heading, text, visi
   await visible(text(author, '스토리를 공개했어요.'));
   await visible(text(author, '현재 스토리'));
 
-  await open(viewer, '/', heading(viewer, home));
+  await open(viewer, '/connections', heading(viewer, '친구'));
   await button(viewer, '동네 소식과 지도').click();
   await button(viewer, '함께할 활동 검색').focus();
   await viewer.keyboard.press('Enter');
@@ -126,7 +130,7 @@ async function runHomeNavigation({ browser, apiPort, button, heading, text, visi
   };
   await open(desktop, '/settings?section=social', heading(desktop, '친구 모드'));
   await setMode(desktop, '먼저 다가가고 싶어요.');
-  await open(desktop, '/', button(desktop, '동네 소식과 지도'));
+  await open(desktop, '/connections', button(desktop, '동네 소식과 지도'));
   await button(desktop, '동네 소식과 지도').click();
   await link(desktop, '모집 중인 그룹 보기').click();
   await desktop.waitForURL('**/group-discovery');

@@ -145,3 +145,48 @@ begin
       '정기 소모임',(stats->>'정기 소모임')::int+2,'일정',(stats->>'일정')::int+2,'공동 참석',(stats->>'공동 참석')::int+28)
     where singleton;
 end $$;
+
+-- An independent mock cohort exercises three pages without changing existing activity records.
+do $$
+declare
+  program_id uuid := pg_temp.activity_demo_id('61',26);
+  cohort_id uuid := pg_temp.activity_demo_id('62',26);
+  long_profile uuid := pg_temp.activity_demo_id('10',126);
+  starts timestamptz := now()+interval '13 days';
+begin
+  if not app_private.mock() or inet_server_port()<>61842 or not exists(
+    select 1 from app_private.interactive_demo where singleton and stack_id=current_setting('dongne.demo_stack_id',true)
+  ) then raise exception 'Expected the identified Interactive Demo stack.'; end if;
+  if exists(select 1 from app_private.experience_programs where id=program_id) then return; end if;
+
+  insert into auth.users(id,aud,role) values(long_profile,'authenticated','authenticated');
+  insert into public.private_user_data(user_id,birth_date,terms_at,identity_at,face_at,status)
+  values(long_profile,((now() at time zone 'Asia/Seoul')::date-interval '32 years')::date,now(),now(),now(),'ACTIVE');
+  insert into public.profiles(user_id,nickname,gender,photo_path,bio,region)
+  values(long_profile,'망원에서함께게임하는달빛지기','여성','fixture:12',
+    '협력 게임에서 배운 규칙을 처음 온 사람에게 설명하는 걸 좋아해요. 처음 만난 사람들과 가벼운 카드 게임부터 시작하고, 한 판이 끝나면 다음에 하고 싶은 게임을 같이 골라요. 여럿이 이야기하는 자리에 익숙하지 않은 분도 편하게 올 수 있도록 진행 속도를 맞추고 싶어요.','마포구');
+  insert into public.identity_verifications(user_id,provider,reference,verified_at)
+  values(long_profile,'mock','demo-density-identity-v91',now());
+  insert into public.face_verifications(user_id,provider,reference,verified_at,photo_path)
+  values(long_profile,'mock','demo-density-face-v91',now(),'fixture:12');
+
+  insert into app_private.experience_programs(id,activity,title,description,region,instructor,host,venue,difficulty,requirements,policy,safety,created_by,fixture,partner)
+  select program_id,activity,'협력 보드게임 공개 연습회',
+    '여러 테이블로 나눠 짧은 협력 게임을 연습해요. 처음 온 분과도 한 팀이 될 수 있어요.',
+    region,instructor,host,venue,difficulty,'준비물은 없어요. 게임과 규칙표는 운영자가 준비해요.',policy,safety,created_by,true,partner
+  from app_private.experience_programs where id=pg_temp.activity_demo_id('61',8) and fixture;
+  insert into app_private.experience_cohorts(id,program,kind,status,price,minimum,capacity,opens_at,closes_at,format,admission)
+  values(cohort_id,program_id,'TRIAL','RECRUITING',0,1,26,now()-interval '1 day',starts-interval '1 day','DROP_IN','IMMEDIATE');
+  insert into app_private.experience_sessions(id,cohort,starts_at,ends_at,agenda)
+  values(pg_temp.activity_demo_id('63',260),cohort_id,starts,starts+interval '90 minutes','테이블별 규칙 설명과 협력 게임');
+
+  insert into app_private.experience_members(cohort,uid,state,agreed,preview,experiment)
+  select cohort_id,pg_temp.activity_demo_id('10',slot),'CONFIRMED',1,true,'C'
+  from generate_series(106,126) slot;
+  insert into app_private.discovery_preview_consent(scope,context_id,uid)
+  select 'program',cohort_id,uid from app_private.experience_members where cohort=cohort_id and preview;
+
+  update app_private.interactive_demo set stats=stats||jsonb_build_object(
+    '가상 프로필',(stats->>'가상 프로필')::int+1,'일정',(stats->>'일정')::int+1,
+    '공개 프로그램',(stats->>'공개 프로그램')::int+1) where singleton;
+end $$;

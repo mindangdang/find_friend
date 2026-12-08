@@ -37,6 +37,7 @@ npm run test:e2e -- meeting-intents home-navigation
 
 ## V9 활동과 참가자 교류
 
+- [V9.1 체험 A–D](SCENARIOS.md#v91-직접-체험)로 인라인 비교, 참가자 페이지와 나이 필터, 검색 복귀, 후속 활동을 확인합니다. `program-enrollment`는 로그인 전 정보판 조회 제한, 키보드 펼치기, 상세 링크, 중복 방지와 필터의 빈 결과를 검사합니다.
 ```bash
 npm run test:db -- activity-connections joint-enrollment
 npm run test:e2e -- program-enrollment home-navigation

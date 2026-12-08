@@ -1,11 +1,12 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { useLocalSearchParams } from 'expo-router';
+import { router, useLocalSearchParams } from 'expo-router';
 import { useEffect, useState } from 'react';
-import { Button, Card, Choice, Empty, ErrorText, Field, Heading, NavRow, Row, Screen, Skeleton, T } from '@/components/ui';
+import { Keyboard, StyleSheet, TextInput, View } from 'react-native';
+import { Button, Choice, Empty, ErrorText, Field, Icon, IconButton, NavRow, Row, Screen, Skeleton, T, useColors } from '@/components/ui';
 import { useActivityFacts } from '@/features/activity-connections/api';
 import { useProgramCatalog } from '@/features/experience-programs/api';
 import { experienceHref } from '@/features/experience-programs/contract';
-import { ProgramRow } from '@/features/experience-programs/ProgramCard';
+import { ActivityList } from '@/features/experience-programs/ActivityList';
 import { WishForm } from '@/features/experience-programs/ProgramFields';
 import { useIntentCatalog } from '@/features/meeting-intents/api';
 import { activitySearchKey } from '@/features/meeting-intents/contract';
@@ -14,7 +15,7 @@ import { PersonCard } from '@/features/people-discovery/People';
 import { useRecruitmentList } from '@/features/recruitment/api';
 import { useApp, useData } from '@/lib/api';
 import { observeDiscoverySearch } from '@/lib/product-observation';
-import { matchesTime, rankLocalPrograms, searchIntent, type When } from './search';
+import { matchesTime, rankLocalPrograms, searchIntent, situations, type When } from './search';
 
 const times = { any: '모든 시간', today: '오늘', evening: '저녁', weekend: '주말', todayEvening: '오늘 저녁' } as const;
 const sections = { all: '전체', activities: '활동', groups: '모임', programs: '프로그램', venues: '시설', people: '사람' } as const;
@@ -29,10 +30,12 @@ export default function DiscoverSearch() {
 
 function SearchResults({ initial, uid }: { initial: string; uid: string }) {
   const self = useData('self');
+  const colors = useColors();
   const historyKey = 'discovery-recent:' + uid;
   const [draft, setDraft] = useState(initial);
   const [query, setQuery] = useState(initial);
-  const [searched, setSearched] = useState(Boolean(initial));
+  const [filtersOpen, setFiltersOpen] = useState(false);
+  const searched = Boolean(query);
   const [area, setArea] = useState('');
   const [budget, setBudget] = useState<number>();
   const [chosenTime, setChosenTime] = useState<When>();
@@ -51,11 +54,20 @@ function SearchResults({ initial, uid }: { initial: string; uid: string }) {
     return () => { current = false; };
   }, [historyKey, uid]);
 
+  useEffect(() => {
+    if (draft.trim() === query) return;
+    const timer = setTimeout(() => {
+      setQuery(draft.trim());
+      setChosenTime(undefined);
+    }, draft.trim() ? 300 : 0);
+    return () => clearTimeout(timer);
+  }, [draft, query]);
+
   function submit(next: string) {
     const value = next.trim();
     setDraft(value);
     setQuery(value);
-    setSearched(true);
+    Keyboard.dismiss();
     setChosenTime(undefined);
     if (!uid || !value) return;
     observeDiscoverySearch();
@@ -73,6 +85,7 @@ function SearchResults({ initial, uid }: { initial: string; uid: string }) {
     maxAge: intent.peerAge && self.data?.age ? self.data.age + 3 : undefined,
   }, searched && Boolean(intent.topic || region));
   const groups = useRecruitmentList(undefined, searched);
+  const active = self.data?.active === true;
   const catalog = useProgramCatalog();
   const inBudget = (price: number) => budget === undefined || price <= budget;
   const facts = useActivityFacts((catalog.data ?? []).filter((program) => searched && inBudget(program.price)).map(({ id }) => id));
@@ -90,7 +103,7 @@ function SearchResults({ initial, uid }: { initial: string; uid: string }) {
   const facilities = [...new Map(ordered.filter((event) => event.partnerKind === 'FACILITY' && event.partnerId)
     .map((event) => [event.partnerId, event] as const).reverse()).values()].reverse();
   const matchingGroups = (groups.data?.pages.flatMap((page) => page.groups) ?? []).filter((group) =>
-    at(group.area) && (group.activityIds.some((id) => intent.activityIds.has(id)) || matches([group.name, ...group.activityLabels])));
+    budget === undefined && at(group.area) && (group.activityIds.some((id) => intent.activityIds.has(id)) || matches([group.name, ...group.activityLabels])));
   const foundPeople = people.data ?? [];
   const all = section === 'all';
   const total = { people: foundPeople.length, activities: activities.length, groups: matchingGroups.length, programs: programs.length, venues: facilities.length };
@@ -98,31 +111,59 @@ function SearchResults({ initial, uid }: { initial: string; uid: string }) {
   const pending = searched && (people.isLoading || groups.isLoading || catalog.isLoading || taxonomy.isLoading);
   const noMatches = searched && !pending && !errors && !(all ? Object.values(total).some(Boolean) : total[section]);
 
-  return <Screen back location={self.data?.region} pageWidth={750}>
-    <Heading title="사람·활동 통합 검색" />
-    <Field label="무엇을 찾고 있나요?" placeholder="강아지 산책 또는 닉네임" value={draft} maxLength={120}
-      returnKeyType="search" onChangeText={setDraft} onSubmitEditing={() => submit(draft)} />
-    <Button label="검색" icon="search" onPress={() => submit(draft)} />
-    {!searched && recent.length > 0 && <Card>
-      <Heading title="최근 검색" />
-      <Row style={wrap}>{recent.map((entry) => <Choice key={entry} label={entry} active={false} onPress={() => submit(entry)} />)}</Row>
-      <Button label="최근 검색 지우기" variant="ghost" onPress={() => {
-        setRecent([]);
-        void AsyncStorage.removeItem(historyKey).catch(() => undefined);
-      }} />
-    </Card>}
+  return <Screen header={false} tabbed={false} pageWidth={860}>
+    <Row style={styles.searchBar}>
+      <IconButton name="arrow-left" label="뒤로 가기" onPress={() => router.canGoBack() ? router.back() : router.replace('/')} />
+      <View style={[styles.inputFrame, { backgroundColor: colors.surface, borderColor: colors.borderStrong }]}>
+        <Icon name="search" size={17} color={colors.textSecondary} />
+        <TextInput accessibilityLabel="무엇을 찾고 있나요?" placeholder="활동, 모임, 사람 검색"
+          value={draft} maxLength={120} autoFocus={!initial} autoCorrect={false} returnKeyType="search"
+          placeholderTextColor={colors.textMuted} style={[styles.input, { color: colors.textPrimary }]}
+          onChangeText={setDraft} onSubmitEditing={() => submit(draft)} />
+        {draft.length > 0 && <IconButton name="x" label="검색어 지우기" onPress={() => { setDraft(''); setQuery(''); }} />}
+      </View>
+      {Boolean(draft.trim()) && <IconButton name="arrow-right" label="검색" onPress={() => submit(draft)} />}
+    </Row>
+    {!searched && <>
+      {recent.length > 0 && <View style={styles.section}>
+        <Row style={styles.between}>
+          <T type="h3" accessibilityRole="header">최근 검색</T>
+          <Button label="최근 검색 지우기" variant="ghost" compact onPress={() => {
+            setRecent([]);
+            void AsyncStorage.removeItem(historyKey).catch(() => undefined);
+          }} />
+        </Row>
+        <Row style={wrap}>{recent.map((entry) => <Choice compact key={entry} label={entry} active={false} onPress={() => submit(entry)} />)}</Row>
+      </View>}
+      <View style={styles.section}>
+        <T type="h3" accessibilityRole="header">이런 활동 어때요?</T>
+        <Row style={wrap}>{situations.map(({ label, q, icon }) =>
+          <Choice compact key={label} label={label} icon={icon} active={false} onPress={() => submit(q)} />)}</Row>
+        <NavRow href="/activities" title="공개된 활동 둘러보기" icon="compass" push />
+      </View>
+    </>}
     {searched && <>
-      <Field label="생활권 필터" placeholder={self.data?.region ?? '마포구'} value={area} maxLength={30} onChangeText={setArea} />
-      <Row style={wrap}>
-        {Boolean(self.data?.region) && <Choice label="내 생활권" active={region === self.data?.region}
-          onPress={() => setArea(region === self.data?.region ? '' : self.data?.region ?? '')} />}
-        <Choice label="무료 활동" active={budget === 0} onPress={() => setBudget(budget === 0 ? undefined : 0)} />
-        <Choice label="2만원 이하" active={budget === 20000} onPress={() => setBudget(budget === 20000 ? undefined : 20000)} />
-        {(Object.keys(times) as When[]).filter((time) => time !== 'todayEvening' || intent.when === time)
-          .map((time) => <Choice key={time} label={times[time]} active={when === time} onPress={() => setChosenTime(time)} />)}
-      </Row>
-      <Row style={wrap}>{(Object.keys(sections) as Section[]).map((entry) =>
-        <Choice key={entry} label={sections[entry]} active={section === entry} onPress={() => setSection(entry)} />)}</Row>
+      <View style={styles.section}>
+        <Row style={wrap}>{(Object.keys(sections) as Section[]).map((entry) =>
+          <Choice compact key={entry} label={sections[entry]} active={section === entry} onPress={() => setSection(entry)} />)}</Row>
+        <Row style={wrap}>
+          <Choice compact label={filtersOpen ? '검색 필터 접기' : '검색 필터'} active={filtersOpen} icon="sliders" onPress={() => setFiltersOpen(!filtersOpen)} />
+          {Boolean(region || budget !== undefined || when !== 'any') && <T type="small">
+            {[region, budget === 0 ? '무료' : budget !== undefined ? '2만원 이하' : '', when === 'any' ? '' : times[when]].filter(Boolean).join(' · ')}
+          </T>}
+        </Row>
+        {filtersOpen && <>
+          <Field label="생활권 필터" placeholder={self.data?.region ?? '마포구'} value={area} maxLength={30} onChangeText={setArea} />
+          <Row style={wrap}>
+            {Boolean(self.data?.region) && <Choice compact label="내 생활권" active={region === self.data?.region}
+              onPress={() => setArea(region === self.data?.region ? '' : self.data?.region ?? '')} />}
+            <Choice compact label="무료 활동" active={budget === 0} onPress={() => setBudget(budget === 0 ? undefined : 0)} />
+            <Choice compact label="2만원 이하" active={budget === 20000} onPress={() => setBudget(budget === 20000 ? undefined : 20000)} />
+            {(Object.keys(times) as When[]).filter((time) => time !== 'todayEvening' || intent.when === time)
+              .map((time) => <Choice compact key={time} label={times[time]} active={when === time} onPress={() => setChosenTime(time)} />)}
+          </Row>
+        </>}
+      </View>
       {pending && <Skeleton />}
       <ErrorText error={errors} retry={() => { void Promise.all([people.refetch(), groups.refetch(), catalog.refetch(), taxonomy.refetch()]); }} />
       {noMatches && <Empty title="이 조건에 맞는 결과가 없어요" icon="search">
@@ -135,28 +176,26 @@ function SearchResults({ initial, uid }: { initial: string; uid: string }) {
       {noMatches && <WishForm key={query + ':' + region} region={region || self.data?.region || ''}
         suggestedActivity={intent.activityIds.size === 1 ? [...intent.activityIds][0] : undefined} />}
       {(all || section === 'activities') && activities.length > 0 && <>
-        <Heading title="활동" />
-        {activities.slice(0, all ? 3 : undefined).map((program) => <ProgramRow key={program.id} program={program} facts={byId.get(program.id)} />)}
+        <T type="h3" accessibilityRole="header">활동</T>
+        <ActivityList programs={activities.slice(0, all ? 3 : undefined)} facts={byId} active={active} />
       </>}
       {(all || section === 'groups') && matchingGroups.length > 0 && <>
-        <Heading title="모임" />
-        {matchingGroups.slice(0, all ? 3 : undefined).map((group) => <NavRow key={group.id} icon="users"
-          href={{ pathname: '/group-recruitment/[id]', params: { id: group.id } }} title={group.name}
-          subtitle={[group.area, '현재 ' + group.memberCount + '명', ...group.activityLabels].filter(Boolean).join(' · ')} />)}
+        <T type="h3" accessibilityRole="header">모임</T>
+        <ActivityList groups={matchingGroups.slice(0, all ? 3 : undefined)} active={active} />
       </>}
-      {(all || section === 'groups') && groups.hasNextPage && <Button label="더 많은 모임 검색" variant="secondary"
+      {(all || section === 'groups') && budget === undefined && groups.hasNextPage && <Button label="더 많은 모임 검색" variant="secondary"
         busy={groups.isFetchingNextPage} onPress={() => void groups.fetchNextPage()} />}
       {(all || section === 'programs') && programs.length > 0 && <>
-        <Heading title="프로그램" />
-        {programs.slice(0, all ? 3 : undefined).map((program) => <ProgramRow key={program.id} program={program} facts={byId.get(program.id)} />)}
+        <T type="h3" accessibilityRole="header">프로그램</T>
+        <ActivityList programs={programs.slice(0, all ? 3 : undefined)} facts={byId} active={active} />
       </>}
       {(all || section === 'venues') && facilities.length > 0 && <>
-        <Heading title="시설" />
+        <T type="h3" accessibilityRole="header">시설</T>
         {facilities.slice(0, all ? 3 : undefined).map((event) => <NavRow key={event.partnerId} icon="map-pin"
           href={experienceHref(event.id)} title={event.partnerName ?? event.title} subtitle={event.region + ' · ' + event.title} />)}
       </>}
       {(all || section === 'people') && foundPeople.length > 0 && <>
-        <Heading title="사람" />
+        <T type="h3" accessibilityRole="header">사람</T>
         {foundPeople.slice(0, all ? 3 : 30).map((person) => <PersonCard key={person.id} person={person} scope="global" />)}
         <NavRow href={{ ...peopleHref(), params: { query: intent.topic, region } }} title="사람 검색에서 자세히 보기" icon="search" />
       </>}
@@ -164,3 +203,12 @@ function SearchResults({ initial, uid }: { initial: string; uid: string }) {
     </>}
   </Screen>;
 }
+
+const styles = StyleSheet.create({
+  searchBar: { alignItems: 'center', gap: 5 },
+  inputFrame: { flex: 1, minWidth: 0, minHeight: 48, borderWidth: 1, borderRadius: 14, paddingLeft: 11,
+    flexDirection: 'row', alignItems: 'center', gap: 8 },
+  input: { flex: 1, minWidth: 0, minHeight: 46, paddingVertical: 8, paddingRight: 6, fontSize: 16 },
+  section: { gap: 9 },
+  between: { justifyContent: 'space-between', flexWrap: 'wrap' },
+});
