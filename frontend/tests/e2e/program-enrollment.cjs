@@ -26,6 +26,16 @@ async function runProgramEnrollment({ browser, apiPort, button, heading, text, v
     await open(visitor, '/experiences/invalid', text(visitor, '공개되지 않은 프로그램이에요'));
     const preview = button(visitor, trial.title);
     await open(visitor, '/experiences', preview);
+    await visitor.getByRole('link', { name: '참가비·시간으로 활동 찾기', exact: true }).click();
+    await visitor.waitForURL('**/discover-search');
+    await visible(visitor.getByRole('textbox', { name: '무엇을 찾고 있나요?' }));
+    assert.equal(await visitor.getByRole('button', { name: '사람', exact: true }).count(), 0);
+    await visitor.goBack();
+    await visible(preview);
+    await visitor.getByRole('link', { name: trial.title + ' 자세히 보기', exact: true }).click();
+    await visible(heading(visitor, trial.title));
+    await visitor.goBack();
+    await visible(preview);
     let boardRequests = 0;
     visitor.on('request', (request) => {
       if (request.url().endsWith('/rpc/activity_connections') && request.postDataJSON()?.action === 'board') boardRequests++;
@@ -37,10 +47,10 @@ async function runProgramEnrollment({ browser, apiPort, button, heading, text, v
     assert.equal(await preview.getAttribute('aria-expanded'), 'true');
     assert.equal(new URL(visitor.url()).pathname, '/experiences');
     assert.equal(boardRequests, 0, 'Anonymous expansion does not fetch the participant board.');
-    await visitor.getByRole('link', { name: '자세히 보기', exact: true }).click();
+    await visitor.getByRole('link', { name: trial.title + ' 자세히 보기', exact: true }).click();
     await visible(heading(visitor, trial.title));
     await visible(text(visitor, '가상 실습 장소'));
-    await visible(text(visitor, '무료'));
+    await visible(text(visitor, '모의 무료'));
     assert.equal(await text(visitor, '김서윤').count(), 0);
     await shot(visitor, '01-public-mobile-light');
     await visitor.bringToFront();
@@ -96,7 +106,7 @@ async function runProgramEnrollment({ browser, apiPort, button, heading, text, v
 
     await open(peer, '/onboarding?accounts=1', button(peer, '김서윤'));
     await button(peer, '김서윤').click();
-    await visible(heading(peer, '이번 주엔 뭐 해볼까요?'));
+    await visible(heading(peer, '동네에서 함께할 활동을 찾아요'));
     await open(peer, route, heading(peer, trial.title));
     await button(peer, '참가자 간 사전 선택').click();
     await button(peer, '지우 함께하고 싶어요').click();
@@ -105,7 +115,7 @@ async function runProgramEnrollment({ browser, apiPort, button, heading, text, v
 
     await open(admin, '/onboarding?accounts=1', button(admin, '한여름'));
     await button(admin, '한여름').click();
-    await visible(heading(admin, '이번 주엔 뭐 해볼까요?'));
+    await visible(heading(admin, '동네에서 함께할 활동을 찾아요'));
     await open(admin, ops, heading(admin, trial.title));
     await button(admin, '모집 마감').click();
     await button(admin, '운영 변경 확정').click();
@@ -143,7 +153,8 @@ async function runProgramEnrollment({ browser, apiPort, button, heading, text, v
       await visible(button(page, '이 회차 검색 공개 끄기'));
       await field(page, '기억나는 공개 정보').fill('닉네임 ' + name);
     }
-    await button(visitor, '공동 참석자 검색').click();
+    await button(visitor, '조건만으로 찾기').click();
+    await visible(text(visitor, '닉네임 김서윤'));
     await button(visitor, '김서윤 공개 프로필').click();
     await button(visitor, '다시 만나고 싶어요').click();
     await visible(button(visitor, '내 관심 철회'));

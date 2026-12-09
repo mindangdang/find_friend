@@ -45,6 +45,7 @@ export default function ProgramCatalog({ mode = 'public' }: { mode?: 'public' | 
         title={uid && self.data?.active ? '내 발견으로 가기' : '로그인 또는 가입'} icon="arrow-right" />}
     </View>}
     <Heading title={browseActivities ? '활동' : '참여할 수 있는 체험'} />
+    {browse && <NavRow href="/discover-search" title="참가비·시간으로 활동 찾기" icon="search" />}
     {browseActivities && self.data?.active && <Row style={styles.wrap}>
       <Choice label="공개 활동" active={!savedOnly} onPress={() => setSavedOnly(false)} />
       <Choice label="저장한 프로그램" active={savedOnly} onPress={() => setSavedOnly(true)} />

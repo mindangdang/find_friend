@@ -34,10 +34,11 @@ export function JointExperience() {
   const expectedDate = /^\d{4}-\d{2}-\d{2}$/;
   const dateInvalid = [from, to].some((day) => day && (!expectedDate.test(day) || Number.isNaN(Date.parse(day))
     || new Date(day).toISOString().slice(0, 10) !== day)) || Boolean(from && to && from > to);
+  const [preferNew, setPreferNew] = useState(false);
   const [criteria, setCriteria] = useState<RpcBody>({});
   const [proposal, setProposal] = useState<string>();
   const [mode, setMode] = useState<typeof jointModes[number]>('PREFERRED');
-  const candidates = useJointRecommendations({ ...context, cohort, ...criteria }, Boolean(selected));
+  const candidates = useJointRecommendations({ ...context, cohort, ...criteria, preferNew: scope === 'friends' && preferNew }, Boolean(selected));
   const write = useJointWrite();
   return <Screen back pageWidth={700}>
     <Heading title="함께할 프로그램 추천" subtitle={selected ? selected.nickname + '님과 함께할 활동을 골라요.' : undefined} />
@@ -51,17 +52,13 @@ export function JointExperience() {
         href={{ pathname: '/joint-experience', params: { peer: partner.id, cohort } }} />)}
       {partners.data?.length === 0 && <T>조건에 맞는 공개 프로필이 없어요.</T>}
     </Card> : null}
-    {selected && !cohort && <Card>
-      <Field label="최대 참가비 (원)" value={budget} onChangeText={setBudget} keyboardType="number-pad" maxLength={8} />
-      <Field label="희망 생활권" value={region} onChangeText={setRegion} maxLength={60} />
-      <Field label="가능한 첫 날짜 (YYYY-MM-DD)" value={from} onChangeText={setFrom} maxLength={10} />
-      <Field label="가능한 마지막 날짜 (YYYY-MM-DD)" value={to} onChangeText={setTo} maxLength={10} />
-      {dateInvalid && <T type="small">날짜 형식과 시작·종료 순서를 확인해 주세요.</T>}
-      <Button label="이 조건으로 보기" icon="search"
-        disabled={dateInvalid || Boolean(budget && (!/^\d+$/.test(budget) || Number(budget) > 10000000))}
-        onPress={() => setCriteria({ budget: budget ? Number(budget) : undefined, region: region.trim(),
-          from: from ? from + 'T00:00:00+09:00' : undefined, to: to ? to + 'T23:59:59+09:00' : undefined })} />
-    </Card>}
+    {selected && !cohort && scope === 'friends' && <Choice label="친구와 새로운 활동 먼저" icon="compass"
+      active={preferNew} onPress={() => setPreferNew(!preferNew)} />}
+    {selected && !cohort && <RecommendationFilters from={from} to={to} setFrom={setFrom} setTo={setTo} region={region} setRegion={setRegion}
+      budget={budget} setBudget={setBudget} dateInvalid={dateInvalid} onApply={() => setCriteria({
+        budget: budget ? Number(budget) : undefined, region: region.trim(),
+        from: from ? from + 'T00:00:00+09:00' : undefined, to: to ? to + 'T23:59:59+09:00' : undefined,
+      })} />}
     {person.isFetching || mutual.isLoading || candidates.isFetching ? <Skeleton /> : null}
     {selected && candidates.data?.length === 0 && <Empty title="조건에 맞는 모집이 없어요" icon="calendar">
       <NavRow href="/activities" title="다른 활동 보기" icon="compass" />
@@ -85,6 +82,27 @@ export function JointExperience() {
     {!selected && (person.data?.length === 0 || mutual.data === null || (!peer && !cohort)) &&
       <Empty title="함께할 상대를 다시 골라 주세요" icon="users" />}
   </Screen>;
+}
+
+function RecommendationFilters({ from, to, setFrom, setTo, region, setRegion, budget, setBudget, dateInvalid, onApply }: {
+  from: string; to: string; setFrom: (value: string) => void; setTo: (value: string) => void;
+  region: string; setRegion: (value: string) => void; budget: string; setBudget: (value: string) => void;
+  dateInvalid: boolean; onApply: () => void;
+}) {
+  const [open, setOpen] = useState(false);
+  return <>
+    <Choice label={open ? '추천 조건 접기' : '날짜·생활권·예산으로 좁히기'} icon="sliders" active={open} onPress={() => setOpen(!open)} />
+    {open && <Card>
+      <Field label="최대 참가비 (원)" value={budget} onChangeText={setBudget} keyboardType="number-pad" maxLength={8} />
+      <Field label="희망 생활권" value={region} onChangeText={setRegion} maxLength={60} />
+      <Field label="가능한 첫 날짜 (YYYY-MM-DD)" value={from} onChangeText={setFrom} maxLength={10} />
+      <Field label="가능한 마지막 날짜 (YYYY-MM-DD)" value={to} onChangeText={setTo} maxLength={10} />
+      {dateInvalid && <T type="small">날짜 형식과 시작·종료 순서를 확인해 주세요.</T>}
+      <Button label="이 조건으로 보기" icon="search"
+        disabled={dateInvalid || Boolean(budget && (!/^\d+$/.test(budget) || Number(budget) > 10000000))}
+        onPress={onApply} />
+    </Card>}
+  </>;
 }
 
 export function JointRequests() {

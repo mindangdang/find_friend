@@ -16,7 +16,7 @@ async function runSupplierDirectMeetings({ browser, apiPort, button, heading, te
     return page;
   };
   const [visitor, provider, outsider] = await Promise.all([pageFor(360, 'light'), pageFor(1440, 'light'), pageFor(390, 'dark')]);
-  const welcome = '이번 주엔 뭐 해볼까요?';
+  const welcome = '동네에서 함께할 활동을 찾아요';
   await open(visitor, program, heading(visitor, title));
   await visible(heading(visitor, '참가 현황'));
   assert.equal(await text(visitor, '김서윤').count(), 0);

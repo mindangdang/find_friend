@@ -8,16 +8,12 @@ import type { RecruitmentCard } from '@/features/recruitment/contract';
 import { useApp } from '@/lib/api';
 import { mockMode } from '@/lib/config';
 import { ProgramPhoto, programStatus } from './ProgramCard';
-import { experienceHref, money, type Program } from './contract';
-
-const formats: Record<Program['format'], string> = {
-  EXISTING: '정기 모임', NEW_COHORT: '정기 모임 · 새 기수', TRIAL: '일회성 체험',
-  DROP_IN: '일회성 활동', FOLLOWUP: '정기 모임 · 후속 반',
-};
+import { nextSessionMinutes } from './availability';
+import { experienceHref, formatLabel, money, sessionTime, type Program } from './contract';
 
 type Entry = {
   id: string; scope: ActivityScope; title: string; kind: string; icon: IconName; activity: string;
-  region: string | null; price?: number; fixture?: boolean; status?: string; href: Href; available: boolean; count?: string;
+  region: string | null; price?: number; fixture?: boolean; status?: string; timing?: string; href: Href; available: boolean; count?: string;
 };
 
 export function ActivityList({ programs = [], groups = [], facts, active }: {
@@ -31,11 +27,14 @@ export function ActivityList({ programs = [], groups = [], facts, active }: {
     ...programs.map((program): Entry => {
       const record = facts?.get(program.id);
       const local = byId.get('program:' + program.id);
+      const duration = nextSessionMinutes(program);
       return {
-        id: program.id, scope: 'program', title: program.title, kind: formats[program.format] + (program.beginner ? ' · 입문' : ''),
+        id: program.id, scope: 'program', title: program.title, kind: [formatLabel[program.format], program.sessionCount && program.sessionCount > 1 ? program.sessionCount + '회' : '',
+          program.beginner ? '입문' : ''].filter(Boolean).join(' · '),
+        timing: program.nextStartsAt ? sessionTime(program.nextStartsAt) + (duration ? ' · ' + Math.round(duration) + '분' : '') : undefined,
         icon: ['EXISTING', 'NEW_COHORT', 'FOLLOWUP'].includes(program.format) ? 'repeat' : 'calendar',
         activity: program.activity, fixture: program.fixture, price: program.price, available: program.available,
-        region: local?.km != null ? distanceLabel(local.km, local.mock) : program.region,
+        region: [program.region, local?.km == null ? '' : distanceLabel(local.km, local.mock)].filter(Boolean).join(' · '),
         status: program.available ? undefined : programStatus(program), href: experienceHref(program.id),
         count: record && (record.active30 > 0 || !record.confirmed ? '활동 회원 ' + record.active30 + '명' : '참가 확정 ' + record.confirmed + '명'),
       };
@@ -79,7 +78,7 @@ function ActivityCard({ entry, active, sideBySide }: { entry: Entry; active: boo
 
   return <View style={[styles.card, sideBySide && styles.column, { borderColor: colors.border, backgroundColor: colors.surface }]}>
     <Pressable accessibilityRole="button" accessibilityLabel={entry.title} aria-expanded={expanded}
-      accessibilityHint={[entry.kind, entry.region, entry.count, entry.price === undefined ? undefined : money(entry.price),
+      accessibilityHint={[entry.kind, entry.region, entry.timing, entry.count, entry.price === undefined ? undefined : money(entry.price),
         '참가자 정보판 펼치기 또는 접기'].filter(Boolean).join(', ')} onPress={() => setExpanded(!expanded)}
       style={({ pressed }) => [styles.main, pressed && { backgroundColor: colors.surfaceSubtle }]}>
       <Row style={styles.kind}>
@@ -94,6 +93,7 @@ function ActivityCard({ entry, active, sideBySide }: { entry: Entry; active: boo
         <T type="h3" style={styles.titleText}>{entry.title}</T>
         <Icon name={expanded ? 'chevron-up' : 'chevron-down'} size={19} color={colors.textSecondary} />
       </Row>
+      {entry.timing ? <T type="small" color={colors.textSecondary}>{entry.timing}</T> : null}
       <Row style={styles.facts}>
         <T type="small" color={colors.textSecondary} style={styles.titleText}>{[entry.region, entry.count].filter(Boolean).join(' · ')}</T>
         {entry.price !== undefined && <T type="small" style={styles.strong}>{money(entry.price)}</T>}
@@ -101,12 +101,12 @@ function ActivityCard({ entry, active, sideBySide }: { entry: Entry; active: boo
     </Pressable>
     {expanded && <Animated.View style={[styles.panel, { borderColor: colors.border, opacity: fade }]}>
       <ParticipantBoard inline scope={entry.scope} id={entry.id} active={active} available={entry.available} />
-      <Link href={entry.href} push asChild><Pressable accessibilityLabel="자세히 보기">{({ pressed }) =>
-        <Row style={[styles.details, pressed && { backgroundColor: colors.surfaceSubtle }]}>
-          <T type="small" style={styles.strong}>자세히 보기</T><Icon name="arrow-right" size={16} />
-        </Row>}
-      </Pressable></Link>
     </Animated.View>}
+    <Link href={entry.href} push asChild><Pressable accessibilityLabel={entry.title + ' 자세히 보기'}>{({ pressed }) =>
+      <Row style={[styles.details, pressed && { backgroundColor: colors.surfaceSubtle }]}>
+        <T type="small" style={styles.strong}>자세히 보기</T><Icon name="arrow-right" size={16} />
+      </Row>}
+    </Pressable></Link>
   </View>;
 }
 
@@ -122,5 +122,5 @@ const styles = StyleSheet.create({
   titleText: { flex: 1, minWidth: 0 },
   facts: { alignItems: 'center', gap: 8 },
   panel: { borderTopWidth: 1, padding: 12, gap: 10 },
-  details: { minHeight: 44, alignSelf: 'flex-end', flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 8 },
+  details: { minHeight: 48, alignSelf: 'flex-end', flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 12 },
 });

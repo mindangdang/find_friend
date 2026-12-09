@@ -94,7 +94,7 @@ function FriendDetails({ friend, saved }: { friend?: VerifiedFriend; saved?: Per
   return <Card>
     <Heading title={friend?.nickname ?? saved?.nickname ?? ''} />
     {friend && <T type="small">최근 만남 · {dateLabel(friend.lastMetAt)}</T>}
-    {friend?.activities.length ? <T>{friend.activities.join(' · ')}</T> : null}
+    {friend?.activities.length ? <T type="small">함께한 활동 · {friend.activities.join(' · ')}</T> : null}
     {saved?.age != null && <T>{saved.age}세</T>}
     {Boolean(saved?.interests.length) && <T>{saved?.interests.join(' · ')}</T>}
     {(saved || friend?.canDiscover) && <Button label="공개 프로필 보기" variant="secondary" onPress={() => router.push(profile)} />}

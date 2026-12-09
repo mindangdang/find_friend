@@ -35,6 +35,18 @@ npm run test:db -- meeting-proposals supplier-direct-meetings
 npm run test:e2e -- meeting-intents home-navigation
 ```
 
+## V10 활동 탐색과 공급
+
+| 확인할 동작 | 실행 | 결과 확인 |
+| --- | --- | --- |
+| 예산·일정·생활권 | `npm run test:unit` | 무료·상한·가격 범위, 서울 시각 11시·14시의 경계, 구·동 일치, 이전 응답과 회차 수 호환을 확인합니다. |
+| 공개 검색과 탐색 복귀 | `npm run test:e2e -- home-navigation program-enrollment` | 로그인 전 가격·시간 필터, 키보드로 참가자 펼치기, 상세 직접 열기와 로그인한 뒤 원래 상세 복귀를 확인합니다. |
+| 별도 비용·희망 집계·친구 추천 | `npm run test:db -- community-quality` | 4명 숨김, 5명 공개, 중복 인원·알림 제외, 정오 근처 경계, 이전 데이터, 운영 권한과 비용 필드를 확인합니다. 확인된 친구와 공개한 회차가 있을 때 새 활동이 먼저 표시되는지 봅니다. |
+| 신청·공개·신고·운영 권한 | `npm run test:db -- program-enrollment supplier-direct-meetings joint-enrollment activity-connections` | 독립 신청·수납·환불, 차단·동의 철회, 운영자 격리, 접근 범위별 RPC를 확인합니다. |
+| 공동 참석자 검색과 후속 행동 | `npm run test:e2e -- joint-enrollment program-enrollment` 및 `npm run test:ai-gateway` | Chromium에서 검색과 공동 신청 경로를 확인합니다. Gateway 단위 검사에서 모델 사용 불가·취소·요청 검증을 확인합니다. |
+
+DB와 Chromium 명령은 격리 서버를 시작합니다. 서버를 켜지 않는 검증에서는 `npm run lint`, `npm run typecheck`, `npm run test:unit`, `npm run test:structure`, `npm run test:design`과 `npm run test:ai-gateway`로 코드와 모의 응답을 확인할 수 있습니다. 전체 `npm test`의 데모 잠금 검사는 임시 TCP 포트를 엽니다. [서버를 쓰지 않고 확인한 결과](V10_REPORT.md#e-테스트와-성능)
+
 ## V9.3 활동 흐름과 데모
 
 | 확인할 동작 | 실행 | 결과 확인 |

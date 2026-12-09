@@ -45,7 +45,7 @@ const contentFields = [
 const contentExamples: Partial<Record<typeof contentFields[number][0], string>> = {
   description: '어떤 순서로 진행되고 어디에서 대화하거나 협업하나요? 정기적으로 참여하면 무엇을 경험할 수 있나요?',
   venue: '처음 온 참가자도 찾을 수 있는 공개 장소 이름을 적어 주세요.',
-  requirements: '초보자 참여 여부, 준비물, 체험 뒤 이어갈 수 있는 활동을 알려 주세요.',
+  requirements: '초보자 참여 여부와 준비물을 알려 주세요.',
 };
 
 function ProgramEditor({ initial, template, existing = [], partners = [], platform = false, suggestedActivity, suggestedPartner }: {
@@ -57,6 +57,7 @@ function ProgramEditor({ initial, template, existing = [], partners = [], platfo
   const [price, setPrice] = useState(String(base?.price ?? 0));
   const [minimum, setMinimum] = useState(String(base?.minimum ?? 1));
   const [capacity, setCapacity] = useState(String(base?.capacity ?? 8));
+  const [additionalCosts, setAdditionalCosts] = useState(base?.additionalCosts ?? '');
   const [paymentNotice, setPayment] = useState(base?.paymentNotice ?? '');
   const [opens, setOpens] = useState(initial ? scheduleInput(initial.opensAt) : '');
   const [closes, setCloses] = useState(initial ? scheduleInput(initial.closesAt) : '');
@@ -77,6 +78,7 @@ function ProgramEditor({ initial, template, existing = [], partners = [], platfo
   const ready = (Boolean(initial) || admissionValid) && activity && start && end && start < end && /^\d+$/.test(price) && Number(price) <= 2_000_000
     && /^\d+$/.test(capacity) && /^\d+$/.test(minimum) && Number(minimum) >= 1 && Number(capacity) >= Number(minimum)
     && Number(capacity) <= 30 && (Number(price) === 0 || paymentNotice.trim().length >= 2)
+    && additionalCosts.trim().length !== 1
     && contentFields.every(([key]) => copy[key]?.trim().length >= (key === 'description' ? 5 : 2));
   return <Card>
     <Heading title={initial ? '참가 조건 수정' : template ? '기존 운영 정보로 초안 만들기' : '새 프로그램'} />
@@ -120,6 +122,8 @@ function ProgramEditor({ initial, template, existing = [], partners = [], platfo
     <ScheduleField label="모집 시작" value={opens} onChange={setOpens} />
     <ScheduleField label="모집 마감" value={closes} onChange={setCloses} />
     <Field label="참가비 (원)" keyboardType="number-pad" value={price} onChangeText={setPrice} maxLength={7} />
+    <Field label="별도 비용 안내 (선택)" value={additionalCosts} onChangeText={setAdditionalCosts}
+      placeholder="예: 음료 약 5천 원 별도, 또는 별도 비용 없음" maxLength={180} multiline />
     <Field label="최소 인원" keyboardType="number-pad" value={minimum} onChangeText={setMinimum} maxLength={2} />
     <Field label="정원" keyboardType="number-pad" value={capacity} onChangeText={setCapacity} maxLength={2} />
     {Number(price) > 0 && <Field label="승인된 외부 결제 안내" multiline value={paymentNotice} onChangeText={setPayment} maxLength={500} />}
@@ -128,11 +132,12 @@ function ProgramEditor({ initial, template, existing = [], partners = [], platfo
       {preview && <Card>
         <Heading title={copy.title} subtitle={copy.venue ? copy.region + ' · ' + copy.venue : undefined} />
         <T>{copy.description}</T><T>{copy.requirements}</T><T>{money(Number(price) || 0)} · 정원 {capacity}명</T>
+        <T>별도 비용 · {additionalCosts.trim() || '운영자에게 확인'}</T>
       </Card>}
     </>}
     <Button label={initial ? '변경된 운영 조건 저장' : '프로그램 초안 저장'} busy={submit.isPending} disabled={!ready} onPress={() =>
       submit.mutate({ action: initial ? 'ops_update' : template ? 'ops_repeat' : 'ops_create', body: { ...copy, activity, price: Number(price), minimum: Number(minimum),
-        capacity: Number(capacity), opensAt: start, closesAt: end, paymentNotice,
+        capacity: Number(capacity), opensAt: start, closesAt: end, paymentNotice, additionalCosts,
         ...(initial ? { id: initial.id, version: initial.version } : { id: template?.id, source, experiment, fixture, partner, format,
           admission: effectiveAdmission }) } }, {
         onSuccess: (data) => { if (!initial && typeof data === 'object' && 'title' in data) router.replace(opsHref(data.id)); },

@@ -17,7 +17,7 @@ const pageSize = 8;
 
 type AgeRange = { minAge?: number; maxAge?: number };
 const ageOptions = [
-  { label: '나이 제한 없음' }, { label: '20–24세', minAge: 20, maxAge: 24 },
+  { label: '나이 제한 없음' }, { label: '19–24세', minAge: 19, maxAge: 24 },
   { label: '25–29세', minAge: 25, maxAge: 29 }, { label: '30–39세', minAge: 30, maxAge: 39 },
   { label: '40세 이상', minAge: 40 },
 ];
@@ -184,6 +184,7 @@ function CandidateActions({ person, id, scope, available }: { person: Candidate;
     <Button label={person.saved ? '저장 취소' : '이 활동에 참가자 저장'} variant="secondary" busy={write.isPending}
       onPress={() => write.mutate({ action: 'save', body: { ...body, enabled: !person.saved } })} />
     {person.contact && (showMessage ? <>
+      {scope === 'program' && <T type="small">호감 메시지는 참가 신청과 별개예요.</T>}
       <Field label="활동과 관련된 호감 메시지" value={draft} onChangeText={setDraft} maxLength={160} multiline
         placeholder="저도 이번 활동에 관심 있어요." />
       <Button label="호감 메시지 보내기" icon="send" disabled={!draft.trim()} busy={write.isPending}

@@ -57,7 +57,7 @@ export function ProfileForm({ self, position, onSaved, compactSignup = false }: 
     <Field label="닉네임" maxLength={24} value={nickname} onChangeText={setNickname} />
     {compactSignup && <Choice label="선택 프로필 항목" active={showOptional} onPress={() => setShowOptional(!showOptional)} />}
     {(!compactSignup || showOptional) && <>
-      <Field label="자기소개" maxLength={300} value={bio} onChangeText={setBio} multiline />
+      <Field label="자기소개" placeholder="예. 공강에 카공하거나 저녁에 가볍게 산책해요." maxLength={300} value={bio} onChangeText={setBio} multiline />
       <T type="small">성별</T>
       <Row style={{ flexWrap: 'wrap' }}>{genders.map((item) => <Choice key={item} label={item} active={gender === item} onPress={() => setGender(item)} />)}</Row>
     </>}

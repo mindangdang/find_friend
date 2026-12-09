@@ -1,5 +1,8 @@
 import { expect, test } from '@jest/globals';
 import { clusterFaces, filterPeople, hasMapCoverage, markersFor, placeIntentBubbles } from '@/features/discovery/model';
+import { searchIntent } from '@/features/discovery/search';
+import { matchesActivityRegion, matchesActivitySlot, matchesFrequency, matchesShortSession, readBudget } from '@/features/experience-programs/availability';
+import { programCard } from '@/features/experience-programs/contract';
 import type { Person } from '@/lib/types';
 
 function person(id: string, region: string, minutes: number): Person {
@@ -54,4 +57,47 @@ test('말풍선은 작은 화면에서 옆 마커와 화면 경계를 피한다'
   expect([...placeIntentBubbles([running, walking], { width: 320 })]).toEqual([walking, running]);
   expect([...placeIntentBubbles([running, neighbor, walking], { width: 320 })]).toEqual([walking]);
   expect(placeIntentBubbles([{ ...running, x: 22 }, { ...walking, y: 85 }], { width: 320 }).size).toBe(0);
+});
+
+test('자연어 검색은 참가비·공강 조건을 활동 이름과 분리한다', () => {
+  expect(searchIntent('공강에 무료 활동')).toMatchObject({ topic: '', budget: 0, short: true, slot: 'ANY' });
+  expect(searchIntent('평일 점심에 1만 원 미만 산책')).toMatchObject({ topic: '산책', budget: 9999, short: false, slot: 'WEEKDAY_LUNCH' });
+  expect(searchIntent('수업 후에는 배드민턴')).toMatchObject({ topic: '배드민턴', slot: 'WEEKDAY_AFTERNOON' });
+  expect(searchIntent('주말에 할 만한 활동')).toMatchObject({ topic: '', when: 'weekend' });
+  expect(readBudget('1.5만원 이하')).toBe(15000);
+  expect(readBudget('12,500원까지')).toBe(12500);
+  expect(readBudget('3천원~1만원')).toBe(10000);
+  expect(readBudget('0원')).toBe(0);
+  expect(readBudget('2,000,001원')).toBeUndefined();
+});
+
+test('평일 시간 경계는 서울 시각으로 나누고 이미 지난 회차와 주말을 제외한다', () => {
+  const now = Date.parse('2026-12-07T05:00:00+09:00');
+  expect(matchesActivitySlot('2026-12-07T10:59:00+09:00', 'WEEKDAY_AM', now)).toBe(true);
+  expect(matchesActivitySlot('2026-12-07T02:00:00Z', 'WEEKDAY_AM', now)).toBe(false);
+  expect(matchesActivitySlot('2026-12-07T02:00:00Z', 'WEEKDAY_LUNCH', now)).toBe(true);
+  expect(matchesActivitySlot('2026-12-07T14:00:00+09:00', 'WEEKDAY_LUNCH', now)).toBe(false);
+  expect(matchesActivitySlot('2026-12-07T14:00:00+09:00', 'WEEKDAY_AFTERNOON', now)).toBe(true);
+  expect(matchesActivitySlot('2026-12-07T18:00:00+09:00', 'WEEKDAY_AFTERNOON', now)).toBe(false);
+  expect(matchesActivitySlot('2026-12-07T18:00:00+09:00', 'WEEKDAY_PM', now)).toBe(true);
+  expect(matchesActivitySlot('2026-12-12T11:00:00+09:00', 'WEEKDAY_LUNCH', now)).toBe(false);
+  expect(matchesActivitySlot('2026-12-12T11:00:00+09:00', 'WEEKEND_AM', now)).toBe(true);
+  expect(matchesActivitySlot('2026-12-07T11:00:00+09:00', 'WEEKDAY_LUNCH', Date.parse('2026-12-07T11:01:00+09:00'))).toBe(false);
+  expect(matchesActivitySlot(null, 'WEEKDAY_AM', now)).toBe(false);
+});
+
+test('공개 생활권과 검증된 회차 정보만 조건 탐색에 사용한다', () => {
+  const previous = programCard.parse({ id: '10000000-0000-4000-8000-000000000001', title: '산책', activity: 'walk', kind: 'TRIAL',
+    status: 'RECRUITING', format: 'DROP_IN', admission: 'IMMEDIATE', partnerName: null, partnerId: null, region: '서울 마포구',
+    price: 0, fixture: false, opensAt: '2026-12-06T00:00:00Z', closesAt: '2026-12-07T05:00:00Z', startsAt: '2026-12-07T06:00:00Z', available: true });
+  const start = '2026-12-07T06:00:00Z';
+  expect(matchesActivityRegion(previous.region, '마포구')).toBe(true);
+  expect(matchesActivityRegion(previous.region, '인천 마포구')).toBe(false);
+  expect(matchesActivityRegion(null, '')).toBe(true);
+  expect(matchesShortSession(previous)).toBe(false);
+  expect(matchesShortSession({ ...previous, nextStartsAt: start, nextEndsAt: '2026-12-07T07:30:00Z' })).toBe(true);
+  expect(matchesShortSession({ ...previous, nextStartsAt: start, nextEndsAt: '2026-12-07T07:31:00Z' })).toBe(false);
+  expect(matchesFrequency(previous, 'ONCE')).toBe(false);
+  expect(matchesFrequency({ ...previous, sessionCount: 1 }, 'ONCE')).toBe(true);
+  expect(matchesFrequency({ ...previous, sessionCount: 2 }, 'RECURRING')).toBe(true);
 });

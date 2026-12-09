@@ -4,14 +4,12 @@ import { useIntentCatalog } from '@/features/meeting-intents/api';
 import { activitySearchKey, type IntentCatalog } from '@/features/meeting-intents/contract';
 import { useApp } from '@/lib/api';
 import { ActivityField } from './ProgramFields';
-import { demandFrequencies, demandSlots, useDemandUpdate, useMyWishes, useProviderDemand } from './connections-api';
+import { useDemandUpdate, useMyWishes, useProviderDemand } from './connections-api';
 import { money } from './contract';
 import { interpretLocalDraft } from './recall';
 
-const slotLabels = { ANY: '시간 상관없음', WEEKEND: '주말', WEEKEND_AM: '주말 오전', WEEKEND_PM: '주말 오후', WEEKDAY_PM: '평일 저녁' };
-const frequencyLabels = { ANY: '횟수 상관없음', ONCE: '한 번', RECURRING: '정기 활동' };
-type Slot = typeof demandSlots[number];
-type Frequency = typeof demandFrequencies[number];
+import { activityFrequencies, activitySlots, budgetLabel, frequencyLabels, readActivitySlot, readBudget, slotLabels,
+  type ActivityFrequency, type ActivitySlot } from './availability';
 
 function readWish(text: string, catalog?: IntentCatalog) {
   const key = activitySearchKey(text);
@@ -19,17 +17,16 @@ function readWish(text: string, catalog?: IntentCatalog) {
     .map((label) => ({ id: item.id, key: activitySearchKey(label) })))
     .filter((item) => item.key.length >= 2 && key.includes(item.key))
     .sort((a, b) => b.key.length - a.key.length)[0]?.id;
-  const weekend = /주말|토요일|일요일/u.test(text);
-  const slot: Slot = weekend ? (/오전|아침/u.test(text) ? 'WEEKEND_AM' : /오후|저녁/u.test(text) ? 'WEEKEND_PM' : 'WEEKEND')
-    : /평일.*(?:저녁|퇴근)|퇴근/u.test(text) ? 'WEEKDAY_PM' : 'ANY';
-  const cost = /(?:\d+\s*[~–-]\s*)?(\d+(?:\.\d+)?)\s*(만\s*원|천\s*원|원)/u.exec(text.replaceAll(',', ''));
-  const budget = cost && Math.round(Number(cost[1]) * (cost[2].startsWith('만') ? 10000 : cost[2].startsWith('천') ? 1000 : 1));
-  const frequency: Frequency = /매주|정기|주\s*[2-7]\s*회/u.test(text) ? 'RECURRING' : /한\s*번|일회성/u.test(text) ? 'ONCE' : 'ANY';
+  const slot = readActivitySlot(text);
+  const budget = readBudget(text);
+  const frequency: ActivityFrequency = /매주|정기|주\s*[2-7]\s*회/u.test(text) ? 'RECURRING' : /한\s*번|일회성/u.test(text) ? 'ONCE' : 'ANY';
   const beginner = /초보|입문|기초|처음/u.test(text);
   return { activity, slot, budget, frequency, beginner };
 }
 
-export function WishForm({ region: initial, suggestedActivity = '' }: { region: string; suggestedActivity?: string }) {
+export function WishForm({ region: initial, suggestedActivity = '', initialBudget, initialSlot = 'ANY', initialFrequency = 'ANY' }: {
+  region: string; suggestedActivity?: string; initialBudget?: number; initialSlot?: ActivitySlot; initialFrequency?: ActivityFrequency;
+}) {
   const uid = useApp((state) => state.uid);
   const [shown, setShown] = useState(false);
   const [text, setText] = useState('');
@@ -37,9 +34,9 @@ export function WishForm({ region: initial, suggestedActivity = '' }: { region: 
   const [parsing, setParsing] = useState(false);
   const [activity, setActivity] = useState(suggestedActivity);
   const [region, setRegion] = useState(initial);
-  const [slot, setSlot] = useState<Slot>('ANY');
-  const [budget, setBudget] = useState('');
-  const [frequency, setFrequency] = useState<Frequency>('ANY');
+  const [slot, setSlot] = useState(initialSlot);
+  const [budget, setBudget] = useState(initialBudget === undefined ? '' : String(initialBudget));
+  const [frequency, setFrequency] = useState(initialFrequency);
   const [beginner, setBeginner] = useState(false);
   const [nearby, setNearby] = useState(false);
   const catalog = useIntentCatalog(uid ?? undefined);
@@ -54,7 +51,7 @@ export function WishForm({ region: initial, suggestedActivity = '' }: { region: 
     if (preferred) setActivity(preferred);
     if (localRegion || draft?.region) setRegion((localRegion ?? draft?.region) ?? initial);
     setSlot(local.slot);
-    setBudget(local.budget !== null ? String(local.budget) : budget);
+    setBudget(local.budget !== undefined ? String(local.budget) : budget);
     setBeginner(local.beginner);
     setFrequency(local.frequency !== 'ANY' ? local.frequency : draft?.frequency === 'weekly' || draft?.frequency === 'several_weekly'
       ? 'RECURRING' : draft?.frequency === 'once' ? 'ONCE' : 'ANY');
@@ -70,10 +67,10 @@ export function WishForm({ region: initial, suggestedActivity = '' }: { region: 
       <Button label="문장에서 조건 채우기" variant="ghost" compact busy={parsing} disabled={!text.trim()} onPress={() => void parse()} />
       <ActivityField label="희망 활동" value={activity} onChange={setActivity} />
       <Field label="희망 생활권" value={region} onChangeText={setRegion} maxLength={60} />
-      <Field label="회당 최대 예산 (원)" value={budget} onChangeText={setBudget} maxLength={7} keyboardType="number-pad" />
-      <Row style={{ flexWrap: 'wrap' }}>{demandSlots.map((item) => <Choice compact key={item} label={slotLabels[item]}
+      <Field label="신청 1건당 최대 참가비 (원)" value={budget} onChangeText={setBudget} maxLength={7} keyboardType="number-pad" />
+      <Row style={{ flexWrap: 'wrap' }}>{activitySlots.map((item) => <Choice compact key={item} label={slotLabels[item]}
         active={slot === item} onPress={() => setSlot(item)} />)}</Row>
-      <Row style={{ flexWrap: 'wrap' }}>{demandFrequencies.map((item) => <Choice compact key={item} label={frequencyLabels[item]}
+      <Row style={{ flexWrap: 'wrap' }}>{activityFrequencies.map((item) => <Choice compact key={item} label={frequencyLabels[item]}
         active={frequency === item} onPress={() => setFrequency(item)} />)}</Row>
       <Row style={{ flexWrap: 'wrap' }}>
         <Choice compact label="입문 활동 원해요" active={beginner} onPress={() => setBeginner(!beginner)} />
@@ -85,7 +82,7 @@ export function WishForm({ region: initial, suggestedActivity = '' }: { region: 
           { onSuccess: () => setNote('희망 활동을 저장했어요.') })} />
       {note ? <T accessibilityLiveRegion="polite">{note}</T> : null}
       {saved.data?.map((wish) => <Row key={wish.activity + ':' + wish.region} style={{ flexWrap: 'wrap' }}>
-        <T>{wish.label} · {wish.region} · {slotLabels[wish.slot]} · {money(wish.budget)}까지</T>
+        <T>{wish.label} · {wish.region} · {slotLabels[wish.slot]} · {budgetLabel(wish.budget)}</T>
         <Button label={wish.label + ' 희망 철회'} variant="ghost" compact busy={write.isPending}
           onPress={() => write.mutate({ action: 'withdraw', body: { activity: wish.activity, region: wish.region } },
             { onSuccess: () => setNote('희망 활동을 철회했어요.') })} />
@@ -104,7 +101,7 @@ export function ProviderDemand({ partner }: { partner: string }) {
     <ErrorText error={demand.error} retry={() => void demand.refetch()} />
     {data?.length === 0 && <T>아직 공개 기준을 충족하는 희망 활동이 없어요.</T>}
     {data?.map((item) => <NavRow key={item.activity + ':' + item.slot} title={item.label + ' 개설 검토'}
-      subtitle={slotLabels[item.slot] + ' · 희망 ' + item.count + '명' + (item.beginner ? ' · 입문 희망' : '') + ' · 회당 최대 예산 ' +
+      subtitle={slotLabels[item.slot] + ' · 희망 ' + item.count + '명' + (item.beginner ? ' · 입문 희망' : '') + ' · 신청 1건당 최대 참가비 ' +
         (item.budgetFrom ? money(item.budgetFrom) + '대' : '1만원 미만')} icon="calendar"
       href={{ pathname: '/experience-operations', params: { partner, activity: item.activity } }} />)}
   </>;

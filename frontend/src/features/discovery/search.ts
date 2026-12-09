@@ -1,4 +1,5 @@
 import type { IconName } from '@/components/ui';
+import { readActivityPlan } from '@/features/experience-programs/availability';
 import type { Program } from '@/features/experience-programs/contract';
 import { activitySearchKey, type IntentCatalog } from '@/features/meeting-intents/contract';
 
@@ -8,7 +9,7 @@ export const situations = [
   { label: '주말에 뭐 하지?', q: '주말에 할 만한 활동', icon: 'calendar' },
   { label: '퇴근 후 운동', q: '퇴근 후 운동', icon: 'activity' },
   { label: '카페에서 공부', q: '카공', icon: 'book-open' },
-  { label: '새로운 취미', q: '새로운 취미', icon: 'compass' },
+  { label: '공강에 무료 활동', q: '공강에 무료 활동', icon: 'compass' },
 ] satisfies { label: string; q: string; icon: IconName }[];
 
 export type When = 'any' | 'today' | 'evening' | 'weekend' | 'todayEvening';
@@ -55,7 +56,8 @@ export function searchIntent(input: string, catalog?: IntentCatalog) {
   const when: When = normalized.includes('오늘') ? (normalized.includes('저녁') ? 'todayEvening' : 'today') : normalized.includes('주말') ? 'weekend'
     : /저녁|퇴근/.test(normalized) ? 'evening' : 'any';
   const peerAge = normalized.includes('또래');
-  const topic = normalized.replace(/오늘|퇴근\s*후|저녁|주말(에)?|할\s*만한\s*활동|같이|좋아하는|또래|사람|새로운\s*취미/gu, ' ').trim();
+  const plan = readActivityPlan(normalized);
+  const topic = plan.topic.replace(/오늘|퇴근\s*후|저녁|주말(에)?|할\s*만한\s*활동|같이|좋아하는|또래|사람|새로운\s*취미/gu, ' ').trim();
   const key = activitySearchKey(topic === '밥' ? '식사' : topic);
   const activities = catalog?.activities.filter((activity) => key && (
     [activity.label, ...activity.aliases].some((label) => {
@@ -63,7 +65,7 @@ export function searchIntent(input: string, catalog?: IntentCatalog) {
       return spelling.includes(key) || (spelling.length > 1 && key.includes(spelling));
     }) || activity.tags.some((tag) => activitySearchKey(tag) === key)
   )) ?? [];
-  return { when, peerAge, key, topic, activityIds: new Set(activities.map((activity) => activity.id)) };
+  return { ...plan, when, peerAge, key, topic, activityIds: new Set(activities.map((activity) => activity.id)) };
 }
 
 type ActivitySignals = { upcoming: string[]; repeat: number; peerMatch?: boolean; commonMatch?: boolean;

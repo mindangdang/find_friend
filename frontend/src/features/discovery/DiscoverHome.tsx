@@ -1,7 +1,7 @@
-import { Link } from 'expo-router';
+import { Link, router } from 'expo-router';
 import { useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
-import { Button, Choice, Empty, ErrorText, Icon, NavRow, Screen, Skeleton, T, useColors } from '@/components/ui';
+import { Button, Choice, Empty, ErrorText, Icon, NavRow, Row, Screen, Skeleton, T, useColors } from '@/components/ui';
 import { useActivityFacts } from '@/features/activity-connections/api';
 import { ActivityList } from '@/features/experience-programs/ActivityList';
 import { useProgramCatalog } from '@/features/experience-programs/api';
@@ -19,6 +19,7 @@ export default function DiscoverHome() {
   const catalog = useProgramCatalog();
   const [filter, setFilter] = useState<Filter>('all');
   const [limit, setLimit] = useState(6);
+  const [advanced, setAdvanced] = useState(false);
   const [exchange, setExchange] = useState<ExchangePreference>('any');
   const active = self.data?.active === true;
   const showGroups = filter === 'all' || filter === 'regular';
@@ -46,7 +47,7 @@ export default function DiscoverHome() {
   const pending = catalog.isPending || filter === 'peers' && facts.isLoading;
   return <Screen location={region} pageWidth={860}>
     <View style={styles.intro}>
-      <T type="h2" accessibilityRole="header">이번 주엔 뭐 해볼까요?</T>
+      <T type="h2" accessibilityRole="header">동네에서 함께할 활동을 찾아요</T>
       <Link href="/discover-search" push asChild><Pressable accessibilityLabel="활동과 모임 검색">{({ pressed }) =>
         <View style={[styles.search, { backgroundColor: colors.surface, borderColor: colors.borderStrong }, pressed && { opacity: 0.72 }]}>
         <Icon name="search" size={19} />
@@ -55,17 +56,26 @@ export default function DiscoverHome() {
         </View>}
       </Pressable></Link>
     </View>
-    <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.filters}>
-      {(Object.keys(filters) as Filter[]).map((key) =>
-        <Choice compact key={key} label={filters[key]} active={key === filter} onPress={() => { setFilter(key); setLimit(6); }} />)}
-    </ScrollView>
-    <View style={styles.section}>
-      <T type="h3" accessibilityRole="header">지금 참여할 수 있는 활동</T>
+    <Row style={styles.quick}>
+      <Choice compact label="무료" active={false}
+        onPress={() => router.push({ pathname: '/discover-search', params: { max: '0' } })} />
+      <Choice compact label="1만원 이하" active={false}
+        onPress={() => router.push({ pathname: '/discover-search', params: { max: '10000' } })} />
+      <Choice compact label="이번 주말" active={filter === 'weekend'}
+        onPress={() => { setFilter(filter === 'weekend' ? 'all' : 'weekend'); setLimit(6); }} />
+      <Choice compact label={advanced ? '조건 접기' : '더 많은 조건'} icon="sliders" active={advanced} onPress={() => setAdvanced(!advanced)} />
+    </Row>
+    {advanced && <>
+      <Row style={styles.quick}>{(Object.keys(filters) as Filter[]).filter((key) => key !== 'weekend').map((key) =>
+        <Choice compact key={key} label={filters[key]} active={key === filter} onPress={() => { setFilter(key); setLimit(6); }} />)}</Row>
       <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.filters}>
         <Choice compact label="교류 무관" active={exchange === 'any'} onPress={() => setExchange('any')} />
         <Choice compact label="대화하며 활동" active={exchange === 'talk'} onPress={() => setExchange('talk')} />
         <Choice compact label="활동에 집중" active={exchange === 'focus'} onPress={() => setExchange('focus')} />
       </ScrollView>
+    </>}
+    <View style={styles.section}>
+      <T type="h3" accessibilityRole="header">지금 참여할 수 있는 활동</T>
       {pending && <Skeleton count={2} />}
       <ErrorText error={catalog.error ?? facts.error} retry={() => void Promise.all([catalog.refetch(), facts.refetch()])} />
       {catalog.data && !selection.length && !pending && <Empty title="이 조건에 신청할 수 있는 활동이 없어요" icon="calendar">
@@ -91,6 +101,7 @@ const styles = StyleSheet.create({
   intro: { gap: 10 },
   search: { minHeight: 48, paddingHorizontal: 13, borderWidth: 1, borderRadius: 14, flexDirection: 'row', alignItems: 'center', gap: 9 },
   searchText: { flex: 1, minWidth: 0 },
+  quick: { flexWrap: 'wrap', gap: 8 },
   filters: { gap: 7 },
   section: { gap: 12 },
 });

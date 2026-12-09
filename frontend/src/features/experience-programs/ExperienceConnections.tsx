@@ -4,7 +4,7 @@ import { Avatar } from '@/components/photos';
 import { Badge, Button, Card, Choice, Empty, ErrorText, Field, NavRow, Row, Skeleton, T } from '@/components/ui';
 import { useCommunityQuality, useConnectionUpdate, useOperatorQuality, useRecall, useSessionConnection, useSessionReportTargets,
   type RecallFilters, type Scores } from './connections-api';
-import { prepareRecall } from './recall';
+import { prepareRecall, recallFromText } from './recall';
 
 const labels: Record<keyof Scores, string> = {
   fun: '활동 자체의 재미', welcome: '새 참가자에 대한 배려', exchange: '자연스러운 교류',
@@ -65,18 +65,19 @@ function ParticipantRecall({ session, searchable, ended }: { session: string; se
   const [expanded, setExpanded] = useState<string>();
   const read = useRecall(session, filters);
   const write = useConnectionUpdate();
-  const search = async () => {
+  const search = async (basic = false) => {
     setParsing(true);
     setMessage('');
     try {
-      const result = await prepareRecall(text);
+      const result = basic ? { filters: recallFromText(text), model: false } : await prepareRecall(text);
       if (text.trim() && !result.filters.terms?.length && !result.filters.nickname && !result.filters.samePod && !result.filters.minAge) {
         setFilters(undefined);
         setMessage('공개 관심사, 공개 나이 또는 같은 소그룹 여부를 넣어 주세요.');
         return;
       }
       setFilters(result.filters);
-      setMessage(result.model ? '문장에서 공개 프로필 조건을 찾아 검색했어요.' : '');
+      setExpanded(undefined);
+      setMessage(result.model ? '문장에서 공개 프로필 조건을 찾아 검색했어요.' : '입력한 공개 정보로 기본 검색했어요.');
     } catch (error) {
       setFilters(undefined);
       setMessage(error instanceof Error ? error.message : '검색 문장을 확인해 주세요.');
@@ -91,9 +92,19 @@ function ParticipantRecall({ session, searchable, ended }: { session: string; se
     <Field label="기억나는 공개 정보" value={text} onChangeText={setText} maxLength={160}
       placeholder="예: 같은 소그룹에서 보드게임을 좋아하던 사람" />
     <Button label="공동 참석자 검색" icon="search" busy={parsing || read.isFetching} onPress={() => void search()} />
+    <Row style={{ flexWrap: 'wrap' }}>
+      <Button label="조건만으로 찾기" variant="secondary" compact busy={parsing || read.isFetching} onPress={() => void search(true)} />
+      {filters && <Button label="검색 조건 지우기" variant="ghost" compact onPress={() => { setText(''); setFilters(undefined); setMessage(''); }} />}
+    </Row>
+    {filters && <T type="small">{
+      [filters.nickname && '닉네임 ' + filters.nickname, filters.minAge != null && filters.maxAge != null && filters.minAge + '–' + filters.maxAge + '세',
+        filters.samePod && '같은 소그룹', ...(filters.terms ?? [])].filter(Boolean).join(' · ') || '같이 참석한 공개 프로필'
+    }</T>}
     {message && <T accessibilityLiveRegion="polite">{message}</T>}
-    <ErrorText error={read.error ?? write.error} />
-    {filters && !read.error && read.data?.length === 0 && <Empty title="일치하는 공동 참석자가 없어요" icon="users" />}
+    <ErrorText error={read.error ?? write.error} retry={read.error && filters ? () => void read.refetch() : undefined} />
+    {filters && !read.error && read.data?.length === 0 && <Empty title="일치하는 공동 참석자가 없어요" icon="users">
+      <T type="small">닉네임이나 관심사를 하나만 넣어 다시 찾아보세요.</T>
+    </Empty>}
     {!read.error && read.data?.map((person) => <Card key={person.id}>
       <Row><Avatar path={person.photo} name={person.nickname} size={44} />
         <Choice label={person.nickname + (person.age !== null ? ' · ' + person.age + '세' : '')}

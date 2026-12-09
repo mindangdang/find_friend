@@ -1,7 +1,7 @@
 const assert = require('node:assert/strict');
 const { prepareRecruitment } = require('./group-recruitment.cjs');
 
-const home = '이번 주엔 뭐 해볼까요?';
+const home = '동네에서 함께할 활동을 찾아요';
 const meeting = '새로운 친구를 만나고 싶어요';
 const bored = '나 지금 심심해요';
 const group = '주말 동네 식사 모임';
@@ -29,6 +29,15 @@ async function runHomeNavigation({ browser, apiPort, button, heading, text, visi
   }
 
   await Promise.all([login(author, '김서윤'), login(viewer, '지우로 시작하기'), login(desktop, '이준호')]);
+  await button(author, '1만원 이하').click();
+  await visible(text(author, '10,000원 이하'));
+  await button(author, '검색 필터').click();
+  await author.getByLabel('최대 참가비 (원)', { exact: true }).fill('12500');
+  await button(author, '평일 점심').click();
+  await button(author, '90분 이하').click();
+  await visible(text(author, '12,500원 이하 · 평일 점심 · 90분 이하'));
+  await author.goBack();
+  await visible(heading(author, home));
   await link(author, /^활동과 모임 검색/).click();
   await visible(heading(author, '이런 활동 어때요?'));
   const unified = author.getByRole('textbox', { name: '무엇을 찾고 있나요?' });

@@ -24,6 +24,7 @@ export const programCard = z.object({
   status: z.enum(['DRAFT', 'RECRUITING', 'CLOSED', 'COMPLETED', 'CANCELLED']),
   format: z.enum(formats), admission: z.enum(admissions), partnerName: optionalText, partnerId: programId.nullable(),
   partnerKind: z.enum(['FACILITY', 'HOST']).nullish(), nextStartsAt: optionalText.optional(),
+  nextEndsAt: optionalText.optional(), additionalCosts: optionalText.optional(), sessionCount: z.number().int().nonnegative().optional(),
   activity: z.string(), region: z.string(), beginner: z.boolean().optional(), price: z.number(), fixture: z.boolean(),
   opensAt: z.string(), closesAt: z.string(), startsAt: optionalText, available: z.boolean(),
 });

@@ -35,7 +35,7 @@ async function runMeetingProposals({ browser, apiPort, button, heading, text, vi
     page.on('response', record);
     try {
       await button(page, name).click();
-      await visible(heading(page, '이번 주엔 뭐 해볼까요?'));
+      await visible(heading(page, '동네에서 함께할 활동을 찾아요'));
       await visible(heading(page, '지금 참여할 수 있는 활동'));
     } catch (error) {
       console.error('Signed-in home unavailable', {

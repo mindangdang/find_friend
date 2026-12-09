@@ -14,6 +14,7 @@ import { useApp, useData } from '@/lib/api';
 import { observeProgramDetail } from '@/lib/product-observation';
 import { useProgramCommand, useProgramDetails, useProgramSummary, useSavedPrograms, useSaveProgram, type ProgramCommand } from './api';
 import { admissionLabel, formatLabel, memberLabel, money, paymentLabel, programId, sessionTime, type ProgramDetail as Detail } from './contract';
+import { nextSessionMinutes } from './availability';
 import { CommunityPreview } from './ExperienceConnections';
 import { ProgramPhoto, programStatus } from './ProgramCard';
 
@@ -103,11 +104,12 @@ function Details({ program, active, shared }: { program: Detail; active: boolean
     }
   }
 
+  const duration = nextSessionMinutes(program);
   const place = local?.km == null ? program.venue : program.venue + ' · ' + distanceLabel(local.km, local.mock);
   const facts: { label: string; text: string; icon: IconName }[] = [
-    { label: '일정', text: nextStart ? sessionTime(nextStart) : '일정 미정', icon: 'calendar' },
+    { label: '일정', text: nextStart ? sessionTime(nextStart) + (duration ? ' · ' + Math.round(duration) + '분' : '') : '일정 미정', icon: 'calendar' },
     { label: '장소', text: place, icon: 'map-pin' },
-    { label: '참가비', text: money(program.price), icon: 'credit-card' },
+    { label: '참가비', text: [program.fixture ? '모의' : '', money(program.price), program.sessions.length > 1 ? '· ' + program.sessions.length + '회 일정' : ''].filter(Boolean).join(' '), icon: 'credit-card' },
     { label: '상태', text: m ? memberLabel[m.state] : programStatus(program), icon: 'info' },
   ];
 
@@ -129,12 +131,13 @@ function Details({ program, active, shared }: { program: Detail; active: boolean
           <T type="small" style={styles.factValue}>{text}</T>
         </Row>)}
       </View>
+      <T type="small" color={colors.textSecondary}>별도 비용 · {program.additionalCosts || '식비·음료·장비 등 별도 비용은 참가 안내 또는 운영자에게 확인해 주세요.'}</T>
       {!dockAction && main}
       {!enrollment && !m && !program.available && publicLink &&
         <NavRow href="/experiences" title="다른 프로그램 둘러보기" icon="compass" />}
       {active && !m && program.available && !program.source && !['AFTER_TRIAL', 'INVITE'].includes(program.admission) &&
         <NavRow href={{ pathname: '/joint-experience', params: { cohort: program.id } }}
-          title="활동 같이할래요?" icon="users" />}
+          title="다른 사람에게 공동 참여 제안" icon="users" />}
       {publicLink && <Row style={[styles.wrap, styles.share]}>
         <Button label="프로그램 공유" icon="link" variant="ghost" compact onPress={() => void share()} />
         {active && savedList.data && <Button label={saved ? '저장 취소' : '활동 저장'} icon="bookmark" variant="ghost" compact busy={save.isPending}
@@ -231,6 +234,7 @@ function Details({ program, active, shared }: { program: Detail; active: boolean
       <Heading title="참가 안내" />
       <T>{admissionLabel[program.admission]}{program.partnerName ? ' · ' + program.partnerName : ''}</T>
       <T>난이도 {program.difficulty} · 최소 {program.minimum}명 · 정원 {program.capacity}명</T>
+      <T type="h3">참여 조건과 준비물</T>
       <T>{program.requirements}</T>
       <T type="h3">취소와 환불</T><T>{program.policy}</T>
       <T type="h3">안전 안내</T><T>{program.safety}</T>

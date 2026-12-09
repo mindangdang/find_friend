@@ -5,7 +5,7 @@ async function runJointEnrollment({ browser, apiPort, button, heading, text, vis
   const { id, title } = JSON.parse(execFileSync(process.execPath,
     [require.resolve('../integration/supplier-programs.mjs'), 'browser-setup'], { encoding: 'utf8' }));
   const program = '/experiences/' + id;
-  const welcome = '이번 주엔 뭐 해볼까요?';
+  const welcome = '동네에서 함께할 활동을 찾아요';
   const errors = [];
   const pageFor = async (width, colorScheme) => {
     const page = await browser.newPage({ viewport: { width, height: 880 }, isMobile: true, hasTouch: true, colorScheme });

@@ -457,6 +457,14 @@ try {
     assert.equal(after(1, 'mutual_peer', { peer: account(3) }).nickname, nickname);
     assert.equal(notices(1, afterPath, mutualTitle), 1);
     assert.ok(joint(1, 'recommend', context).some((item) => item.program.id === next.id));
+    const newActivity = create(2, gym.id, 'IMMEDIATE', 0, { title: '가상 새 활동 카공', activity: 'cafe-study', format: 'DROP_IN', capacity: 12, closesAt: date(167) });
+    const cafe = ops(2, ops(2, newActivity, 'ops_session', { startsAt: date(168), endsAt: date(169), agenda: '가상 모각공' }), 'ops_publish');
+    const friend = { scope: 'friends', peer: account(3) };
+    const recommendations = joint(1, 'recommend', { ...friend, preferNew: true });
+    assert.ok(recommendations.some(({ program }) => program.id === next.id));
+    assert.equal(recommendations[0].program.id, cafe.id);
+    assert.match(recommendations[0].reason, /함께 공개한 참석 기록/);
+    rejected(() => joint(1, 'recommend', { ...friend, peer: account(11), preferNew: true }), /상대/);
     const outgoing = joint(1, 'request', { ...context, cohort: next.id, version: next.version, mode: 'PREFERRED' });
     assert.equal(outgoing.state, 'PENDING');
     assert.equal(notices(3, '/joint-requests', '공동 참여 제안'), 1);
@@ -474,10 +482,12 @@ try {
     const repeat = { id: cohort, activity: 'climbing', title: '다음 가상 클라이밍 기수', format: 'NEW_COHORT',
       admission: 'IMMEDIATE', price: 0, minimum: 1, capacity: 12, opensAt: date(71), closesAt: date(172),
       description: '다음 기수 입문 암벽 활동', region: '마포구', venue: '가상 실습 장소', instructor: '가상 강사',
-      host: '가상 진행자', difficulty: '입문', requirements: '준비물 안내', policy: '가상 환불 기준', safety: '가상 안전 안내' };
+      host: '가상 진행자', difficulty: '입문', requirements: '준비물 안내', policy: '가상 환불 기준', safety: '가상 안전 안내',
+      additionalCosts: '장비 대여비 별도' };
     rejected(() => follow(3, 'repeat', repeat), /같은 공급자/);
     const draftCopy = follow(2, 'repeat', repeat);
     assert.equal(draftCopy.status, 'DRAFT');
+    assert.equal(draftCopy.additionalCosts, repeat.additionalCosts);
     assert.deepEqual(draftCopy.sessions, []);
     const firstCopySession = ops(2, draftCopy, 'ops_session', {
       startsAt: date(176), endsAt: date(177), agenda: '가상 신규 기수 실습',
@@ -530,7 +540,38 @@ try {
     assert.equal(psql(`select count(*) from public.notifications where path=${literal('/experiences/' + supplied.id)}
       and title='희망 활동의 새 일정이 열렸어요'`), '4');
     assert.equal(psql(`select count(*) from app_private.experience_members where cohort=${literal(supplied.id)}`), '0');
-    console.log('PASS 안전 소그룹 편성, 신고·격리, 실제 참석 검색, 상호 관심 및 공동 신청, 익명 품질, 희망 수요 및 알림');
+
+    const lunchWish = { ...wish, slot: 'WEEKDAY_LUNCH', budget: 10000 };
+    const lunch = new Date(Date.now() + 12 * 86_400_000);
+    lunch.setUTCHours(2, 0, 0, 0);
+    while ([0, 6].includes(lunch.getUTCDay())) lunch.setUTCDate(lunch.getUTCDate() + 1);
+    const start = lunch.toISOString();
+    const end = new Date(lunch.getTime() + 5_400_000).toISOString();
+    for (const user of [1, 3, 4, 5]) assert.equal(demand(user, 'save', lunchWish), true);
+    assert.deepEqual(demand(2, 'provider', { partner: gym.id }), []);
+    for (let attempt = 0; attempt < 2; attempt++) assert.equal(demand(6, 'save', lunchWish), true);
+    assert.deepEqual(demand(2, 'provider', { partner: gym.id }).map(({ slot, count, budgetFrom }) => [slot, count, budgetFrom]),
+      [['WEEKDAY_LUNCH', 5, 10000]]);
+    rejected(() => demand(0, 'provider', { partner: gym.id }), /인증|permission denied/i);
+    assert.equal(psql(`select array[app_private.demand_matches_slot('WEEKDAY_AM',${literal(start)}),
+      app_private.demand_matches_slot('WEEKDAY_LUNCH',${literal(start)}),
+      app_private.demand_matches_slot('WEEKDAY_AFTERNOON',${literal(start)}::timestamptz + interval '3 hours')]`), '{f,t,t}');
+    assert.equal(query(0, 'detail', supplied.id).additionalCosts, null);
+    const terms = { format: 'DROP_IN', closesAt: new Date(lunch.getTime() - 10_800_000).toISOString(),
+      additionalCosts: '음료 약 5천 원 별도' };
+    rejected(() => create(2, gym.id, 'PAYMENT', 10000, { ...terms, additionalCosts: [] }), /비용/);
+    const lunchDraft = create(2, gym.id, 'PAYMENT', 10000, terms);
+    assert.equal(lunchDraft.additionalCosts, terms.additionalCosts);
+    rejected(() => ops(3, lunchDraft, 'ops_update', { ...terms, additionalCosts: '비용 없음' }), /권한/);
+    const lunchProgram = ops(2, ops(2, lunchDraft, 'ops_session', { startsAt: start, endsAt: end, agenda: '가상 평일 점심 입문' }), 'ops_publish');
+    const { additionalCosts, price, nextStartsAt, nextEndsAt, sessionCount } = query(0, 'detail', lunchProgram.id);
+    assert.deepEqual([additionalCosts, price, sessionCount], [terms.additionalCosts, 10000, 1]);
+    assert.equal(Date.parse(nextStartsAt), Date.parse(start));
+    assert.equal(Date.parse(nextEndsAt), Date.parse(end));
+    psql(`begin; ${guard} select app_private.deliver_experience_wishes(${literal(lunchProgram.id)}); commit;`);
+    assert.equal(psql(`select count(*) from public.notifications where path=${literal('/experiences/' + lunchProgram.id)}
+      and title='희망 활동의 새 일정이 열렸어요'`), '5');
+    console.log('PASS 안전 소그룹 편성, 신고·격리, 실제 참석 검색, 상호 관심과 새 공동 활동, 익명 품질, 희망 수요·알림과 비용');
   } else if (mode === 'activity-connections') {
     const connection = (user, action, body) => call(user, 'activity_connections', action, body);
     const joint = (user, action, body) => call(user, 'joint_experience', action, body);

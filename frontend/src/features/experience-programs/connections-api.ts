@@ -4,6 +4,8 @@ import { idSchema, type RpcBody } from '@/infrastructure/supabase/contracts';
 import { rpcOutput } from '@/infrastructure/supabase/rpc';
 import { queryClient, supabase, useApp } from '@/lib/api';
 
+import { activityFrequencies, activitySlots } from './availability';
+
 export const scores = z.object({
   fun: z.number(), welcome: z.number(), exchange: z.number(), host: z.number(), repeat: z.number(),
 });
@@ -26,14 +28,12 @@ const recallResults = z.array(z.object({
   photo: z.string().nullable(), matches: z.array(z.string()),
   samePod: z.boolean(), selected: z.boolean(), mutual: z.boolean(),
 }));
-export const demandSlots = ['ANY', 'WEEKEND', 'WEEKEND_AM', 'WEEKEND_PM', 'WEEKDAY_PM'] as const;
-export const demandFrequencies = ['ANY', 'ONCE', 'RECURRING'] as const;
 const wishes = z.array(z.object({
-  activity: z.string(), label: z.string(), region: z.string(), slot: z.enum(demandSlots), budget: z.number(),
-  beginner: z.boolean(), frequency: z.enum(demandFrequencies), nearby: z.boolean(), expiresAt: z.string(),
+  activity: z.string(), label: z.string(), region: z.string(), slot: z.enum(activitySlots), budget: z.number(),
+  beginner: z.boolean(), frequency: z.enum(activityFrequencies), nearby: z.boolean(), expiresAt: z.string(),
 }));
 const demand = z.array(z.object({
-  activity: z.string(), label: z.string(), slot: z.enum(demandSlots), count: z.number(), beginner: z.boolean(), budgetFrom: z.number(),
+  activity: z.string(), label: z.string(), slot: z.enum(activitySlots), count: z.number(), beginner: z.boolean(), budgetFrom: z.number(),
 }));
 
 const connectionKey = 'experience_connections';
