@@ -7,32 +7,63 @@
     "orientation": "portrait",
     "userInterfaceStyle": "automatic",
     "icon": "./assets/generated/icon.png",
-    "ios": {"supportsTablet": true, "bundleIdentifier": "app.dongnefriend.mobile"},
+    "ios": {
+      "supportsTablet": true,
+      "bundleIdentifier": "app.dongnefriend.mobile"
+    },
     "android": {
       "package": "app.dongnefriend.mobile",
-      "blockedPermissions": ["android.permission.WRITE_CONTACTS"],
-      "adaptiveIcon": {"foregroundImage": "./assets/generated/adaptive.png", "backgroundColor": "#111111"}
+      "blockedPermissions": [
+        "android.permission.WRITE_CONTACTS"
+      ],
+      "adaptiveIcon": {
+        "foregroundImage": "./assets/generated/adaptive.png",
+        "backgroundColor": "#111111"
+      }
     },
-    "web": {"favicon": "./assets/generated/icon.png", "output": "single"},
+    "web": {
+      "favicon": "./assets/generated/icon.png",
+      "output": "single"
+    },
     "plugins": [
       "expo-router",
-      ["expo-location", {
-        "locationWhenInUsePermission": "거주지 설정과 약속 체크인을 할 때만 현재 위치를 사용합니다."
-      }],
+      [
+        "expo-location",
+        {
+          "locationWhenInUsePermission": "거주지 설정과 약속 체크인을 할 때만 현재 위치를 사용합니다."
+        }
+      ],
       "expo-notifications",
-      ["expo-contacts", {"contactsPermission": "지인 차단에서 전화번호를 직접 고를 때만 연락처를 사용합니다."}],
-      ["expo-image-picker", {
-        "photosPermission": "인증된 만남의 추억 사진을 직접 선택할 때만 사진을 사용합니다.",
-        "cameraPermission": false,
-        "microphonePermission": false
-      }],
-      ["expo-splash-screen", {
-        "image": "./assets/generated/splash.png",
-        "imageWidth": 112,
-        "backgroundColor": "#ffffff",
-        "dark": {"image": "./assets/generated/splash.png", "backgroundColor": "#121212"}
-      }]
+      [
+        "expo-contacts",
+        {
+          "contactsPermission": "지인 차단에서 전화번호를 직접 고를 때만 연락처를 사용합니다."
+        }
+      ],
+      [
+        "expo-image-picker",
+        {
+          "photosPermission": "인증된 만남의 추억 사진을 직접 선택할 때만 사진을 사용합니다.",
+          "cameraPermission": false,
+          "microphonePermission": false
+        }
+      ],
+      [
+        "expo-splash-screen",
+        {
+          "image": "./assets/generated/splash.png",
+          "imageWidth": 112,
+          "backgroundColor": "#ffffff",
+          "dark": {
+            "image": "./assets/generated/splash.png",
+            "backgroundColor": "#121212"
+          }
+        }
+      ],
+      "expo-status-bar"
     ],
-    "experiments": {"typedRoutes": true}
+    "experiments": {
+      "typedRoutes": true
+    }
   }
 }
