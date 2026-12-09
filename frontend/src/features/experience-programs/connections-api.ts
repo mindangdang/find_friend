@@ -99,8 +99,8 @@ function useDemand<Schema extends z.ZodType>(action: string, body: RpcBody, sche
     queryFn: () => rpcOutput('activity_demand', action, body, schema),
   });
 }
-export function useMyWishes(enabled: boolean) {
-  return useDemand('mine', {}, wishes, enabled);
+export function useMyWishes(enabled: boolean, groupRoom?: string) {
+  return useDemand('mine', groupRoom ? { groupRoom } : {}, wishes, enabled);
 }
 export function useProviderDemand(partner: string) {
   return useDemand('provider', { partner }, demand, true);

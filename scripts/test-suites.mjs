@@ -10,6 +10,7 @@ import browser from '../frontend/tests/e2e/run.cjs';
 
 const integration = 'frontend/tests/integration/';
 const database = {
+  'friend-groups': [integration + 'friend-groups.mjs'],
   'social-groups': ['--test', '--test-force-exit', integration + 'social-groups.test.mjs'],
   'meeting-proposals': [integration + 'meeting-proposals.mjs'],
   'program-enrollment': [integration + 'program-enrollment.mjs'],
@@ -19,6 +20,7 @@ const database = {
   'community-quality': [integration + 'supplier-programs.mjs', 'community-quality'],
 };
 const benchmarks = {
+  'friend-groups': [integration + 'friend-groups.mjs', 'benchmark'],
   proposals: [integration + 'meeting-proposals.mjs', 'benchmark'],
   programs: [integration + 'program-enrollment.mjs', 'benchmark'],
   suppliers: [integration + 'supplier-programs.mjs', 'benchmark'],

@@ -106,7 +106,7 @@ async function runProgramEnrollment({ browser, apiPort, button, heading, text, v
 
     await open(peer, '/onboarding?accounts=1', button(peer, '김서윤'));
     await button(peer, '김서윤').click();
-    await visible(heading(peer, '동네에서 함께할 활동을 찾아요'));
+    await visible(heading(peer, '내 동네 친구 그룹'));
     await open(peer, route, heading(peer, trial.title));
     await button(peer, '참가자 간 사전 선택').click();
     await button(peer, '지우 함께하고 싶어요').click();
@@ -115,7 +115,7 @@ async function runProgramEnrollment({ browser, apiPort, button, heading, text, v
 
     await open(admin, '/onboarding?accounts=1', button(admin, '한여름'));
     await button(admin, '한여름').click();
-    await visible(heading(admin, '동네에서 함께할 활동을 찾아요'));
+    await visible(heading(admin, '내 동네 친구 그룹'));
     await open(admin, ops, heading(admin, trial.title));
     await button(admin, '모집 마감').click();
     await button(admin, '운영 변경 확정').click();

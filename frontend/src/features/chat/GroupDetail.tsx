@@ -44,7 +44,7 @@ function GroupContent({ id, uid }: { id: string; uid: string | null }) {
   const revisionSeen = useRef<number | undefined>(undefined);
   const hasRoom = Boolean(group.data && !['EXPIRED', 'DISBANDED'].includes(group.data.status)
     && group.data.memberCount + group.data.pendingCount < 6);
-  const canInvite = hasRoom && self.data?.socialMode === 'E';
+  const canInvite = hasRoom && !group.data?.friendGroup && self.data?.socialMode === 'E';
   const candidates = useData('group_candidates', { id, offset: candidateOffset }, settings && canInvite);
   const preflight = useGroupPreflight(invitee ? [invitee.id] : [], settings && canInvite && Boolean(invitee), id);
   const activated = Boolean(group.data?.activatedAt);
@@ -146,15 +146,17 @@ function GroupContent({ id, uid }: { id: string; uid: string | null }) {
         <Badge tone="attention" icon="clock">첫 만남까지 {remaining}일</Badge>}
     </Row>
     <T type="small" color={colors.textSecondary}>구성원 · {item.members.map((member) => member.nickname).join(', ')}</T>
-    <NavRow href={peopleHref('community', id)} title="이 모임에서 사람 찾기" icon="users" />
-    <CommunityActivity id={id} />
-    <DiscoveryPreview id={id} scope="community" />
+    {item.friendGroup ? <NavRow href="/my-group" title="내 그룹 활동과 멤버" icon="users" /> : <>
+      <NavRow href={peopleHref('community', id)} title="이 모임에서 사람 찾기" icon="users" />
+      <CommunityActivity id={id} />
+      <DiscoveryPreview id={id} scope="community" />
+    </>}
     {next && <NavRow href={{ pathname: '/meeting/[id]', params: { id: next.id } }} title={next.title} subtitle={dateLabel(next.startsAt)} icon="calendar" />}
     <Row style={{ flexWrap: 'wrap' }}>
-      {activated && flags.data?.activities && <Button label="그룹 소개와 기록" variant="ghost" compact icon="map"
+      {!item.friendGroup && activated && flags.data?.activities && <Button label="그룹 소개와 기록" variant="ghost" compact icon="map"
         onPress={() => router.push({ pathname: '/group-experience', params: { groupId: id } })} />}
-      {item.canChat && self.data?.socialMode === 'E' && <Button label="약속 제안하기" variant="secondary" compact icon="calendar" onPress={() => router.push({ pathname: '/propose', params: { groupId: id } })} />}
-      {item.status === 'VERIFIED' && self.data?.socialMode === 'E' && <Button label="이 그룹에서 번개약속 제안" variant="ghost" compact
+      {!item.friendGroup && item.canChat && self.data?.socialMode === 'E' && <Button label="약속 제안하기" variant="secondary" compact icon="calendar" onPress={() => router.push({ pathname: '/propose', params: { groupId: id } })} />}
+      {!item.friendGroup && item.status === 'VERIFIED' && self.data?.socialMode === 'E' && <Button label="이 그룹에서 번개약속 제안" variant="ghost" compact
         icon="zap" onPress={() => router.push({ pathname: '/lightning-new', params: { groupId: id } })} /> }
       <Button variant="ghost" label={settings ? '채팅 보기' : '그룹 설정'} icon={settings ? 'message-circle' : 'settings'} compact onPress={() => setSettings(!settings)} />
     </Row>
@@ -164,7 +166,7 @@ function GroupContent({ id, uid }: { id: string; uid: string | null }) {
   if (settings || !activated) return <Screen back>
     {summary}
     {settings ? <>
-      {!['EXPIRED', 'DISBANDED'].includes(item.status) && <NavRow
+      {!item.friendGroup && !['EXPIRED', 'DISBANDED'].includes(item.status) && <NavRow
         href={{ pathname: '/group-recruitment-settings/[id]', params: { id } }}
         title="모집 설정과 가입 신청" icon="users" />}
       <Card><T type="h3">그룹 구성원</T>
@@ -238,7 +240,9 @@ function GroupContent({ id, uid }: { id: string; uid: string | null }) {
       ListHeaderComponent={<View style={{ gap: 8, paddingBottom: 14 }}>
         {summary}
         <Row><Icon name="message-circle" /><T type="h3" accessibilityRole="header">단체 채팅</T></Row>
-        {!item.canChat && <T color={colors.textSecondary}>지금은 채팅 기록을 읽을 수 있어요. 메시지를 보내려면 활동 중인 구성원 3명이 필요해요.</T>}
+        {!item.canChat && <T color={colors.textSecondary}>
+          지금은 채팅 기록을 읽을 수 있어요. 메시지를 보내려면 활동 중인 구성원 {item.friendGroup ? 2 : 3}명이 필요해요.
+        </T>}
         {!end && combined.length >= 60 && <Button label="이전 메시지" variant="ghost" busy={fetchingOlder} disabled={revision.data === undefined} onPress={() => void earlier()} />}
         <ErrorText error={olderError} />
       </View>}
@@ -249,7 +253,7 @@ function GroupContent({ id, uid }: { id: string; uid: string | null }) {
           textAlign: 'center', borderWidth: StyleSheet.hairlineWidth, borderColor: colors.border, padding: 9, borderRadius: 11, marginBottom: 9,
         }}>{message.text}</T> :
         message.activityId && flags.data?.activities ? <ActivityMessage id={message.activityId} title={message.text} groupId={id}
-          canPropose={item.canChat && self.data?.socialMode === 'E'} /> :
+          canPropose={!item.friendGroup && item.canChat && self.data?.socialMode === 'E'} /> :
         <View style={{ gap: 4, marginBottom: 8, alignSelf: message.author === uid ? 'flex-end' : 'flex-start', maxWidth: '91%' }}>
           <T type="caption" color={colors.textSecondary}>{message.author === uid ? '나' : (message.name ?? '이전 구성원')} · {timeLabel(message.createdAt)}</T>
           <View style={{

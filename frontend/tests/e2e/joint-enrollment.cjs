@@ -62,7 +62,7 @@ async function runJointEnrollment({ browser, apiPort, button, heading, text, vis
   await newcomer.waitForURL('**' + program);
   await visible(button(newcomer, '프로그램 신청하기'));
 
-  await open(sender, '/', heading(sender, welcome));
+  await open(sender, '/discover', heading(sender, welcome));
   await open(sender, '/people', heading(sender, '사람 찾기'));
   await sender.getByLabel('이름, 관심사 또는 소개').fill('김서윤');
   await Promise.all([
@@ -80,7 +80,7 @@ async function runJointEnrollment({ browser, apiPort, button, heading, text, vis
 
   await open(recipient, '/onboarding?accounts=1', button(recipient, '김서윤'));
   await button(recipient, '김서윤').click();
-  await visible(heading(recipient, welcome));
+  await visible(heading(recipient, '내 동네 친구 그룹'));
   const inviteNotice = recipient.getByText('공동 참여 제안', { exact: true });
   await open(recipient, '/notifications', inviteNotice);
   assert.equal(await inviteNotice.count(), 1);
@@ -109,13 +109,13 @@ async function runJointEnrollment({ browser, apiPort, button, heading, text, vis
   const unsafe = encodeURIComponent('https://example.invalid/');
   await open(newcomer, '/onboarding?accounts=1&experience=' + unsafe + '&market=' + unsafe, button(newcomer, '지우로 시작하기'));
   await button(newcomer, '지우로 시작하기').click();
-  await visible(heading(newcomer, welcome));
+  await visible(heading(newcomer, '내 동네 친구 그룹'));
   assert.equal(new URL(newcomer.url()).origin, new URL(sender.url()).origin);
   assert.equal(new URL(newcomer.url()).pathname, '/');
   await open(newcomer, '/me', heading(newcomer, '내 정보'));
   await newcomer.getByRole('link', { name: '테스트 계정 전환', exact: true }).click();
   await button(newcomer, '김서윤').click();
-  await visible(heading(newcomer, welcome));
+  await visible(heading(newcomer, '내 동네 친구 그룹'));
   await open(newcomer, '/me', text(newcomer, '김서윤'));
   const refresh = (url) => url.pathname === '/auth/v1/token' && url.searchParams.get('grant_type') === 'refresh_token';
   await newcomer.route(refresh, (route) => route.fulfill({

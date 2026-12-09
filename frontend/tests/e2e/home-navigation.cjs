@@ -29,6 +29,7 @@ async function runHomeNavigation({ browser, apiPort, button, heading, text, visi
   }
 
   await Promise.all([login(author, '김서윤'), login(viewer, '지우로 시작하기'), login(desktop, '이준호')]);
+  await open(author, '/discover', heading(author, home));
   await button(author, '1만원 이하').click();
   await visible(text(author, '10,000원 이하'));
   await button(author, '검색 필터').click();

@@ -102,6 +102,7 @@ function seed(stack) {
   if (checksum(stack) !== stack.identity.id) throw new Error('데모 데이터의 스택 식별자가 일치하지 않습니다.');
   runFixture('demo-activity-connections.sql');
   runFixture('demo-community-quality.sql');
+  runFixture('demo-friend-groups.sql');
 }
 
 async function main() {

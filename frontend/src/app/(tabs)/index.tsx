@@ -1,1 +1,1 @@
-export { default } from '@/features/discovery/DiscoverHome';
+export { default } from '@/features/friend-groups/FriendGroupHome';

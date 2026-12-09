@@ -35,8 +35,8 @@ async function runMeetingProposals({ browser, apiPort, button, heading, text, vi
     page.on('response', record);
     try {
       await button(page, name).click();
-      await visible(heading(page, '동네에서 함께할 활동을 찾아요'));
-      await visible(heading(page, '지금 참여할 수 있는 활동'));
+      await visible(heading(page, '내 동네 친구 그룹'));
+      await visible(button(page, '친구 그룹 매칭 시작'));
     } catch (error) {
       console.error('Signed-in home unavailable', {
         path: new URL(page.url()).pathname, statuses: [...statuses],
@@ -58,12 +58,12 @@ async function runMeetingProposals({ browser, apiPort, button, heading, text, vi
     await open(guest, '/try-together', heading(guest, '동네에서 같이 해보기'));
     await shot(guest, 'public');
     await Promise.all(actors.map((page, i) => login(page, ['지우로 시작하기', '김서윤', '이준호'][i])));
-    for (const label of ['발견', '내 활동', '대화', '친구', '내 정보']) {
+    for (const label of ['홈', '내 그룹', '활동', '대화', '내 정보']) {
       await visible(host.getByRole('tab', { name: label, exact: true }).or(host.getByRole('link', { name: label, exact: true })).first());
     }
-    await shot(host, 'discovery-360');
-    await shot(invited, 'discovery-390-dark');
-    await shot(applicant, 'discovery-desktop');
+    await shot(host, 'home-360');
+    await shot(invited, 'home-390-dark');
+    await shot(applicant, 'home-desktop');
 
     await open(invited, '/story?v7=1', heading(invited, '내 스토리'));
     await click(invited, '직접 작성하기');

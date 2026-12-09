@@ -11,7 +11,10 @@ const { runProgramEnrollment } = require('./program-enrollment.cjs');
 const { runMeetingProposals } = require('./meeting-proposals.cjs');
 const { runMeetingIntents } = require('./meeting-intents.cjs');
 
+const { runFriendGroups } = require('./friend-groups.cjs');
+
 const scenarios = {
+  'friend-groups': runFriendGroups,
   'group-meetings': (context) => runGroupJourney(context, false),
   'activity-lightning': (context) => runGroupJourney(context, true),
   'contact-privacy': runContactPrivacy,
@@ -56,7 +59,7 @@ async function main() {
   async function login(page, name, welcome) {
     await open(page, '/onboarding?accounts=1', button(page, name));
     await button(page, name).click();
-    await visible(heading(page, '동네에서 함께할 활동을 찾아요'));
+    await visible(heading(page, '내 동네 친구 그룹'));
     if (welcome === '가까운 동네 친구') {
       await open(page, '/connections', heading(page, '친구'));
       await button(page, '동네 소식과 지도').click();

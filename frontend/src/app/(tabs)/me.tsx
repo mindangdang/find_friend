@@ -5,6 +5,7 @@ import { Avatar } from '@/components/photos';
 import { Badge, Busy, Button, Card, useColors, ErrorText, Heading, NavRow, Row, Screen, T } from '@/components/ui';
 import { supabase, useApp, useData } from '@/lib/api';
 import { interests, mockMode } from '@/lib/config';
+import { PointLink } from '@/features/friend-groups/PointWallet';
 import { detachPush } from '@/lib/push';
 
 
@@ -39,6 +40,9 @@ export default function Me() {
         {interests.filter((interest) => self.interests.includes(interest.id)).map((interest) => <Badge key={interest.id}>{interest.label}</Badge>)}
       </Row>
     </View>
+    <PointLink />
+    <NavRow href="/meetings" title="신청과 내 활동" icon="calendar" />
+    <NavRow href="/connections" title="내 친구와 약속" icon="users" />
     <Card>
       <T type="h3" accessibilityRole="header">프로필</T>
       <NavRow href="/settings?section=profile" title="프로필과 관심사 수정" icon="edit-2" />

@@ -67,7 +67,7 @@ export function useCommand() {
         await queryClient.invalidateQueries({ queryKey: [uid, 'self'] });
       }
       if (action === 'send_message') {
-        await Promise.all(['chat', 'groups', 'group'].map((kind) => queryClient.invalidateQueries({ queryKey: [uid, kind] })));
+        await Promise.all(['chat', 'groups', 'group', 'friend_points', 'friend_group'].map((kind) => queryClient.invalidateQueries({ queryKey: [uid, kind] })));
         return;
       }
       await queryClient.invalidateQueries({ queryKey: [uid] });

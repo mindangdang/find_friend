@@ -42,10 +42,12 @@ export default function ProgramCatalog({ mode = 'public' }: { mode?: 'public' | 
       <T type="hero" accessibilityRole="header">같이 해보고 싶었던 일</T>
       <T color={colors.textSecondary}>가까운 곳의 체험을 골라요. 한 번 함께하고, 마음이 맞으면 다음 활동에서 다시 만나요.</T>
       {browse && <NavRow href={uid && self.data?.active ? '/' : '/onboarding'}
-        title={uid && self.data?.active ? '내 발견으로 가기' : '로그인 또는 가입'} icon="arrow-right" />}
+        title={uid && self.data?.active ? '내 친구 그룹으로 가기' : '로그인 또는 가입'} icon="arrow-right" />}
     </View>}
     <Heading title={browseActivities ? '활동' : '참여할 수 있는 체험'} />
-    {browse && <NavRow href="/discover-search" title="참가비·시간으로 활동 찾기" icon="search" />}
+    {browseActivities && <NavRow href="/my-group" title="친구 그룹의 소규모 활동" icon="users" />}
+    {browseActivities && <NavRow href="/discover" title="동네 모임과 프로그램 탐색" icon="compass" />}
+    {(browse || browseActivities) && <NavRow href="/discover-search" title="참가비·시간으로 활동 찾기" icon="search" />}
     {browseActivities && self.data?.active && <Row style={styles.wrap}>
       <Choice label="공개 활동" active={!savedOnly} onPress={() => setSavedOnly(false)} />
       <Choice label="저장한 프로그램" active={savedOnly} onPress={() => setSavedOnly(true)} />

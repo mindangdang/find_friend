@@ -1,3 +1,4 @@
+import { useProgramGroupCounts } from '@/features/friend-groups/api';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
 import { Badge, Button, Card, Choice, Empty, ErrorText, Field, Heading, NavRow, Row, Screen, Skeleton, T } from '@/components/ui';
@@ -170,6 +171,7 @@ function Manage({ program }: { program: Dashboard }) {
   const [cost, setCost] = useState(String(program.cost ?? 0));
   const [invitee, setInvitee] = useState('');
   const instructor = program.operatorRole === 'INSTRUCTOR';
+  const groupCounts = useProgramGroupCounts(program.id, !instructor);
   const command = useProgramCommand();
   const apply = (action: ProgramCommand, fields: RpcBody = {}) => command.mutate({
     action, body: { id: program.id, version: program.version, ...fields },
@@ -186,6 +188,9 @@ function Manage({ program }: { program: Dashboard }) {
   const roster = rosterFilter === 'todo' ? work : rosterFilter === 'confirmed'
     ? program.roster.filter((member) => member.state === 'CONFIRMED') : program.roster;
   return <>
+    {groupCounts.data && groupCounts.data.groups > 0 && <Card>
+      <Heading title="친구 그룹별 프로그램 참여" subtitle={groupCounts.data.groups + '개 그룹 · 개별 참가 확정 ' + groupCounts.data.confirmed + '명'} />
+    </Card>}
     <Heading title={program.title} subtitle={statusLabel[program.status] + (program.experiment && !program.partnerName ? ' · 운영 실험 ' + program.experiment : '')} />
     <Row style={{ flexWrap: 'wrap' }}>
       {program.fixture && <Badge tone="warning">개발용 예시</Badge>}

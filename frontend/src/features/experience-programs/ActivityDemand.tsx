@@ -24,8 +24,9 @@ function readWish(text: string, catalog?: IntentCatalog) {
   return { activity, slot, budget, frequency, beginner };
 }
 
-export function WishForm({ region: initial, suggestedActivity = '', initialBudget, initialSlot = 'ANY', initialFrequency = 'ANY' }: {
+export function WishForm({ region: initial, suggestedActivity = '', initialBudget, initialSlot = 'ANY', initialFrequency = 'ANY', groupRoom }: {
   region: string; suggestedActivity?: string; initialBudget?: number; initialSlot?: ActivitySlot; initialFrequency?: ActivityFrequency;
+  groupRoom?: string;
 }) {
   const uid = useApp((state) => state.uid);
   const [shown, setShown] = useState(false);
@@ -40,7 +41,8 @@ export function WishForm({ region: initial, suggestedActivity = '', initialBudge
   const [beginner, setBeginner] = useState(false);
   const [nearby, setNearby] = useState(false);
   const catalog = useIntentCatalog(uid ?? undefined);
-  const saved = useMyWishes(shown);
+  const group = groupRoom ? { groupRoom } : {};
+  const saved = useMyWishes(shown, groupRoom);
   const write = useDemandUpdate();
   const parse = async () => {
     const local = readWish(text, catalog.data);
@@ -59,7 +61,7 @@ export function WishForm({ region: initial, suggestedActivity = '', initialBudge
     setParsing(false);
   };
   return <Card>
-    <T type="h3" accessibilityRole="header">하고 싶은 활동이 있나요?</T>
+    <T type="h3" accessibilityRole="header">{groupRoom ? '그룹에서 하고 싶은 활동이 있나요?' : '하고 싶은 활동이 있나요?'}</T>
     {!shown ? <Button label="하고 싶은 활동 알려주기" variant="secondary" icon="plus" onPress={() => setShown(true)} /> : <>
       <T type="small">희망 조건을 60일간 익명 집계해요. 실제 모집이 열리면 알림을 받을 수 있어요.</T>
       <Field label="하고 싶은 활동을 한 문장으로" value={text} onChangeText={setText} maxLength={120}
@@ -78,13 +80,13 @@ export function WishForm({ region: initial, suggestedActivity = '', initialBudge
       </Row>
       <Button label="희망 활동 저장" busy={write.isPending}
         disabled={!activity || region.trim().length < 2 || !/^\d+$/.test(budget) || Number(budget) > 2_000_000}
-        onPress={() => write.mutate({ action: 'save', body: { activity, region, slot, budget: Number(budget), beginner, nearby, frequency } },
+        onPress={() => write.mutate({ action: 'save', body: { ...group, activity, region, slot, budget: Number(budget), beginner, nearby, frequency } },
           { onSuccess: () => setNote('희망 활동을 저장했어요.') })} />
       {note ? <T accessibilityLiveRegion="polite">{note}</T> : null}
       {saved.data?.map((wish) => <Row key={wish.activity + ':' + wish.region} style={{ flexWrap: 'wrap' }}>
         <T>{wish.label} · {wish.region} · {slotLabels[wish.slot]} · {budgetLabel(wish.budget)}</T>
         <Button label={wish.label + ' 희망 철회'} variant="ghost" compact busy={write.isPending}
-          onPress={() => write.mutate({ action: 'withdraw', body: { activity: wish.activity, region: wish.region } },
+          onPress={() => write.mutate({ action: 'withdraw', body: { ...group, activity: wish.activity, region: wish.region } },
             { onSuccess: () => setNote('희망 활동을 철회했어요.') })} />
       </Row>)}
       <ErrorText error={saved.error ?? write.error} />

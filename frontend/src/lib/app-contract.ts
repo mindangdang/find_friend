@@ -15,7 +15,7 @@ export const intentPlan = z.object({ label: z.string(), startsAt: timeSchema.nul
   durationMinutes: z.int().positive(), purpose: z.string().nullable() });
 const member = z.object({ id: idSchema, nickname: z.string() });
 const group = z.object({
-  id: idSchema, intentTitle: z.string().optional(), name: z.string(), description: z.string(), creator: idSchema.nullable(),
+  id: idSchema, intentTitle: z.string().optional(), friendGroup: z.boolean().optional(), name: z.string(), description: z.string(), creator: idSchema.nullable(),
   status: z.enum(['FORMING', 'ACTIVE', 'MEETING_SCHEDULED', 'VERIFIED', 'EXPIRED', 'DISBANDED']),
   deadline: timeSchema.nullable(), activatedAt: timeSchema.nullable(), canChat: z.boolean(),
   memberCount: z.int().nonnegative(), members: z.array(member), pendingCount: z.int().nonnegative(),

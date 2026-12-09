@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { useCrossGroupPeers, useFriendAction, useFriendWallet } from '@/features/friend-groups/api';
 import { SafetyForm } from '@/features/activity-connections/SafetyForm';
 import { Avatar } from '@/components/photos';
 import { Badge, Button, Card, Choice, Empty, ErrorText, Field, NavRow, Row, Skeleton, T } from '@/components/ui';
@@ -65,6 +66,11 @@ function ParticipantRecall({ session, searchable, ended }: { session: string; se
   const [expanded, setExpanded] = useState<string>();
   const read = useRecall(session, filters);
   const write = useConnectionUpdate();
+  const groupPeers = useCrossGroupPeers(session, ended && Boolean(filters));
+  const wallet = useFriendWallet(Boolean(groupPeers.data?.length));
+  const send = useFriendAction();
+  const [sentPeer, setSentPeer] = useState<string>();
+  const cost = wallet.data?.cost.recall;
   const search = async (basic = false) => {
     setParsing(true);
     setMessage('');
@@ -101,7 +107,7 @@ function ParticipantRecall({ session, searchable, ended }: { session: string; se
         filters.samePod && '같은 소그룹', ...(filters.terms ?? [])].filter(Boolean).join(' · ') || '같이 참석한 공개 프로필'
     }</T>}
     {message && <T accessibilityLiveRegion="polite">{message}</T>}
-    <ErrorText error={read.error ?? write.error} retry={read.error && filters ? () => void read.refetch() : undefined} />
+    <ErrorText error={read.error ?? write.error ?? send.error} retry={read.error && filters ? () => void read.refetch() : undefined} />
     {filters && !read.error && read.data?.length === 0 && <Empty title="일치하는 공동 참석자가 없어요" icon="users">
       <T type="small">닉네임이나 관심사를 하나만 넣어 다시 찾아보세요.</T>
     </Empty>}
@@ -120,6 +126,13 @@ function ParticipantRecall({ session, searchable, ended }: { session: string; se
       <Button label={person.selected ? '내 관심 철회' : '다시 만나고 싶어요'} variant="secondary" compact
         disabled={!searchable && !person.selected} busy={write.isPending}
         onPress={() => write.mutate({ action: 'interest', body: { session, peer: person.id, enabled: !person.selected } })} />}
+      {groupPeers.data?.includes(person.id) && cost != null && <>
+        <Button label={sentPeer === person.id ? '관심을 보냈어요' : '다른 그룹 친구에게 관심 · ' + cost + 'P'}
+          variant="secondary" compact busy={send.isPending} disabled={sentPeer === person.id || (wallet.data?.balance ?? 0) < cost}
+          onPress={() => send.mutate({ rpc: 'friend_points', action: 'interest', body: { id: session, scope: 'recall', peer: person.id } },
+            { onSuccess: () => setSentPeer(person.id) })} />
+        <T type="small">상대가 수락하면 대화에서 후속 활동을 이야기할 수 있어요.</T>
+      </>}
       <Button label="참가자 신고" variant="ghost" compact onPress={() => setReport(person.id)} />
       {report === person.id && <PastReport session={session} peer={person.id} close={() => setReport(undefined)} />}
       {person.mutual && <NavRow title="활동 같이할래요?" icon="calendar"

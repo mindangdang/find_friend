@@ -45,7 +45,7 @@ export default function DiscoverHome() {
     return true;
   });
   const pending = catalog.isPending || filter === 'peers' && facts.isLoading;
-  return <Screen location={region} pageWidth={860}>
+  return <Screen back location={region} pageWidth={860}>
     <View style={styles.intro}>
       <T type="h2" accessibilityRole="header">동네에서 함께할 활동을 찾아요</T>
       <Link href="/discover-search" push asChild><Pressable accessibilityLabel="활동과 모임 검색">{({ pressed }) =>

@@ -30,7 +30,7 @@ const board = z.object({
 });
 
 const introduction = z.object({
-  id: idSchema, scope: activityScope, context: idSchema, incoming: z.boolean(), peer: idSchema, nickname: z.string(),
+  id: idSchema, scope: z.enum(['program', 'community', 'friend_group', 'recall']), context: idSchema, incoming: z.boolean(), peer: idSchema, nickname: z.string(),
   activity: z.string().nullable(), createdAt: z.string(), body: z.string(),
   state: z.enum(['PENDING', 'ACCEPTED', 'DECLINED', 'WITHDRAWN']),
 });

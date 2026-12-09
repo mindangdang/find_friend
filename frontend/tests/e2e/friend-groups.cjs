@@ -1,0 +1,45 @@
+const assert = require('node:assert/strict');
+const { execFileSync } = require('node:child_process');
+
+async function runFriendGroups({ browser, button, heading, visible, open, login, shot }) {
+  execFileSync(process.execPath, ['frontend/tests/integration/friend-groups.mjs', 'browser-setup'], { stdio: 'inherit' });
+  const first = await browser.newPage({ viewport: { width: 360, height: 820 }, isMobile: true, hasTouch: true, colorScheme: 'light' });
+  const peer = await browser.newPage({ viewport: { width: 390, height: 820 }, isMobile: true, hasTouch: true, colorScheme: 'dark' });
+  const errors = [];
+  for (const page of [first, peer]) page.on('pageerror', (error) => errors.push(error.message));
+  await login(first, '지우로 시작하기');
+  await visible(heading(first, '이 친구 그룹에 참여할까요?'));
+  await shot(first, '01-offer');
+  await button(first, '그룹 참여 수락').click();
+  await visible(heading(first, '그룹원 소개'));
+  await shot(first, '02-intro');
+  await button(first, '다음 멤버 보기').click();
+  await button(first, '나중에 이어보기').click();
+  await visible(heading(first, '첫 대화를 시작해요'));
+  await button(first, '멤버 소개 이어보기').click();
+  await visible(first.getByText('2 / 3', { exact: true }));
+  await button(first, '다음 멤버 보기').click();
+  await button(first, '소개 확인 마치기').click();
+  await open(first, '/my-group', heading(first, '우리끼리 소규모 활동'));
+  await visible(heading(first, '다른 그룹도 만나는 프로그램'));
+  await button(first, '소규모 활동 제안하기').click();
+  await visible(heading(first, '그룹 활동 제안'));
+  await button(first, '작성 닫기').click();
+  assert.ok(await first.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth));
+  await shot(first, '03-group');
+  await first.getByText('그룹 채팅 열기', { exact: true }).click();
+  const composer = first.getByLabel('그룹 메시지');
+  await visible(composer);
+  await composer.fill('첫 대화예요. 주말에 산책할까요?');
+  await button(first, '보내기').click();
+  await visible(first.getByText('첫 대화예요. 주말에 산책할까요?', { exact: true }));
+  await login(peer, '김서윤');
+  await visible(heading(peer, '그룹원 소개'));
+  await open(peer, '/friend-points', heading(peer, '내 포인트'));
+  await visible(peer.getByText('10P', { exact: true }).first());
+  await shot(peer, '04-points-dark');
+  await open(first, '/activities', heading(first, '활동'));
+  await open(first, '/discover', heading(first, '동네에서 함께할 활동을 찾아요'));
+  assert.deepEqual(errors, []);
+}
+module.exports = { runFriendGroups };

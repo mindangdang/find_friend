@@ -155,3 +155,14 @@ npm run test:benchmark -- people-search --density
 | `npm run ai:bench` | 모델을 켜고 첫 토큰 지연, 처리량, RAM, 요청 대기와 취소 회수를 측정합니다. |
 
 별도 스택으로 `dev`를 실행할 때 `DONGNE_DEV_STACK_DIR`, `DONGNE_DEV_API_PORT`, `DONGNE_DEV_DB_PORT`를 사용합니다. 실제 모델 브라우저 검사에서 웹·FastAPI 포트를 바꿨다면 `DONGNE_E2E_URL`과 `DONGNE_E2E_AI_API_URL`을 맞춥니다.
+
+## V11 친구 그룹과 포인트
+
+| 검사 | 무엇을 확인하고 어디서 결과를 보는가 |
+| --- | --- |
+| `npm run test:db -- friend-groups` | 격리 PostgreSQL에서 수락 전 소개 비공개, 수락 후 4인 그룹, 공개 동의 철회, 관심 요청 동시 실행과 1회 차감, 부족 잔액과 롤백, 중복 메시지·투표, 정족수, 희망 철회, 나가기 권한을 확인합니다. 실패 케이스는 Node의 첫 실패 assertion 및 오류 문자열로 확인합니다. |
+| `npm run test:e2e -- friend-groups` | Chromium에서 4번째 수락, 소개 카드 이어보기, 내 그룹과 채팅, 시간 후보·지갑·공개 활동, 좁은 뷰포트와 콘솔 오류를 확인합니다. 터미널에 실패 동작과 검사 위치가 표시됩니다. |
+| `npm run test:benchmark -- friend-groups` | 고정 입력으로 10·30·100·500·1,000명 규모의 합성 큐를 만들고 단계별 실행 시간, 매칭 인원, 대기 잔여, 그룹 크기와 쌍 적합도·제약 위반을 JSON으로 출력합니다. 실제 대기 시간과 만족도는 운영 표본에서 확인합니다. |
+| 기존 공급·교류 회귀 | `program-enrollment`, `joint-enrollment`, `activity-connections`, `community-quality` DB 검사와 동일 기능의 Chromium 케이스를 실행합니다. 각자 신청·수납·환불, 서로 다른 그룹 provenance, HOST 참석과 SELF 기록, 운영자 데이터 격리를 확인합니다. |
+
+위 DB·Chromium·벤치마크 명령은 임시 서버를 시작합니다. 서버를 사용할 수 없는 환경에서는 `node scripts/test-suites.mjs database --list` 등으로 스위트 등록을 확인할 수 있습니다. `npm test`의 데모 잠금 검사는 임시 TCP 포트를 엽니다. [직접 체험과 기대 결과](SCENARIOS.md#v11-직접-체험)

@@ -24,7 +24,7 @@ export function Conversations() {
     <NavRow href="/groups" title="내 그룹 채팅" icon="users" />
     <NavRow href="/joint-requests" title="공동 참여 제안" icon="calendar" />
     <Card><ContactSettings /></Card>
-    <Heading title="활동에서 온 호감 메시지" />
+    <Heading title="주고받은 관심 요청" />
     {inbox.isPending && <Skeleton count={1} />}
     <ErrorText error={inbox.error ?? write.error} retry={inbox.error ? () => void inbox.refetch() : undefined} />
     {inbox.data?.length === 0 && <Empty title="주고받은 호감 메시지가 없어요" icon="message-circle" />}
@@ -32,8 +32,10 @@ export function Conversations() {
       <Row style={wrap}><Badge>{states[item.state]}</Badge><T type="small">{item.incoming ? '받음' : '보냄'}</T></Row>
       <Heading title={item.nickname} subtitle={item.activity ?? undefined} />
       <T>{item.body}</T>
-      <NavRow href={item.scope === 'program' ? experienceHref(item.context) : { pathname: '/group-recruitment/[id]', params: { id: item.context } }}
-        title="활동 확인" icon="calendar" />
+      {item.scope === 'friend_group' ? <NavRow href="/my-group" title="내 그룹 확인" icon="users" /> :
+        item.scope === 'recall' ? <NavRow href={{ pathname: '/experience-session/[id]', params: { id: item.context } }} title="함께한 회차 확인" icon="calendar" /> :
+        <NavRow href={item.scope === 'program' ? experienceHref(item.context) : { pathname: '/group-recruitment/[id]', params: { id: item.context } }}
+          title="활동 확인" icon="calendar" />}
       {item.state === 'ACCEPTED' && <NavRow href={conversationHref('private', item.id)} title="개인 대화 열기" icon="message-circle" />}
       <Row style={wrap}>
         {item.incoming && item.state === 'PENDING' && <>

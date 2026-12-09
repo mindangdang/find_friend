@@ -36,7 +36,7 @@ async function runSupplierDirectMeetings({ browser, apiPort, button, heading, te
   await shot(provider, 'provider-desktop');
   await open(visitor, program, heading(visitor, '참가 확정'));
 
-  await open(visitor, '/', heading(visitor, welcome));
+  await open(visitor, '/discover', heading(visitor, welcome));
   await shot(visitor, 'discovery-mobile');
   await open(visitor, '/people', heading(visitor, '사람 찾기'));
   await visible(heading(visitor, '사람 찾기'));
@@ -71,7 +71,7 @@ async function runSupplierDirectMeetings({ browser, apiPort, button, heading, te
     const readings = { home: [], detail: [] };
     for (let sample = 0; sample < 10; sample++) {
       const home = performance.now();
-      await open(visitor, '/', heading(visitor, welcome));
+      await open(visitor, '/discover', heading(visitor, welcome));
       readings.home.push(performance.now() - home);
       const detail = performance.now();
       await open(visitor, program, heading(visitor, title));

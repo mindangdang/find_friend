@@ -7,9 +7,10 @@ import { ProgramReport } from '@/features/activity-connections/ProgramReport';
 import { SocialPod } from '@/features/activity-connections/SocialPod';
 import { ParticipantBoard } from '@/features/activity-connections/ParticipantBoard';
 import { Avatar } from '@/components/photos';
-import { Badge, Button, Choice, Empty, ErrorText, Heading, Icon, NavRow, Row, Screen, Skeleton, T, useColors, type IconName } from '@/components/ui';
+import { Badge, Button, Card, Choice, Empty, ErrorText, Heading, Icon, NavRow, Row, Screen, Skeleton, T, useColors, type IconName } from '@/components/ui';
 import { DiscoveryPreview } from '@/features/people-discovery/DiscoveryPreview';
 import { peopleHref } from '@/features/people-discovery/api';
+import { useFriendAction, useFriendGroup, useProgramGroup } from '@/features/friend-groups/api';
 import { useApp, useData } from '@/lib/api';
 import { observeProgramDetail } from '@/lib/product-observation';
 import { useProgramCommand, useProgramDetails, useProgramSummary, useSavedPrograms, useSaveProgram, type ProgramCommand } from './api';
@@ -19,7 +20,7 @@ import { CommunityPreview } from './ExperienceConnections';
 import { ProgramPhoto, programStatus } from './ProgramCard';
 
 export default function ProgramDetail() {
-  const { id = '', source } = useLocalSearchParams<{ id?: string; source?: string }>();
+  const { id = '', source, friendRoom } = useLocalSearchParams<{ id?: string; source?: string; friendRoom?: string }>();
   const self = useData('self');
   const uid = useApp((state) => state.uid);
   const query = useProgramDetails(id);
@@ -28,10 +29,10 @@ export default function ProgramDetail() {
       ? <ErrorText error={query.error} retry={() => void query.refetch()} />
       : <Empty title="공개되지 않은 프로그램이에요" icon="calendar"><NavRow href="/experiences" title="다른 체험 보기" icon="compass" /></Empty>}
   </Screen>;
-  return <Details key={uid + ':' + id} program={query.data} active={self.data?.active === true} shared={source === 'share'} />;
+  return <Details key={uid + ':' + id} program={query.data} active={self.data?.active === true} shared={source === 'share'} friendRoom={friendRoom} />;
 }
 
-function Details({ program, active, shared }: { program: Detail; active: boolean; shared: boolean }) {
+function Details({ program, active, shared, friendRoom }: { program: Detail; active: boolean; shared: boolean; friendRoom?: string }) {
   const colors = useColors();
   const change = useProgramCommand();
   const mobile = useWindowDimensions().width < 700;
@@ -147,6 +148,7 @@ function Details({ program, active, shared }: { program: Detail; active: boolean
         }} />}
       </Row>}
     </View>
+    {active && publicLink && <GroupParticipation program={program} room={friendRoom} mayApply={mayApply} />}
     {Boolean(notice) && <T selectable accessibilityLiveRegion="polite">{notice}</T>}
     <ErrorText error={change.error ?? save.error ?? (active && publicLink ? savedList.error : undefined)} />
     {active && m?.state === 'CONFIRMED' && latest && !current && <Button label={podOpen ? '조 안내 접기' : '다음 일정 조 확인'}
@@ -256,6 +258,31 @@ function Details({ program, active, shared }: { program: Detail; active: boolean
       </View>)}
     </Section>}
   </Screen>;
+}
+
+function GroupParticipation({ program, room, mayApply }: { program: Detail; room?: string; mayApply: boolean }) {
+  const group = useFriendGroup();
+  const read = useProgramGroup(program.id, true);
+  const write = useFriendAction();
+  const groupRoom = group.error ? null : group.data?.room;
+  if (!groupRoom || read.error || !read.data) return null;
+  const connection = read.data.find((item) => item.room === groupRoom);
+  if (!connection && !program.available) return null;
+  return <Card>
+    <Heading title="친구 그룹과 함께하기" subtitle="참가 신청, 동의, 수납과 환불은 개인별로 진행돼요." />
+    {connection ? <>
+      <T type="small">내 그룹의 참가 확정 {connection.confirmed}명</T>
+      {connection.selected && <Badge tone="success">내 그룹에서 함께 참여 선택</Badge>}
+      {mayApply && <Button label={connection.selected ? '그룹 참여 표시 취소' : '그룹에서 함께 참여 선택'}
+        variant={room === groupRoom && !connection.selected ? 'primary' : 'secondary'} busy={write.isPending}
+        onPress={() => write.mutate({ rpc: 'friend_program', action: connection.selected ? 'unselect' : 'select',
+          body: { room: groupRoom, id: program.id } })} />}
+    </> : <Button label="내 그룹에 프로그램 공유" variant="secondary" busy={write.isPending} onPress={() => write.mutate({
+      rpc: 'friend_program', action: 'share', body: { room: groupRoom, id: program.id },
+    })} />}
+    <ErrorText error={write.error} />
+    <NavRow href="/my-group" title="내 그룹 보기" icon="users" />
+  </Card>;
 }
 
 function sessionHref(id: string, mode?: 'live' | 'recall') {
