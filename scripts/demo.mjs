@@ -132,6 +132,14 @@ async function main() {
   if (realpathSync(root) !== root) throw new Error('체험 스택 폴더 경로를 확인해 주세요.');
   const lock = join(root, 'in-use');
   mkdirSync(lock);
+  let web;
+  let stopping = false;
+  const stop = () => {
+    stopping = true;
+    web?.kill('SIGTERM');
+  };
+  process.on('SIGINT', stop);
+  process.on('SIGTERM', stop);
   try {
     prepare();
     let stack;
@@ -139,6 +147,7 @@ async function main() {
     catch (error) {
       if (command === 'reset') throw new Error('실행 중인 체험 DB를 확인할 수 없습니다. 먼저 npm run demo로 체험 DB를 준비하세요.');
       await Promise.all([apiPort, dbPort, inboxPort].map((port) => requireAvailablePort(Number(port))));
+      if (stopping) return;
       runDatabase('install', { workdir });
       runDatabase('start', { workdir });
       stack = connection();
@@ -162,20 +171,18 @@ async function main() {
       DONGNE_DEV_DB_PORT: dbPort, DONGNE_WEB_PORT: webPort, BACKEND_PORT: backendPort, BACKEND_HOST: '127.0.0.1',
       EXPO_NO_DOTENV: '1', EXPO_PUBLIC_DONGNE_INTERACTIVE_DEMO: '1', EXPO_PUBLIC_DONGNE_DEV_AI_URL: 'http://127.0.0.1:' + backendPort };
     if (option === '--ai') await requireAvailablePort(Number(backendPort));
+    if (stopping) return;
     console.log('체험 앱 http://localhost:' + webPort);
-    const web = spawn(process.execPath, ['scripts/dev.mjs', option === '--ai' ? 'dev' : 'demo-web'], { cwd: projectRoot, env, stdio: 'inherit' });
-    const stop = () => web.kill('SIGTERM');
-    process.once('SIGINT', stop);
-    process.once('SIGTERM', stop);
+    web = spawn(process.execPath, ['scripts/dev.mjs', option === '--ai' ? 'dev' : 'demo-web'], { cwd: projectRoot, env, stdio: 'inherit' });
+    const [code] = await once(web, 'exit');
+    if (code) process.exitCode = code;
+  } finally {
     try {
-      const [code] = await once(web, 'exit');
-      if (code) process.exitCode = code;
+      rmdirSync(lock);
     } finally {
       process.off('SIGINT', stop);
       process.off('SIGTERM', stop);
     }
-  } finally {
-    rmdirSync(lock);
   }
 }
 
