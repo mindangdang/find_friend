@@ -1173,6 +1173,7 @@ export type Database = {
       activity_card_facts: { Args: { ids: string[] }; Returns: Json };
       activity_list_context: { Args: { program_ids: string[]; group_ids: string[] }; Returns: Json };
       activity_demand: { Args: { action: string; body?: Json }; Returns: Json };
+      experience_follow: { Args: { action: string; body?: Json }; Returns: Json };
       community_quality: { Args: { ids: string[] }; Returns: Json };
       experience_connections: { Args: { action: string; body?: Json }; Returns: Json };
       social_pods: { Args: { action: string; body?: Json }; Returns: Json };

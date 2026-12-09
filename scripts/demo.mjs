@@ -1,12 +1,13 @@
 import { execFileSync, spawn } from 'node:child_process';
 import { once } from 'node:events';
-import { cpSync, existsSync, mkdirSync, readFileSync, realpathSync, rmdirSync, writeFileSync } from 'node:fs';
+import { cpSync, existsSync, mkdirSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
 import { createHash } from 'node:crypto';
 import { requireAvailablePort } from '../backend/scripts/model.mjs';
 import { applyLocalMigrations, projectRoot, resetLocalDatabase, runDatabase } from './local-db.mjs';
 import { stackConnection } from './local-env.mjs';
+import { acquireDemoLock } from './demo-lock.mjs';
 
 const fingerprint = createHash('sha256').update(projectRoot).digest('hex').slice(0, 12);
 const root = join(realpathSync(homedir()), '.find-friend-demo-' + fingerprint);
@@ -119,20 +120,27 @@ async function main() {
     }
     if (!marker(stack) || checksum(stack) !== stack.identity.id) throw new Error('체험 데이터 상태를 확인해 주세요.');
     if (command === 'time') return setDemoTime(stack, option);
-    const web = await fetch('http://localhost:' + webPort + '/status', { signal: AbortSignal.timeout(1000) }).catch(() => null);
+    const [web, ai] = await Promise.all([
+      fetch('http://localhost:' + webPort + '/status', { signal: AbortSignal.timeout(1000) }).catch(() => null),
+      fetch('http://127.0.0.1:' + backendPort + '/health', { signal: AbortSignal.timeout(1000) })
+        .then((response) => response.ok ? response.json() : null).catch(() => null),
+    ]);
     const stats = query(stack, 'select stats from app_private.interactive_demo where singleton;');
     const simulatedTime = query(stack, "select to_char(test_now at time zone 'Asia/Seoul','YYYY-MM-DD HH24:MI') from app_private.runtime where singleton;");
     console.log(`체험 스택 ${stack.identity.id.slice(0, 8)} 준비됨 · 웹 ${web?.ok ? '실행 중' : '중지'} · http://localhost:${webPort}`);
+    console.log('AI ' + (ai?.model === 'ready' ? '준비 완료' : ai ? '모델 연결 대기' : '중지'));
     console.log('초기 시드 ' + stats);
     if (simulatedTime) console.log(`체험 DB 시각 ${simulatedTime} KST · 현재 시각으로 돌아가려면 npm run demo:time -- now`);
     return;
   }
-  await requireAvailablePort(webPort);
   mkdirSync(root, { recursive: true, mode: 0o700 });
   if (realpathSync(root) !== root) throw new Error('체험 스택 폴더 경로를 확인해 주세요.');
-  const lock = join(root, 'in-use');
-  mkdirSync(lock);
+  const ownerPath = join(root, 'owner');
+  if (existsSync(ownerPath) && (realpathSync(ownerPath) !== ownerPath || readFileSync(ownerPath, 'utf8') !== projectRoot)) {
+    throw new Error('현재 저장소의 체험 스택인지 확인해 주세요.');
+  }
   let web;
+  let release;
   let stopping = false;
   const stop = () => {
     stopping = true;
@@ -141,6 +149,10 @@ async function main() {
   process.on('SIGINT', stop);
   process.on('SIGTERM', stop);
   try {
+    release = await acquireDemoLock({ directory: join(root, 'in-use'), project: projectRoot, port: 61844,
+      onRecovery: () => console.log('이전 체험 실행에서 남은 잠금을 정리했어요.') });
+    await requireAvailablePort(Number(webPort));
+    if (stopping) return;
     prepare();
     let stack;
     try { stack = connection(); }
@@ -173,12 +185,12 @@ async function main() {
     if (option === '--ai') await requireAvailablePort(Number(backendPort));
     if (stopping) return;
     console.log('체험 앱 http://localhost:' + webPort);
-    web = spawn(process.execPath, ['scripts/dev.mjs', option === '--ai' ? 'dev' : 'demo-web'], { cwd: projectRoot, env, stdio: 'inherit' });
+    web = spawn(process.execPath, ['scripts/dev.mjs', option === '--ai' ? 'dev' : 'demo-web'], { cwd: projectRoot, env, stdio: ['inherit', 'inherit', 'inherit', 'ipc'] });
     const [code] = await once(web, 'exit');
     if (code) process.exitCode = code;
   } finally {
     try {
-      rmdirSync(lock);
+      release?.();
     } finally {
       process.off('SIGINT', stop);
       process.off('SIGTERM', stop);
@@ -187,6 +199,6 @@ async function main() {
 }
 
 main().catch((error) => {
-  console.error(error.code === 'EEXIST' ? '체험 명령이 이미 실행 중입니다.' : error.message);
+  console.error(error.message);
   process.exitCode = 1;
 });

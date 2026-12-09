@@ -10,7 +10,7 @@ import { useRecruitmentList } from '@/features/recruitment/api';
 import { useData } from '@/lib/api';
 import { matchesThisWeekend, matchesTime, rankActivityPrograms, type ExchangePreference } from './search';
 
-const filters = { all: '전체', today: '오늘', weekend: '이번 주말', regular: '정기 모임', peers: '또래와 함께' } as const;
+const filters = { all: '전체', today: '오늘', weekend: '이번 주말', regular: '정기 모임', beginner: '입문', peers: '또래와 함께' } as const;
 type Filter = keyof typeof filters;
 
 export default function DiscoverHome() {
@@ -30,11 +30,12 @@ export default function DiscoverHome() {
   const facts = useActivityFacts(available.map(({ id }) => id));
   const quality = useCommunityQuality(available.map(({ id }) => id));
   const byId = new Map(facts.data?.map((row) => [row.id, row]));
-  const ratingsById = new Map(quality.data?.map((row) => [row.id, row.quality.scores]));
+  const ratingsById = new Map(quality.data?.map(({ id, quality }) => [id, quality.scores ? { ...quality.scores, count: quality.count } : null] as const));
   const ranked = rankActivityPrograms(available, region, self.data?.interests ?? [], byId, undefined, ratingsById, exchange);
   const selection = ranked.filter((program) => {
     const evidence = byId.get(program.id);
     if (filter === 'regular') return program.format === 'EXISTING' || program.format === 'NEW_COHORT';
+    if (filter === 'beginner') return program.beginner === true;
     if (filter === 'peers') return evidence?.peerMatch;
     if (filter === 'today' || filter === 'weekend') {
       const matches = filter === 'weekend' ? matchesThisWeekend : (start: string | null) => matchesTime(start, 'today');

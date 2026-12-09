@@ -5,7 +5,7 @@ import { Badge, Button, Card, Choice, ErrorText, Field, Heading, NavRow, Row, Sk
 import { useProgramSummary } from '@/features/experience-programs/api';
 import { CompositionSummary, useCommunityActivity } from '@/features/people-discovery/DiscoveryPreview';
 import { peopleHref } from '@/features/people-discovery/api';
-import { conversationHref, useActivityConnectionWrite, useParticipantBoard, type ActivityScope, type Candidate } from './api';
+import { conversationHref, useActivityConnectionWrite, useParticipantBoard, usePodStatus, type ActivityScope, type Candidate } from './api';
 
 import { ProgramReport } from './ProgramReport';
 
@@ -173,6 +173,8 @@ function CandidateActions({ person, id, scope, available }: { person: Candidate;
   const [status, setStatus] = useState('');
   const write = useActivityConnectionWrite();
   const body = { peer: person.id, scope, context: id };
+  const pod = usePodStatus(id, scope === 'program');
+  const podPerson = pod.data?.enabled && !pod.data.room ? pod.data.people.find((item) => item.id === person.id) : undefined;
   return <Card>
     <Heading title={person.nickname} subtitle={person.bio || undefined} />
     <Row style={styles.wrap}>
@@ -189,8 +191,13 @@ function CandidateActions({ person, id, scope, available }: { person: Candidate;
           onSuccess: () => { setStatus('호감 메시지를 보냈어요. 대화에서 응답을 확인할 수 있어요.'); setShowMessage(false); },
         })} />
     </> : <Button label="호감 메시지 쓰기" variant="secondary" icon="message-circle" onPress={() => setShowMessage(true)} />)}
-    {available && scope === 'program' && <NavRow title="이 활동 함께 참여 제안" icon="users"
+    {available && scope === 'program' && <NavRow title="활동 같이할래요?" icon="users"
       href={{ pathname: '/joint-experience', params: { cohort: id, peer: person.id, scope, scopeId: id } }} />}
+    {podPerson && <>
+      <Button label={podPerson.selected ? '같은 조 희망 취소' : '이 사람과 같은 조 희망'} variant="ghost" compact busy={write.isPending}
+        onPress={() => write.mutate({ action: 'prefer', body: { scope: 'pod', cohort: id, peer: person.id, enabled: !podPerson.selected } })} />
+      <T type="caption">같은 조를 서로 희망하면 편성에 반영돼요. 내 선택은 비공개예요.</T>
+    </>}
     <NavRow title={person.nickname + '님과 알아가기'} icon="user" href={peopleHref(scope, id, person.id)} />
     {scope === 'program' && <ProgramReport cohort={id} peer={person.id} />}
     {status ? <T accessibilityLiveRegion="polite">{status}</T> : null}

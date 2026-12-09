@@ -32,7 +32,7 @@ export function ActivityList({ programs = [], groups = [], facts, active }: {
       const record = facts?.get(program.id);
       const local = byId.get('program:' + program.id);
       return {
-        id: program.id, scope: 'program', title: program.title, kind: formats[program.format],
+        id: program.id, scope: 'program', title: program.title, kind: formats[program.format] + (program.beginner ? ' · 입문' : ''),
         icon: ['EXISTING', 'NEW_COHORT', 'FOLLOWUP'].includes(program.format) ? 'repeat' : 'calendar',
         activity: program.activity, fixture: program.fixture, price: program.price, available: program.available,
         region: local?.km != null ? distanceLabel(local.km, local.mock) : program.region,

@@ -7,6 +7,12 @@ from starlette.requests import ClientDisconnect
 from starlette.responses import Response
 
 from app.core.auth import Session, require_session
+from app.intents.program_copy import (
+    ProgramCopyDraft,
+    ProgramCopyRequest,
+    require_draft_permission,
+    suggest_program_copy,
+)
 from app.intents.recall import RecallDraft, RecallRequest, interpret_recall
 from app.intents.schemas import MAX_INTENT_BODY_BYTES, InterpretRequest, InterpretResponse
 from app.intents.service import interpret
@@ -127,6 +133,29 @@ async def interpret_participant(
     state.intent_rate_limit.check(session.user_id)
     response.headers["Cache-Control"] = "no-store"
     return await interpret_recall(payload, state.llm, state.slots)
+
+
+@protected.post("/programs/draft", response_model=ProgramCopyDraft)
+async def draft_program_copy(
+    request: Request, response: Response, session: Annotated[Session, Depends(require_session)]
+) -> ProgramCopyDraft | Response:
+    try:
+        body = await read_json(
+            request,
+            8000,
+            "운영 사실을 줄마다 240자 이내로 입력해 주세요.",
+            "운영 사실을 확인해 주세요.",
+        )
+        payload = ProgramCopyRequest.model_validate_json(body)
+    except ClientDisconnect:
+        return Response(status_code=400)
+    except ValidationError:
+        raise HTTPException(422, "운영 사실을 2줄 이상 8줄 이하로 입력해 주세요.") from None
+    state = request.app.state
+    state.intent_rate_limit.check(session.user_id)
+    await require_draft_permission(state.http, state.settings, session)
+    response.headers["Cache-Control"] = "no-store"
+    return await suggest_program_copy(payload, state.llm, state.slots)
 
 
 router.include_router(protected)

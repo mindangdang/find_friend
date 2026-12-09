@@ -39,11 +39,12 @@ async function command(executable, args, options = {}) {
   if (code !== 0) throw new Error(`${args[0]} failed (${signal ?? code}).`);
 }
 
-function trackedStackFiles() {
-  const files = execFileSync('git', ['ls-files', '-z', '--', 'infrastructure/supabase'], {
-    cwd: projectRoot, encoding: 'utf8',
-  });
-  return files.split('\0').filter((file) =>
+function stackFiles() {
+  const options = { cwd: projectRoot, encoding: 'utf8' };
+  const tracked = execFileSync('git', ['ls-files', '-z', '--', 'infrastructure/supabase'], options);
+  const newMigrations = execFileSync('git', ['ls-files', '-z', '--other', '--exclude-standard',
+    '--', 'infrastructure/supabase/migrations/*.sql'], options);
+  return (tracked + newMigrations).split('\0').filter((file) =>
     /^infrastructure\/supabase\/(?:config\.toml$|seed\.sql$|supabase\.lock$|(?:fixtures|functions|migrations)\/)/.test(file)
     && !file.split('/').some((part) => part.startsWith('.env')));
 }
@@ -54,7 +55,7 @@ function supabase(workdir, args) {
 }
 
 function prepareStack(root, ports) {
-  for (const file of trackedStackFiles()) {
+  for (const file of stackFiles()) {
     const source = join(projectRoot, file);
     if (!lstatSync(source, { throwIfNoEntry: false })?.isFile()) continue;
     const target = join(root, file);

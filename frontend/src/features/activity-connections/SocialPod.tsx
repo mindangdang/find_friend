@@ -24,7 +24,8 @@ export function SocialPod({ cohort }: { cohort: string }) {
           body: { ...context, peer: person.id, enabled: !person.selected } })} />)}</Row>
     </>}
     {data.room && <>
-      <NavRow href={conversationHref('pod', data.room)} title="내 소그룹 대화 열기" icon="message-circle" />
+      <NavRow href={conversationHref('pod', data.room)} title="미리 인사 나누기" icon="message-circle" />
+      <NavRow href="/activities" title="조원과 같이할 다음 활동 둘러보기" subtitle="마음에 드는 활동 링크를 골라 조 대화에 나눌 수 있어요." icon="calendar" />
       <Button variant="ghost" compact label={expanded ? '구성원과 이동 닫기' : '구성원과 이동'} onPress={() => setExpanded(!expanded)} />
     </>}
     {data.room && expanded && <>

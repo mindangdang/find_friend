@@ -14,7 +14,7 @@ const quality = z.object({
 const publicQuality = quality.extend({ reviews: z.array(z.string()) });
 const operatorQuality = quality.extend({ repeatRate: z.number().nullable() });
 const review = scores.extend({ review: z.string(), publish: z.boolean() });
-const sessionStatus = z.object({ searchable: z.boolean(), review: review.nullable() });
+const sessionStatus = z.object({ ended: z.boolean(), searchable: z.boolean(), review: review.nullable() });
 export const recallFilters = z.object({
   terms: z.array(z.string().min(1).max(24)).max(6).optional(), nickname: z.string().max(24).optional(),
   minAge: z.number().int().min(19).max(120).optional(), maxAge: z.number().int().min(19).max(120).optional(),
@@ -23,6 +23,7 @@ export const recallFilters = z.object({
 export type RecallFilters = z.infer<typeof recallFilters>;
 const recallResults = z.array(z.object({
   id: idSchema, nickname: z.string(), bio: z.string(), age: z.number().nullable(), interests: z.array(z.string()),
+  photo: z.string().nullable(), matches: z.array(z.string()),
   samePod: z.boolean(), selected: z.boolean(), mutual: z.boolean(),
 }));
 export const demandSlots = ['ANY', 'WEEKEND', 'WEEKEND_AM', 'WEEKEND_PM', 'WEEKDAY_PM'] as const;
@@ -67,6 +68,9 @@ export function useSessionConnection(session: string) {
 }
 export function useRecall(session: string, filters?: RecallFilters) {
   return useConnections('recall', { session, filters }, recallResults, Boolean(filters), true);
+}
+export function useSessionReportTargets(session: string, enabled: boolean) {
+  return useConnections('report_targets', { session }, z.array(z.object({ id: idSchema, nickname: z.string() })), enabled);
 }
 export function useMutualPeer(session?: string, peer?: string) {
   return useConnections('mutual_peer', { session, peer }, z.object({ id: idSchema, nickname: z.string() }).nullable(),

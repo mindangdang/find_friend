@@ -24,7 +24,7 @@ export default function Onboarding() {
   const self = useData('self');
   const request = useCommand();
   const [mode, setMode] = useState<SocialMode | null>(null);
-  const [started, setStarted] = useState(false);
+  const [started, setStarted] = useState(Boolean(experience && !mockMode));
   const [editMode, setEditMode] = useState(false);
   const [consent, setConsent] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -95,7 +95,8 @@ export default function Onboarding() {
         {mockMode && <Button label="다른 테스트 계정" variant="ghost" onPress={() => setDemoMode(true)} />}
         <ErrorText error={error} />
       </> : <>
-      {!accountPicker && <Heading title={`${appName} 시작하기`} subtitle={mode ? `${mode} 모드 · 모드는 나중에도 바꿀 수 있어요.` : undefined} />}
+      {!accountPicker && <Heading title={experience ? '활동을 신청하려면 로그인해 주세요' : `${appName} 시작하기`}
+        subtitle={experience ? '로그인하거나 가입하면 보던 활동으로 돌아와요.' : undefined} />}
       {mockMode ? <Card>
         <Badge tone="attention" icon="tool">개발 환경</Badge>
         <Button label="지우로 시작하기" icon="arrow-right" busy={busy} onPress={() => connectSeed(1)} />
@@ -123,19 +124,22 @@ export default function Onboarding() {
         {codeSent && <Button label="다른 이메일 사용" variant="ghost" onPress={() => { setCodeSent(false); setCode(''); }} />}
       </Card>}
       <ErrorText error={error} />
-      {!accountPicker && <Button label="시작 화면으로 돌아가기" variant="ghost" onPress={() => setStarted(false)} />}
+      {!accountPicker && (experience && !mockMode
+        ? <Button label="활동 상세로 돌아가기" variant="ghost" onPress={() => router.replace(experience)} />
+        : <Button label="시작 화면으로 돌아가기" variant="ghost" onPress={() => setStarted(false)} />)}
       </>}
     </View>
   </Screen>;
 
   const state = self.data;
   if (!state) return <Screen header={false}><Busy /></Screen>;
-  const chooseMode = !state.socialMode || editMode;
-  const step = chooseMode ? 1 : !state.terms ? 2 : !state.identity ? 3 : !state.face ? 4 : !state.region ? 5 : 6;
+  const chooseMode = (!experience && !state.socialMode) || editMode;
+  const totalSteps = experience ? 5 : 6;
+  const step = chooseMode ? 1 : totalSteps - (!state.terms ? 4 : !state.identity ? 3 : !state.face ? 2 : !state.region ? 1 : 0);
   return <Screen header={false} pageWidth={565}>
     <View style={{ paddingTop: 18, gap: 16 }}>
       <Brand />
-      <Heading title={limited ? '계정 상태' : `${appName} 가입`} subtitle={limited ? undefined : `가입 단계 ${step} / 6`} />
+      <Heading title={limited ? '계정 상태' : `${appName} 가입`} subtitle={limited ? undefined : `가입 단계 ${step} / ${totalSteps}`} />
       {limited ? <Empty title={state.status === 'RESTRICTED' ? '이용이 제한된 계정이에요' : '개인정보 삭제 요청을 접수했어요'} icon="lock" /> :
         chooseMode ? <View style={{ gap: 12 }}>
           <Heading title={brandCopy.welcomeTitle} />
@@ -150,7 +154,7 @@ export default function Onboarding() {
           <T color={colors.textSecondary}>만 19세 이상부터 이용할 수 있어요. 본인 및 얼굴 인증이 필요하며 집 주소와 정확한 거주지 위치는 상대방에게 공개되지 않아요.</T>
           <Choice label="이용 조건과 개인정보 안내에 동의" active={consent} icon="check" onPress={() => setConsent(!consent)} />
           <Button label="동의하고 계속" disabled={!consent} busy={request.isPending} onPress={() => request.mutate({ action: 'terms' })} />
-          <Button label="모드 다시 고르기" variant="ghost" onPress={() => { setMode(state.socialMode); setEditMode(true); }} />
+          {!experience && <Button label="모드 다시 고르기" variant="ghost" onPress={() => { setMode(state.socialMode); setEditMode(true); }} />}
         </Card> : !state.identity ? <Card>
           <T type="h3">PASS 휴대폰 본인인증</T>
           <T color={colors.textSecondary}>인증된 생년월일을 사용하며 직접 수정할 수 없어요.</T>
@@ -162,7 +166,7 @@ export default function Onboarding() {
           <LocationForm onChoose={setPosition} />
           <Button label="거주지 저장" icon="map-pin" disabled={!position} busy={request.isPending}
             onPress={() => { if (position) request.mutate({ action: 'set_location', body: position }); }} />
-        </> : <ProfileForm self={state} />}
+        </> : <ProfileForm self={state} compactSignup={Boolean(experience)} />}
       <ErrorText error={error ?? request.error} />
       <Button label={mockMode ? '나가기 · 계정 전환' : '로그아웃'} variant="ghost" onPress={() => void run(async () => {
         const { error: signout } = await supabase.auth.signOut({ scope: 'local' });

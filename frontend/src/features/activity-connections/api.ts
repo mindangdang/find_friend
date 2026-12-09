@@ -13,6 +13,7 @@ export const activityFacts = z.object({
   id: idSchema, active30: z.number(), repeat: z.number(), confirmed: z.number(), publicCount: z.number(),
   upcoming: z.array(z.string()), sessions: z.number(), nextConfirmed: z.number().nullable(),
   peerMatch: z.boolean().optional(), commonMatch: z.boolean().optional(),
+  peopleFit: z.number().min(0).max(1).nullish(), venueKm: z.number().nonnegative().nullish(),
   ageDistribution: z.array(z.string()).nullish(),
 });
 export type ActivityFacts = z.infer<typeof activityFacts>;
@@ -139,6 +140,6 @@ const podStatus = z.object({
   people: z.array(z.object({ id: idSchema, nickname: z.string(), selected: z.boolean() })),
 });
 
-export function usePodStatus(cohort: string) {
-  return useActivityQuery('pod_status', { cohort }, podStatus, true, 10000);
+export function usePodStatus(cohort: string, enabled = true) {
+  return useActivityQuery('pod_status', { cohort }, podStatus, enabled, 10000);
 }

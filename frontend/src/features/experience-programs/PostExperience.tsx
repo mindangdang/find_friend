@@ -12,18 +12,29 @@ const modeLabels = ['독립 참여', '같이 참여 선호', '함께할 때만 �
 const styleLabels = ['활동 중심', '가벼운 교류', '꾸준히 교류'];
 
 export default function PostExperience() {
-  const { id = '' } = useLocalSearchParams<{ id?: string }>();
-  const uid = useApp((state) => state.uid);
-  const query = useSessionPreferences(id);
+  const { id = '', mode } = useLocalSearchParams<{ id?: string; mode?: string }>();
   if (!programId.safeParse(id).success) return <Screen back pageWidth={680}>
     <Empty title="일정을 찾을 수 없어요" icon="calendar" />
   </Screen>;
   return <Screen back pageWidth={680}>
-    <Heading title="다음에도 같이 해볼까요?" subtitle="실제로 함께한 사람과 다음에 하고 싶은 활동을 선택할 수 있어요." />
+    <Heading title={mode === 'live' ? '지금 함께하는 회차' : '활동 마무리'} />
+    <AfterActivity key={id + ':' + mode} session={id} initial={mode === 'recall' || mode === 'live' ? 'recall' : undefined} />
+    {mode !== 'live' && <FollowUp id={id} />}
+  </Screen>;
+}
+
+function FollowUp({ id }: { id: string }) {
+  const uid = useApp((state) => state.uid);
+  const query = useSessionPreferences(id);
+  const [shown, setShown] = useState(false);
+  return <>
     {query.isPending && <Skeleton />}
     <ErrorText error={query.error} retry={() => void query.refetch()} />
-    {query.data && <Responses key={uid + ':' + id} session={query.data} />}
-  </Screen>;
+    {query.data && <>
+      <Button label={shown ? '다음 활동 설정 접기' : '다음엔 이거 같이 해볼까요?'} variant="secondary" onPress={() => setShown(!shown)} />
+      {shown && <Responses key={uid + ':' + id} session={query.data} />}
+    </>}
+  </>;
 }
 
 function Responses({ session }: { session: AfterSession }) {
@@ -47,7 +58,6 @@ function Responses({ session }: { session: AfterSession }) {
   const amounts = /^\d{1,7}$/.test(budget) && Number(budget) <= 2_000_000;
   const saved = () => setNotice('응답을 저장했어요.');
   return <>
-    <AfterActivity session={session.id} />
     <Card>
       <Heading title="다시 함께하고 싶은 사람" subtitle="내 선택은 비공개예요. 서로 선택한 사람에게만 상호 의사가 보여요." />
       <NavRow href={peopleHref('attended', session.id)} title="함께 참석한 사람 찾기" icon="users" />

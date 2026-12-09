@@ -45,7 +45,7 @@ async function runHomeNavigation({ browser, apiPort, button, heading, text, visi
   await unified.fill('결과가 없는 테스트 검색');
   await unified.press('Enter');
   await visible(text(author, '이 조건에 맞는 결과가 없어요'));
-  await visible(button(author, '희망 활동 남기기'));
+  await visible(button(author, '하고 싶은 활동 알려주기'));
   await author.goBack();
   await visible(heading(author, home));
   for (const [page, cta, screenshot] of [

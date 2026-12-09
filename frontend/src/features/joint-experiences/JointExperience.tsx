@@ -75,10 +75,10 @@ export function JointExperience() {
           active={mode === option} onPress={() => setMode(option)} />)}</Row>}
         <T type="small">{recipientRegistered ? '내 신청 조건을 확인하고, 상대는 확정된 자리를 유지해요.' :
           mode === 'REQUIRED' ? '두 사람의 참가 조건이 모두 충족돼야 확정돼요.' : '승인과 수납은 각자 진행해요.'}</T>
-        <Button label="이 조건으로 공동 참여 제안" busy={write.isPending} onPress={() => write.mutate({
+        <Button label="같이하자고 제안 보내기" busy={write.isPending} onPress={() => write.mutate({
           action: 'request', body: { ...context, cohort: program.id, version, mode: recipientRegistered ? 'PREFERRED' : mode },
         }, { onSuccess: () => setProposal(undefined) })} />
-      </> : <Button label="공동 참여 제안 준비" variant="secondary" onPress={() => { setProposal(program.id); write.reset(); }} />}
+      </> : <Button label="활동 같이할래요?" variant="secondary" onPress={() => { setProposal(program.id); write.reset(); }} />}
     </Card>)}
     {write.isSuccess && <T accessibilityLiveRegion="polite">공동 참여 제안을 보냈어요.</T>}
     <NavRow href="/joint-requests" title="보내고 받은 공동 참여" icon="mail" />
@@ -103,7 +103,7 @@ export function JointRequests() {
           subtitle={request.peer + ' · ' + modeLabel[request.mode] + ' · 1인 ' + money(request.price)} />
         {request.state === 'PENDING' && request.incoming && <>
           <T>프로그램 상세에서 일정과 취소 조건을 확인한 뒤 각자의 참가 신청에 동의해 주세요.</T>
-          <Button label="조건을 확인했고 공동 신청에 동의" busy={write.isPending} onPress={() => mutate('accept')} />
+          <Button label="조건을 확인하고 같이 참여하기" busy={write.isPending} onPress={() => mutate('accept')} />
           <Button label="제안 거절" variant="secondary" disabled={write.isPending} onPress={() => mutate('decline')} />
         </>}
         {(request.state === 'PENDING' && !request.incoming || request.state === 'ACCEPTED' || request.state === 'CONFIRMED') &&

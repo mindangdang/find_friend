@@ -66,8 +66,9 @@ export function searchIntent(input: string, catalog?: IntentCatalog) {
   return { when, peerAge, key, topic, activityIds: new Set(activities.map((activity) => activity.id)) };
 }
 
-type ActivitySignals = { upcoming: string[]; repeat: number; peerMatch?: boolean; commonMatch?: boolean };
-type QualitySignals = { fun: number; exchange: number; host: number };
+type ActivitySignals = { upcoming: string[]; repeat: number; peerMatch?: boolean; commonMatch?: boolean;
+  peopleFit?: number | null; venueKm?: number | null };
+type QualitySignals = { fun: number; exchange: number; host: number; count?: number | null };
 export type ExchangePreference = 'any' | 'talk' | 'focus';
 
 export function rankActivityPrograms(programs: Program[], region: string, interests: string[],
@@ -76,15 +77,18 @@ export function rankActivityPrograms(programs: Program[], region: string, intere
   const ranked = rankLocalPrograms(programs, region, interests, now).map((program, index) => {
     const evidence = facts.get(program.id);
     const interest = interests.includes(activityInterests[program.activity]);
-    const people = (Number(evidence?.peerMatch ?? false) + Number(evidence?.commonMatch ?? false)) / 2;
+    const people = evidence?.peopleFit ?? ((evidence?.peerMatch || evidence?.commonMatch)
+      ? (Number(evidence.peerMatch ?? false) + Number(evidence.commonMatch ?? false)) / 2 : 0.5);
     const recurrence = evidence ? Math.min(evidence.upcoming.length / 4, 1) * 0.75 + Math.min(evidence.repeat / 3, 1) * 0.25 : 0;
-    const scheduleAndRegion = program.region === region ? 1 : 0.5;
+    const scheduleAndRegion = evidence?.venueKm == null ? (program.region === region ? 0.75 : 0.5)
+      : 1 / (1 + evidence.venueKm / 5);
     const ratings = quality.get(program.id);
     const observedExchange = ratings ? (ratings.exchange - 1) / 4 : 0.5;
     const preferredExchange = exchange === 'talk' ? observedExchange : exchange === 'focus' ? 1 - observedExchange : 0.5;
-    const operatingQuality = ratings ? (ratings.fun + ratings.host - 2) / 8 : 0.5;
-    return { program, index, score: 0.35 * Number(interest) + 0.20 * people + 0.15 * recurrence +
+    const confidence = ratings?.count ? ratings.count / (ratings.count + 5) : 0;
+    const operatingQuality = ratings ? 0.5 + ((ratings.fun + ratings.host - 2) / 8 - 0.5) * confidence : 0.5;
+    return { program, index, interest, score: 0.35 * Number(interest) + 0.20 * people + 0.15 * recurrence +
       0.10 * scheduleAndRegion + 0.10 * preferredExchange + 0.10 * operatingQuality };
   });
-  return ranked.sort((a, b) => b.score - a.score || a.index - b.index).map(({ program }) => program);
+  return ranked.sort((a, b) => Number(b.interest) - Number(a.interest) || b.score - a.score || a.index - b.index).map(({ program }) => program);
 }

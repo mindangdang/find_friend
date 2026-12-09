@@ -28,7 +28,7 @@ const readings = new Map();
 function sqlCall(user, label, expression) {
   const asUser = `begin; set local role ${user ? 'authenticated' : 'anon'};
     set local request.jwt.claim.sub=${literal(user ? account(user) : '')};`;
-  if (!measuring) return JSON.parse(psql(`${asUser} select coalesce(${expression},'null'::jsonb); commit;`));
+  if (!measuring && label !== 'recall-v93') return JSON.parse(psql(`${asUser} select coalesce(${expression},'null'::jsonb); commit;`));
   const { data, ms } = JSON.parse(psql(`${asUser}
     with started as materialized (select clock_timestamp() as t),
       result as materialized (select coalesce(${expression},'null'::jsonb) as data,t from started)
@@ -171,8 +171,12 @@ try {
   } else if (mode === 'community-pods-benchmark') {
     const roster = Array.from({ length: 101 }, (_, index) => index + 100);
     addScenarioUsers(roster);
-    const seed = 'v92-pods-17';
-    for (const size of [6, 13, 24, 50, 100]) {
+    const legacyPlanner = readFileSync(new URL('../../../infrastructure/supabase/migrations/202612090066_social_pods.sql', import.meta.url), 'utf8')
+      .match(/create function app_private\.pod_reconcile\(cid uuid\)[\s\S]+?\$\$;/)[0]
+      .replace('app_private.pod_reconcile', 'pg_temp.pod_reconcile_v92')
+      .replace('app_private.pod_improve(scores,plan)', 'app_private.pod_improve_neighbors(scores,plan)');
+    for (const [seed, size] of ['v92-pods-17', 'v93-pods-29', 'v93-pods-41'].flatMap((seed) =>
+      [6, 13, 24, 50, 100].map((size) => [seed, size]))) {
       const draft = create(2, gym.id, 'IMMEDIATE', 0, { capacity: Math.min(size, 30) });
       const active = ops(2, schedule(2, draft), 'ops_publish');
       const id = literal(active.id);
@@ -181,6 +185,7 @@ try {
         create temporary table bench_pool on commit drop as
           select n,('10000000-0000-4000-8000-'||lpad((n+99)::text,12,'0'))::uuid uid
           from generate_series(1,${size}) n;
+        ${legacyPlanner}
         -- Measuring planner throughput above the public capacity needs a synthetic roster.
         insert into app_private.experience_members(cohort,uid,state,agreed,preview,experiment)
           select ${id},uid,'CONFIRMED',${active.version},true,'C' from bench_pool;
@@ -189,7 +194,8 @@ try {
           select 'program',${id},uid from bench_pool;
         insert into public.user_interests(user_id,interest_id)
           select p.uid,i.id from bench_pool p cross join (select id,row_number() over(order by id) n
-            from public.interests) i where (i.n-1)%4=(p.n-1)%4
+            from public.interests) i where (i.n-1)%4=case when ${literal(seed)}='v92-pods-17' then (p.n-1)%4
+              else get_byte(decode(md5(p.uid::text||${literal(seed)}),'hex'),0)%4 end
           on conflict do nothing;
         insert into public.user_blocks(blocker,blocked) select a.uid,b.uid from bench_pool a join bench_pool b
           on b.n=a.n+1 where a.n%9=1 on conflict do nothing;
@@ -203,9 +209,16 @@ try {
           room_index int:=0; required int;
         begin
           started:=clock_timestamp();
+          perform pg_temp.pod_reconcile_v92(${id});
+          insert into bench_timing values('v9.2',extract(epoch from clock_timestamp()-started)*1000);
+          insert into bench_assignment select 'v9.2',dense_rank() over(order by pod)::int,uid
+            from app_private.pod_participation where cohort=${id} and pod is not null;
+          update app_private.pod_participation set pod=null where cohort=${id};
+          delete from app_private.social_pods where cohort=${id};
+          started:=clock_timestamp();
           perform app_private.pod_reconcile(${id});
-          insert into bench_timing values('planner',extract(epoch from clock_timestamp()-started)*1000);
-          insert into bench_assignment select 'planner',dense_rank() over(order by pod)::int,uid
+          insert into bench_timing values('v9.3',extract(epoch from clock_timestamp()-started)*1000);
+          insert into bench_assignment select 'v9.3',dense_rank() over(order by pod)::int,uid
             from app_private.pod_participation where cohort=${id} and pod is not null;
           -- Same group sizes and compatibility checker, with a fixed shuffle and no fit score.
           started:=clock_timestamp();
@@ -243,6 +256,8 @@ try {
           'sizes',(select array_agg(size order by size) from rooms r where r.phase=t.phase),
           'meanFit',(select round(avg(fit),3) from individual i where i.phase=t.phase),
           'worstFit',(select round(min(fit),3) from individual i where i.phase=t.phase),
+          'lowestRoom',(select round(min(fit),3) from rooms r where r.phase=t.phase),
+          'roomDeviation',(select round(stddev_pop(fit),3) from rooms r where r.phase=t.phase),
           'roomSpread',(select round(max(fit)-min(fit),3) from rooms r where r.phase=t.phase),
           'mutualPairs',(select count(*) from app_private.pod_preferences p
             join bench_assignment a on a.phase=t.phase and a.uid=p.owner
@@ -259,10 +274,14 @@ try {
         rollback;`).split('\n').filter(Boolean).map((line) => JSON.parse(line));
       const [measurements, changed] = result;
       assert.equal(changed, 0);
+      const legacy = measurements.find((row) => row.method === 'v9.2');
+      const updated = measurements.find((row) => row.method === 'v9.3');
+      assert.equal(updated.assigned, legacy.assigned);
+      assert.ok(updated.meanFit + 0.001 >= legacy.meanFit * 0.95);
       for (const row of measurements) {
         assert.equal(row.hardViolations, 0);
         assert.ok(row.sizes.every((count) => count >= 3 && count <= 6));
-        console.log(JSON.stringify({ seed, size, ...row, changed: row.method === 'planner' ? changed : undefined }));
+        console.log(JSON.stringify({ seed, size, ...row, changed: row.method === 'v9.3' ? changed : undefined }));
       }
       clock(null);
     }
@@ -275,18 +294,29 @@ try {
         startsAt: date(hours), endsAt: date(hours + 1), agenda: '가상 협동 활동',
       }), 'ops_publish');
     };
-    const first = makeProgram(72);
+    const first = makeProgram(72, 24);
     const next = makeProgram(144);
     const cohort = first.id;
     const session = first.sessions[0].id;
-    addScenarioUsers([5, 6, 7, 8, 9, 10, 11]);
+    const extra = [12, 13, 14, 15, 16, 17];
+    addScenarioUsers([5, 6, 7, 8, 9, 10, 11, ...extra]);
     const roster = [1, 3, 4, 5, 6, 7, 8, 9, 10];
     const pods = (user, action, body) => call(user, 'social_pods', action, { cohort, ...body });
     const after = (user, action, body) => call(user, 'experience_connections', action, { session, ...body });
     const demand = (user, action, body) => call(user, 'activity_demand', action, body);
     const joint = (user, action, body) => call(user, 'joint_experience', action, body);
     const quality = () => sqlCall(0, null, `public.community_quality(array[${literal(cohort)}::uuid])`)[0].quality;
+    const card = (user) => sqlCall(user, null, `public.activity_card_facts(array[${literal(cohort)}::uuid])`)[0];
+    const follow = (user, action, body) => call(user, 'experience_follow', action, body);
+    const canDraft = (user) => sqlCall(user, null, 'to_jsonb(public.can_draft_experience())');
+    const notices = (user, path, title) => Number(psql(
+      "select count(*) from public.notifications where user_id=" + literal(account(user)) +
+      " and path=" + literal(path) + " and title=" + literal(title)));
 
+    rejected(() => canDraft(0), /permission denied/);
+    assert.equal(canDraft(2), true);
+    assert.equal(canDraft(30), true);
+    assert.equal(canDraft(3), false);
     assert.equal(pods(11, 'status').eligible, false);
     rejected(() => pods(0, 'status'), /permission denied/);
     for (const user of roster) {
@@ -295,6 +325,17 @@ try {
       assert.equal(call(user, 'discovery_preview', 'set', { scope: 'program', id: cohort, enabled: true }), true);
       assert.equal(pods(user, 'opt', { enabled: true }), true);
     }
+    for (const user of extra) assert.equal(ops(user, first, 'apply').membership.state, 'CONFIRMED');
+    assert.equal(query(0, 'detail', cohort).beginner, true);
+    assert.equal(card(0).peopleFit, null);
+    assert.ok(card(1).peopleFit >= 0 && card(1).peopleFit <= 1 && card(1).peopleFit !== null);
+    rejected(() => follow(0, 'mine'), /permission denied/);
+    assert.equal(follow(12, 'save', { id: cohort, notify: true }), true);
+    assert.equal(follow(13, 'save', { id: cohort }), true);
+    assert.equal(follow(14, 'save', { id: cohort, notify: true }), true);
+    psql(`update public.private_user_data set notifications_enabled=false where user_id=${literal(account(14))};`);
+    assert.deepEqual(follow(12, 'mine').map(({ id, notify }) => [id, notify]), [[cohort, true]]);
+    assert.deepEqual(follow(11, 'mine'), []);
     for (const [user, peer] of [[1, 3], [3, 1]]) {
       assert.equal(pods(user, 'prefer', { peer: account(peer), enabled: true }), true);
     }
@@ -323,40 +364,134 @@ try {
     assert.equal(pods(11, 'report_program', { text: '같은 맥락의 중복 신고', category: 'OPERATOR' }), true);
     assert.equal(psql(`select count(*) from app_private.activity_report_evidence
       where cohort=${literal(cohort)} and kind='program' and category='OPERATOR'`), '1');
+    assert.deepEqual(psql(`begin;
+      update public.private_user_data set notifications_enabled=true where user_id=${literal(account(11))};
+      update public.reports r set status='RESOLVED' from app_private.activity_report_evidence e
+        where e.report=r.id and e.cohort=${literal(cohort)} and e.kind='program';
+      update public.reports r set status='RESOLVED' from app_private.activity_report_evidence e
+        where e.report=r.id and e.cohort=${literal(cohort)} and e.kind='program';
+      select count(*),count(*) filter(where user_id=${literal(account(11))})
+        from public.notifications where title='안전 알림이 있어요' and path='/settings?section=privacy';
+      rollback;`).split('\n'), ['1|1']);
 
     assert.equal(pods(3, 'status').room, ownRoom);
     assert.ok(Number(psql(`select count(*) from app_private.pod_assignment_events where cohort=${literal(cohort)}`)) >= roster.length + 1);
     rejected(() => after(1, 'status'), /참석 기록/);
 
-    clock(date(74));
     psql(`begin; ${guard} insert into app_private.experience_attendance(session,uid,source)
-      values ${roster.slice(0, 7).map((user) => `(${literal(session)},${literal(account(user))},'HOST')`).join(',')}; commit;`);
+      values ${[...roster.slice(0, 7), ...extra].map((user) => `(${literal(session)},${literal(account(user))},'HOST')`).join(',')},
+        (${literal(session)},${literal(account(9))},'SELF'),(${literal(session)},${literal(account(10))},'HOST'); commit;`);
+    rejected(() => after(1, 'status'), /참석 기록/);
+    clock(date(72.5));
+    assert.equal(after(1, 'status').ended, false);
+    assert.equal(after(3, 'consent', { enabled: true }), true);
+    assert.equal(after(10, 'consent', { enabled: true }), true);
+    assert.deepEqual(after(1, 'recall').map(({ id }) => id), [account(3)]);
+    rejected(() => after(9, 'recall'), /참석 기록/);
+    rejected(() => after(1, 'interest', { peer: account(3), enabled: true }), /회차가 끝난 뒤/);
+    const safetyTargets = after(1, 'report_targets');
+    assert.ok(safetyTargets.some(({ id }) => id === account(10)));
+    assert.ok(safetyTargets.every(({ id }) => ![account(1), account(9), account(11)].includes(id)));
+    const report = (peer) => after(1, 'report_session', { peer: account(peer), text: '실제 공동 참석 맥락', category: 'OTHER' });
+    assert.equal(report(4), true);
+    assert.equal(report(10), true);
+    assert.equal(report(3), true);
+    rejected(() => report(9), /신고 대상/);
+    rejected(() => report(11), /신고 대상/);
+
+    clock(date(74));
+    assert.equal(after(1, 'status').ended, true);
     rejected(() => after(11, 'recall'), /참석 기록/);
     rejected(() => after(11, 'report_session', { text: '미참석 신고', category: 'OPERATOR' }), /참석 기록/);
     assert.equal(after(1, 'report_session', { text: '지나간 회차 확인', category: 'OPERATOR' }), true);
     assert.equal(psql(`select count(*) from app_private.activity_report_evidence
-      where cohort=${literal(cohort)} and source=${literal(session)} and kind='session'`), '1');
+      where cohort=${literal(cohort)} and source=${literal(session)} and kind='session'`), '4');
 
     for (const user of [1, 3, 4]) assert.equal(after(user, 'consent', { enabled: true }), true);
     const nickname = psql(`select nickname from public.profiles where user_id=${literal(account(3))}`);
     assert.deepEqual(after(1, 'recall', { filters: { nickname, samePod: true } }).map(({ id }) => id), [account(3)]);
+    const profiles = [
+      [12, '이도시산책', '도시산책 저녁 독립영화', true],
+      [13, '이도시산책별', '도시산책 오전 드로잉', false],
+      [14, '여름새벽', '한강산책 조류관찰', false],
+      [15, '저녁별빛', '도시산책 저녁 조류관찰', true],
+      [16, '드로잉달빛', '드로잉 독립영화', true],
+      [17, '가을햇빛', '도시산책 조류관찰', false],
+    ];
+    for (const [user, name, bio, showAge] of profiles) {
+      psql(`update public.profiles set nickname=${literal(name)},bio=${literal(bio)} where user_id=${literal(account(user))};`);
+      people(user, 'save_settings', { ...preferences, showAge });
+      after(user, 'consent', { enabled: true });
+    }
+    const checks = [
+      [{ nickname: '이도시산책' }, 12], [{ nickname: '이도시산책별' }, 13],
+      [{ terms: ['도시산책', '독립영화'] }, 12], [{ terms: ['도시산책', '조류관찰', '저녁'] }, 15],
+      [{ terms: ['한강산책'] }, 14], [{ terms: ['드로잉', '독립영화'] }, 16],
+      [{ terms: ['도시산책', '조류관찰'], minAge: 20, maxAge: 29 }, 15],
+      [{ nickname: '이도시산책', minAge: 20, maxAge: 29 }, 12], [{ nickname, samePod: true }, 3],
+      [{ terms: ['가상의 검색어'] }, null], [{ nickname: '이도시산책별', minAge: 20, maxAge: 29 }, null],
+    ];
+    let firstHit = 0, topThree = 0, reciprocal = 0, zero = 0;
+    for (const [filters, expected] of checks) {
+      const hits = call(1, 'experience_connections', 'recall', { session, filters }, 'recall-v93');
+      if (expected === null) { assert.deepEqual(hits, []); zero++; continue; }
+      const rank = hits.findIndex(({ id }) => id === account(expected)) + 1;
+      assert.ok(rank > 0, JSON.stringify({ filters, hits }));
+      firstHit += Number(rank === 1);
+      topThree += Number(rank <= 3);
+      reciprocal += 1 / rank;
+      assert.ok(hits.every(({ id, age }) => ![account(13), account(14), account(17)].includes(id) || age === null));
+    }
+    const timings = readings.get('recall-v93').sort((a, b) => a - b);
+    console.log(JSON.stringify({ recall: { queries: checks.length, firstHit, topThree, reciprocal, zero,
+      medianMs: timings.at(Math.floor(timings.length / 2)), p95Ms: timings.at(Math.ceil(timings.length * .95) - 1) } }));
     rejected(() => after(1, 'interest', { peer: account(8), enabled: true }), /허용했는지/);
     const context = { peer: account(3), scope: 'recall', scopeId: session };
     assert.equal(after(1, 'interest', { peer: account(3), enabled: true }), true);
     assert.equal(after(3, 'mutual_peer', { peer: account(1) }), null);
+    const afterPath = '/experience-session/' + session;
+    const mutualTitle = '서로 다시 만나고 싶어 해요';
+    assert.equal(notices(3, afterPath, mutualTitle), 0);
     rejected(() => joint(1, 'recommend', context), /상대/);
     assert.equal(after(3, 'interest', { peer: account(1), enabled: true }), true);
     assert.equal(after(1, 'mutual_peer', { peer: account(3) }).nickname, nickname);
+    assert.equal(notices(1, afterPath, mutualTitle), 1);
     assert.ok(joint(1, 'recommend', context).some((item) => item.program.id === next.id));
     const outgoing = joint(1, 'request', { ...context, cohort: next.id, version: next.version, mode: 'PREFERRED' });
     assert.equal(outgoing.state, 'PENDING');
+    assert.equal(notices(3, '/joint-requests', '공동 참여 제안'), 1);
+    assert.equal(notices(3, '/joint-requests', '같이할 활동 제안이 왔어요'), 0);
     assert.equal(after(3, 'consent', { enabled: false }), true);
+    assert.equal(report(3), true);
+    assert.ok(after(1, 'recall').every(({ id }) => id !== account(3)));
     rejected(() => joint(3, 'accept', { id: outgoing.id }), /만료/);
     assert.equal(after(3, 'consent', { enabled: true }), true);
     assert.equal(after(1, 'mutual_peer', { peer: account(3) }), null);
     for (const [user, peer] of [[1, 3], [3, 1]]) after(user, 'interest', { peer: account(peer), enabled: true });
     // Acceptance uses the existing program's independent enrollment path.
     assert.equal(joint(3, 'accept', { id: outgoing.id }).state, 'CONFIRMED');
+
+    const repeat = { id: cohort, activity: 'climbing', title: '다음 가상 클라이밍 기수', format: 'NEW_COHORT',
+      admission: 'IMMEDIATE', price: 0, minimum: 1, capacity: 12, opensAt: date(71), closesAt: date(172),
+      description: '다음 기수 입문 암벽 활동', region: '마포구', venue: '가상 실습 장소', instructor: '가상 강사',
+      host: '가상 진행자', difficulty: '입문', requirements: '준비물 안내', policy: '가상 환불 기준', safety: '가상 안전 안내' };
+    rejected(() => follow(3, 'repeat', repeat), /같은 공급자/);
+    const draftCopy = follow(2, 'repeat', repeat);
+    assert.equal(draftCopy.status, 'DRAFT');
+    assert.deepEqual(draftCopy.sessions, []);
+    const firstCopySession = ops(2, draftCopy, 'ops_session', {
+      startsAt: date(176), endsAt: date(177), agenda: '가상 신규 기수 실습',
+    });
+    const nextCopy = ops(2, ops(2, firstCopySession, 'ops_session', {
+      startsAt: date(200), endsAt: date(201), agenda: '가상 신규 기수 두 번째 실습',
+    }), 'ops_publish');
+    assert.equal(psql(`select count(*) from app_private.experience_members where cohort=${literal(nextCopy.id)}`), '0');
+    assert.equal(psql(`select count(*) from app_private.experience_finance where cohort=${literal(nextCopy.id)}`), '0');
+    assert.equal(psql(`select array_agg(user_id)::text from public.notifications where
+      path=${literal('/experiences/' + nextCopy.id)} and title='저장한 활동의 새 기수가 열렸어요'`), '{' + account(12) + '}');
+    assert.equal(follow(12, 'mine')[0].status, 'RECRUITING');
+    assert.equal(follow(12, 'remove', { id: cohort }), true);
+    assert.deepEqual(follow(12, 'mine'), []);
 
     assert.equal(quality().state, 'none');
     const scores = { fun: 5, welcome: 3, exchange: 4, host: 5, repeat: 2 };

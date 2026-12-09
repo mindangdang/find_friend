@@ -38,13 +38,16 @@ export function LocationForm({ onChoose, initialRegion = '' }: { onChoose: (posi
   </Card>;
 }
 
-export function ProfileForm({ self, position, onSaved }: { self: Self; position?: Position; onSaved?: () => void }) {
+export function ProfileForm({ self, position, onSaved, compactSignup = false }: {
+  self: Self; position?: Position; onSaved?: () => void; compactSignup?: boolean;
+}) {
   const colors = useColors();
   const [nickname, setNickname] = useState(self.nickname ?? '');
   const [gender, setGender] = useState(self.gender ?? '미공개');
   const [bio, setBio] = useState(self.bio ?? '');
   const [tags, setTags] = useState(self.interests);
   const [error, setError] = useState<string>();
+  const [showOptional, setShowOptional] = useState(false);
   const save = useCommand();
   return <Card>
     <Row>
@@ -52,10 +55,13 @@ export function ProfileForm({ self, position, onSaved }: { self: Self; position?
       <View style={{ flex: 1 }}><T type="h3">프로필</T><T type="caption" color={colors.textSecondary}>인증된 나이 · {self.age ?? '미확인'}세</T></View>
     </Row>
     <Field label="닉네임" maxLength={24} value={nickname} onChangeText={setNickname} />
-    <Field label="자기소개" maxLength={300} value={bio} onChangeText={setBio} multiline />
-    <T type="small">성별</T>
-    <Row style={{ flexWrap: 'wrap' }}>{genders.map((item) => <Choice key={item} label={item} active={gender === item} onPress={() => setGender(item)} />)}</Row>
-    <T type="small">관심사</T>
+    {compactSignup && <Choice label="선택 프로필 항목" active={showOptional} onPress={() => setShowOptional(!showOptional)} />}
+    {(!compactSignup || showOptional) && <>
+      <Field label="자기소개" maxLength={300} value={bio} onChangeText={setBio} multiline />
+      <T type="small">성별</T>
+      <Row style={{ flexWrap: 'wrap' }}>{genders.map((item) => <Choice key={item} label={item} active={gender === item} onPress={() => setGender(item)} />)}</Row>
+    </>}
+    <T type="small">{compactSignup ? '관심사 한 가지 이상 선택' : '관심사'}</T>
     <Row style={{ flexWrap: 'wrap' }}>{interests.map((item) => <Choice key={item.id} label={item.label} active={tags.includes(item.id)}
       onPress={() => setTags((previous) => previous.includes(item.id) ? previous.filter((tag) => tag !== item.id) : [...previous, item.id])} />)}</Row>
     <ErrorText error={error ?? save.error} />

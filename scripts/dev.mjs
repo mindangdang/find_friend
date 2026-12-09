@@ -15,6 +15,10 @@ const children = [];
 const interrupt = () => controller.abort();
 process.on('SIGINT', interrupt);
 process.on('SIGTERM', interrupt);
+if (process.channel && process.env.EXPO_PUBLIC_DONGNE_INTERACTIVE_DEMO === '1') {
+  process.on('disconnect', interrupt);
+  process.channel.unref();
+}
 
 function devPort(variable, fallback, option) {
   const port = Number(option ?? process.env[variable] ?? fallback);
@@ -174,4 +178,5 @@ try {
   catch (error) { console.error(error.message); process.exitCode = 1; }
   try { if (ownedDatabase) runDatabase('stop', ownedDatabase); }
   catch (error) { console.error(error.message); process.exitCode = 1; }
+  if (process.connected) process.disconnect();
 }

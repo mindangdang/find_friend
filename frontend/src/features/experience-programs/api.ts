@@ -10,7 +10,7 @@ import { afterSession, dashboard, programCard, programDetail, programId, program
 type Query = 'catalog' | 'detail' | 'mine' | 'after' | 'ops_list' | 'ops_detail';
 export type ProgramCommand =
   | 'apply' | 'accept' | 'independent' | 'cancel' | 'preview' | 'before_choice' | 'after_choice' | 'self_attendance'
-  | 'preference' | 'skip_preference' | 'feedback' | 'wish' | 'ops_create' | 'ops_update' | 'ops_session'
+  | 'preference' | 'skip_preference' | 'feedback' | 'wish' | 'ops_create' | 'ops_repeat' | 'ops_update' | 'ops_session'
   | 'ops_publish' | 'ops_close' | 'ops_expire' | 'ops_cancel_cohort' | 'ops_complete' | 'ops_announce' | 'ops_offer'
   | 'ops_invite' | 'ops_approve' | 'ops_reject' | 'ops_payment' | 'ops_refund' | 'ops_cancel_member' | 'ops_attend' | 'ops_unattend';
 
@@ -31,6 +31,24 @@ export const useSessionPreferences = (id: string) => useProgramQuery('after', af
 export const useProgramOperations = () => useProgramQuery('ops_list', z.array(programCard));
 export const useOperationDetail = (id: string) => useProgramQuery('ops_detail', dashboard.nullable(), id, programId.safeParse(id).success);
 
+const savedProgramsKey = 'saved_experiences';
+export function useSavedPrograms(enabled: boolean) {
+  const uid = useApp((state) => state.uid);
+  return useQuery({
+    queryKey: [uid, savedProgramsKey], enabled: configured && Boolean(uid) && enabled,
+    queryFn: () => rpcOutput('experience_follow', 'mine', {}, z.array(programCard.extend({ notify: z.boolean() }))),
+  });
+}
+
+export function useSaveProgram() {
+  const uid = useApp((state) => state.uid);
+  return useMutation({
+    mutationFn: ({ id, action, notify }: { id: string; action: 'save' | 'remove'; notify?: boolean }) =>
+      rpcOutput('experience_follow', action, { id, notify }, z.boolean()),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: [uid, savedProgramsKey] }),
+  });
+}
+
 export function useProgramSummary(id: string, enabled: boolean) {
   const uid = useApp((state) => state.uid);
   return useQuery({
@@ -46,6 +64,7 @@ export function useProgramSummary(id: string, enabled: boolean) {
 export function useProgramCommand() {
   return useMutation({
     mutationFn: async ({ action, body }: { action: ProgramCommand; body: RpcBody }) => {
+      if (action === 'ops_repeat') return rpcOutput('experience_follow', 'repeat', body, dashboard);
       return rpcOutput('experience_command', action, body,
         z.union([dashboard, programDetail, afterSession, z.boolean(), z.object({ mutual: z.boolean() })]));
     },

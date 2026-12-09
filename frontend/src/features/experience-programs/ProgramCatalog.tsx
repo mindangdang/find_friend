@@ -6,8 +6,9 @@ import { useActivityFacts } from '@/features/activity-connections/api';
 import { getLocalAiOrigin } from '@/features/ai/config';
 import { useIntentCatalog } from '@/features/meeting-intents/api';
 import { useApp, useData } from '@/lib/api';
-import { useProgramCatalog } from './api';
-import { formatLabel, formats } from './contract';
+import { useProgramCatalog, useSavedPrograms } from './api';
+import { experienceHref, formatLabel, formats } from './contract';
+import { programStatus } from './ProgramCard';
 import { ActivityList } from './ActivityList';
 import { ActivityField } from './ProgramFields';
 import { WishForm } from './ActivityDemand';
@@ -22,7 +23,10 @@ export default function ProgramCatalog({ mode = 'public' }: { mode?: 'public' | 
   const interestCatalog = useIntentCatalog(interests.length ? uid ?? undefined : undefined);
   const [activity, setActivity] = useState('');
   const [format, setFormat] = useState<typeof formats[number]>();
-  const programs = catalog.data?.filter((program) => (!activity || program.activity === activity) && (!format || program.format === format)) ?? [];
+  const [beginner, setBeginner] = useState(false);
+  const [savedOnly, setSavedOnly] = useState(false);
+  const saved = useSavedPrograms(mode === 'activities' && savedOnly && self.data?.active === true);
+  const programs = catalog.data?.filter((program) => (!activity || program.activity === activity) && (!format || program.format === format) && (!beginner || program.beginner === true)) ?? [];
   const related = interests.length > 0 ? programs.filter((program) => {
     const details = interestCatalog.data?.activities.find((item) => item.id === program.activity);
     return program.available && interests.some((item) => program.title.includes(item)
@@ -41,6 +45,17 @@ export default function ProgramCatalog({ mode = 'public' }: { mode?: 'public' | 
         title={uid && self.data?.active ? '내 발견으로 가기' : '로그인 또는 가입'} icon="arrow-right" />}
     </View>}
     <Heading title={browseActivities ? '활동' : '참여할 수 있는 체험'} />
+    {browseActivities && self.data?.active && <Row style={styles.wrap}>
+      <Choice label="공개 활동" active={!savedOnly} onPress={() => setSavedOnly(false)} />
+      <Choice label="저장한 프로그램" active={savedOnly} onPress={() => setSavedOnly(true)} />
+    </Row>}
+    {browseActivities && savedOnly && self.data?.active ? <>
+      {saved.isPending && <Skeleton />}
+      <ErrorText error={saved.error} retry={() => void saved.refetch()} />
+      {saved.data?.length === 0 && <Empty title="저장한 프로그램이 없어요" icon="bookmark" />}
+      {saved.data?.map((item) => <NavRow key={item.id} href={experienceHref(item.id)} title={item.title} icon="bookmark"
+        subtitle={[programStatus(item), item.notify ? '새 기수 알림 신청' : null].filter(Boolean).join(' · ')} />)}
+    </> : <>
     {interests.length > 0 && <Card>
       <T>공통 관심사 {interests.join(', ')}</T>
       <NavRow href={{ pathname: '/activities', params: { interest: '' } }} title="모든 공개 프로그램 보기" icon="compass" />
@@ -49,6 +64,7 @@ export default function ProgramCatalog({ mode = 'public' }: { mode?: 'public' | 
       <Choice label="전체" active={!format} onPress={() => setFormat(undefined)} />
       {formats.filter((entry) => entry !== 'FOLLOWUP').map((entry) => <Choice key={entry} label={formatLabel[entry]}
         active={format === entry} onPress={() => setFormat(entry)} />)}
+      <Choice label="입문 활동만" active={beginner} onPress={() => setBeginner(!beginner)} />
     </Row>
     {browseActivities && Boolean(uid) && <ActivityField label="활동으로 좁히기" value={activity} onChange={setActivity} optional />}
     {catalog.isPending && <Skeleton />}
@@ -65,6 +81,7 @@ export default function ProgramCatalog({ mode = 'public' }: { mode?: 'public' | 
       {browseActivities && <NavRow href="/activity-library" title="저장한 놀거리와 기존 활동" icon="bookmark" />}
     </Card>}
     {self.data?.active && Boolean(uid) && <WishForm key={uid} region={self.data.region ?? ''} />}
+    </>}
   </Screen>;
 }
 

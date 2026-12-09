@@ -24,7 +24,7 @@ npm run test:db
 npm run test:e2e
 ```
 
-각 명령은 홈 디렉터리 아래 별도의 임시 Supabase를 띄웁니다. 같은 명령 안에서 기능 검사 사이에 마이그레이션과 seed를 다시 적용하고, 검사 종료 시 임시 스택을 폐기합니다. DB는 61631~61633, 브라우저용 DB는 61641~61643을 사용합니다. 브라우저용 Expo는 18081에서 한 번 실행됩니다. 테스트는 작업 트리의 Git 추적 Supabase 파일과 모의 계정을 사용합니다. 새 마이그레이션이나 Edge Function 파일을 검사하려면 먼저 Git 인덱스에 추가합니다. 한 로컬 환경에서 같은 포트를 쓰는 명령은 순서대로 실행합니다.
+각 명령은 홈 디렉터리 아래 별도의 임시 Supabase를 띄웁니다. 같은 명령 안에서 기능 검사 사이에 마이그레이션과 seed를 다시 적용하고, 검사 종료 시 임시 스택을 폐기합니다. DB는 61631~61633, 브라우저용 DB는 61641~61643을 사용합니다. 브라우저용 Expo는 18081에서 한 번 실행됩니다. 테스트는 작업 트리의 Git 추적 Supabase 파일, 무시 목록에 없는 새 SQL 마이그레이션과 모의 계정을 사용합니다. 새 Edge Function 파일을 검사하려면 Git 인덱스에 추가합니다. 한 로컬 환경에서 같은 포트를 쓰는 명령은 순서대로 실행합니다.
 
 검사명을 생략하면 전체를 실행합니다. `--list`로 목록을 보거나 여러 이름을 지정할 수 있습니다.
 
@@ -34,6 +34,18 @@ npm run test:e2e -- --list
 npm run test:db -- meeting-proposals supplier-direct-meetings
 npm run test:e2e -- meeting-intents home-navigation
 ```
+
+## V9.3 활동 흐름과 데모
+
+| 확인할 동작 | 실행 | 결과 확인 |
+| --- | --- | --- |
+| 활동 중·종료 후 검색과 보호 | `npm run test:db -- program-enrollment activity-connections community-quality` | 실제 참석과 공개 동의가 충족될 때 검색되며 철회 즉시 빠집니다. 신고 자격은 유지되고 신고 검토 완료 알림은 신고자에게 한 번 전달됩니다. 합성 참석자 11개 질의의 순위, 빈 결과와 지연 시간을 확인합니다. |
+| 각자 신청·저장·공급자 운영 | `npm run test:db -- joint-enrollment supplier-direct-meetings program-enrollment` | 신청·수납·환불 상태가 독립적으로 바뀌고 시작 전·새 기수 알림이 동의한 수신자에게 한 번씩 전달되는지 확인합니다. 복제한 초안에 과거 신청자가 들어가는지도 검사합니다. |
+| 화면·알림 복귀 | `npm run test:e2e -- program-enrollment home-navigation joint-enrollment` | 심화 조건에서 로그인 복귀, 당일 출석, 활동 후 검색, 알림을 통한 화면 진입과 공동 참여 응답을 확인한 뒤 해당 검사별 `PASS`를 확인합니다. |
+| 모델과 편성 | `npm run test:ai-gateway`, `npm run test:ai:live`, `npm run test:benchmark -- community-pods` | Gateway 통과·환경별 건너뜀, 실제 모델 결과, 인원·차단·정원 위반 건수와 평균·최저·그룹 간 편차를 각각 봅니다. DB 검사와 편성 벤치마크는 순서대로 실행합니다. |
+| 데모 중복과 종료 | `npm test`, `npm run demo -- --ai`, `npm run demo:status` | 단위 검사에서 정상·오래된·비정상 종료 잠금을 확인합니다. 데모 시작 후 두 번째 실행은 거부되고, 먼저 실행한 터미널에서 `Ctrl+C` 후 상태가 중지로 바뀌면 다시 실행합니다. 기존 초기 데이터 수와 DB 시각이 유지되는지 비교합니다. |
+
+[검증 결과와 한계](V9.3_REPORT.md) · [가상 계정 직접 체험](SCENARIOS.md#v93-직접-체험)
 
 ## V9.2 소그룹과 공동체 품질
 

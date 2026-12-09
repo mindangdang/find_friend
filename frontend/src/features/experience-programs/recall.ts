@@ -7,7 +7,9 @@ const prohibited = /얼굴|생김새|외모|키가|몸무게|체중|전화번호
 const ageBand = /(20|30|40|50|60|70|80|90|100|110)\s*대(?:\s*(초반|중반|후반))?/u;
 const exactAge = /\b(1[89]|[2-9]\d|1[01]\d|120)\s*(?:살|세)/u;
 const podWords = /같은\s*(?:소그룹|조)|우리\s*(?:소그룹|조)|같은\s*팀/u;
-const nicknameWords = /(?:닉네임|이름)\s*(?:이|은|는|:)?\s*["“]?([\p{L}\p{N}_]{1,24})/u;
+const nicknameWords = /(?:닉네임|이름)(?:이|은|는)?\s*[:：]?\s*["“]?([\p{L}\p{N}_]{1,24})/u;
+const simpleText = /^[\p{L}\p{N}_]{1,24}$/u;
+const plainTerms = /^[\p{L}\p{N}_]+(?:\s+[\p{L}\p{N}_]+){0,2}$/u;
 
 export function recallFromText(raw: string): RecallFilters {
   const text = raw.trim().normalize('NFKC');
@@ -20,7 +22,7 @@ export function recallFromText(raw: string): RecallFilters {
   const maximum = band && minimum !== undefined ? Number(band[1]) + (band[2] === '초반' ? 2 : band[2] === '중반' ? 6 : 9) : minimum;
   const cleaned = text.replace(ageBand, '').replace(exactAge, '').replace(podWords, '').replace(nicknameWords, '')
     .replace(/같이\s*참석|함께\s*참석|좋아하[는던]|관심\s*있[는던]|즐기[는던]|같이\s*있[었던는]+|소개에|참가자|사람|찾아\s*줘|찾기|누구|했던/gu, ' ');
-  const terms = (cleaned.match(/[\p{L}\p{N}_]{2,24}/gu) ?? [])
+  const terms = simpleText.test(cleaned) ? [cleaned] : (cleaned.match(/[\p{L}\p{N}_]{2,24}/gu) ?? [])
     .map((term) => term.replace(/(?:에서|처럼|하고|이라|이랑|에게|[을를은는이가도])$/u, '')).filter((term) => term.length >= 2);
   return recallFilters.parse({ terms: [...new Set(terms)].slice(0, 6), nickname, minAge: minimum, maxAge: maximum,
     samePod: podWords.test(text) });
@@ -29,7 +31,9 @@ export function recallFromText(raw: string): RecallFilters {
 export async function prepareRecall(raw: string) {
   const manual = recallFromText(raw);
   const origin = getLocalAiOrigin();
-  if (!origin || !raw.trim()) return { filters: manual, model: false };
+  const text = raw.trim().normalize('NFKC');
+  const explicit = text.replace(ageBand, '').replace(exactAge, '').replace(podWords, '').replace(nicknameWords, '').replace(/[\s"”]/gu, '');
+  if (!origin || !explicit || plainTerms.test(text) && !/(?:찾아|사람|기억|누구)/u.test(text)) return { filters: manual, model: false };
   const controller = new AbortController();
   const timeout = setTimeout(() => controller.abort(), 12_000);
   try {

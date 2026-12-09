@@ -24,7 +24,7 @@ export const programCard = z.object({
   status: z.enum(['DRAFT', 'RECRUITING', 'CLOSED', 'COMPLETED', 'CANCELLED']),
   format: z.enum(formats), admission: z.enum(admissions), partnerName: optionalText, partnerId: programId.nullable(),
   partnerKind: z.enum(['FACILITY', 'HOST']).nullish(), nextStartsAt: optionalText.optional(),
-  activity: z.string(), region: z.string(), price: z.number(), fixture: z.boolean(),
+  activity: z.string(), region: z.string(), beginner: z.boolean().optional(), price: z.number(), fixture: z.boolean(),
   opensAt: z.string(), closesAt: z.string(), startsAt: optionalText, available: z.boolean(),
 });
 export const person = z.object({ id: programId, nickname: z.string(), selected: z.boolean(), mutual: z.boolean() });
@@ -37,7 +37,8 @@ export const programDetail = programCard.extend({
     state, payment, preview: z.boolean(), agreed: z.boolean().nullable(), holdUntil: optionalText, dependency: z.boolean().nullable(),
   }).nullable(),
   sessions: z.array(z.object({
-    id: programId, startsAt: z.string(), endsAt: z.string(), agenda: z.string(), attendance: attendance.nullable(), ended: z.boolean(), checkInOpen: z.boolean(),
+    id: programId, startsAt: z.string(), endsAt: z.string(), agenda: z.string(), attendance: attendance.nullable(), ended: z.boolean(),
+    started: z.boolean().optional(), checkInOpen: z.boolean(),
   })),
   people: z.array(person.extend({ photo: optionalText, bio: optionalText })),
 });

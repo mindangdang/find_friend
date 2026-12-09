@@ -86,6 +86,7 @@ async function runProgramEnrollment({ browser, apiPort, button, heading, text, v
     await visitor.goBack();
     await button(visitor, '체험 신청하기').click();
     await visible(heading(visitor, '참가 확정'));
+    await button(visitor, '프로필 공개 설정').click();
     await button(visitor, '이 프로그램에 내 프로필 공개').click();
     await visible(button(visitor, '내 프로필 공개 철회'));
     await button(visitor, '참가자 간 사전 선택').click();
@@ -109,39 +110,53 @@ async function runProgramEnrollment({ browser, apiPort, button, heading, text, v
     await button(admin, '모집 마감').click();
     await button(admin, '운영 변경 확정').click();
     await visible(button(admin, '운영 완료'));
-    db('browser-clock', trial.endsAt);
+    db('browser-clock', trial.startsAt);
     await button(admin, '지우 참석 확인').click();
     await visible(button(admin, '지우 참석 확인 철회'));
     await button(admin, '김서윤 참석 확인').click();
     await visible(button(admin, '김서윤 참석 확인 철회'));
     await shot(admin, '03-host-attendance-desktop');
-    await open(visitor, route, text(visitor, '진행자 참석 확인'));
-    await visitor.getByRole('link', { name: '체험 후 선택과 만족도', exact: false }).click();
+    await open(visitor, route, button(visitor, '지금 함께하는 사람 찾기'));
+    await button(visitor, '지금 함께하는 사람 찾기').click();
+    await visible(heading(visitor, '지금 함께하는 회차'));
+    await button(visitor, '활동 중 행동 신고').click();
+    await visible(button(visitor, '김서윤'));
+    assert.equal(await button(visitor, '다시 만나고 싶어요').count(), 0);
+    await shot(visitor, '04-live-safety-mobile-light');
+
+    db('browser-clock', trial.endsAt);
+    await open(visitor, route, button(visitor, '그때 만났던 사람 찾기'));
+    await button(visitor, '그때 만났던 사람 찾기').click();
+    await visible(heading(visitor, '활동 마무리'));
+    await button(visitor, '다음엔 이거 같이 해볼까요?').click();
     await visible(heading(visitor, '다시 함께하고 싶은 사람'));
     await button(visitor, '선호 응답 건너뛰기').click();
     await visible(text(visitor, '선호 응답 없이 계속할 수 있어요.'));
-    await shot(visitor, '04-optional-follow-up-mobile-light');
+    await shot(visitor, '05-optional-follow-up-mobile-light');
 
     const after = '/experience-session/' + trial.slotId;
-    await open(peer, after, heading(peer, '다시 함께하고 싶은 사람'));
+    await open(peer, after, heading(peer, '활동 마무리'));
+    await button(peer, '그때 만났던 사람 찾기').click();
+    await button(peer, '다음엔 이거 같이 해볼까요?').click();
     for (const [page, name] of [[visitor, '김서윤'], [peer, '지우']]) {
-      await button(page, '참가자 다시 찾기').click();
       await button(page, '이 회차 검색 공개 켜기').click();
       await visible(button(page, '이 회차 검색 공개 끄기'));
       await field(page, '기억나는 공개 정보').fill('닉네임 ' + name);
     }
     await button(visitor, '공동 참석자 검색').click();
+    await button(visitor, '김서윤 공개 프로필').click();
     await button(visitor, '다시 만나고 싶어요').click();
     await visible(button(visitor, '내 관심 철회'));
-    assert.equal(await text(visitor, '서로 다시 만나고 싶어요').count(), 0);
+    assert.equal(await text(visitor, '서로 다시 만나고 싶어 해요').count(), 0);
     await button(peer, '공동 참석자 검색').click();
+    await button(peer, '지우 공개 프로필').click();
     await button(peer, '다시 만나고 싶어요').click();
-    await visible(text(peer, '서로 다시 만나고 싶어요'));
-    await visible(peer.getByRole('link', { name: '지우님과 다음 활동 찾기' }));
+    await visible(text(peer, '서로 다시 만나고 싶어 해요'));
+    await visible(peer.getByRole('link', { name: /활동 같이할래요/ }));
     await button(peer, '이 회차 검색 공개 끄기').click();
     await visible(button(peer, '이 회차 검색 공개 켜기'));
-    await text(peer, '서로 다시 만나고 싶어요').waitFor({ state: 'hidden' });
-    await button(peer, '활동 평가하기').click();
+    await text(peer, '서로 다시 만나고 싶어 해요').waitFor({ state: 'hidden' });
+    await button(peer, '오늘 활동은 어땠나요?').click();
     for (const label of ['활동 자체의 재미', '새 참가자에 대한 배려', '자연스러운 교류', '운영자의 진행', '다시 참여할 의향']) {
       await button(peer, label + ' 4점').click();
     }
@@ -149,7 +164,8 @@ async function runProgramEnrollment({ browser, apiPort, button, heading, text, v
     await visible(text(peer, '평가를 저장했어요.'));
     await open(peer, route, heading(peer, '참석자가 말하는 활동'));
     await visible(text(peer, '참석자 평가를 모으고 있어요.'));
-    await open(peer, after, heading(peer, '다시 함께하고 싶은 사람'));
+    await open(peer, after, heading(peer, '활동 마무리'));
+    await button(peer, '다음엔 이거 같이 해볼까요?').click();
     await button(visitor, '김서윤 선택').click();
     await button(peer, '지우 선택').click();
     await visible(text(peer, '서로 선택'));

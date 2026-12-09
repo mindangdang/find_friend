@@ -63,7 +63,7 @@ export function WishForm({ region: initial, suggestedActivity = '' }: { region: 
   };
   return <Card>
     <T type="h3" accessibilityRole="header">하고 싶은 활동이 있나요?</T>
-    {!shown ? <Button label="희망 활동 남기기" variant="secondary" icon="plus" onPress={() => setShown(true)} /> : <>
+    {!shown ? <Button label="하고 싶은 활동 알려주기" variant="secondary" icon="plus" onPress={() => setShown(true)} /> : <>
       <T type="small">희망 조건을 60일간 익명 집계해요. 실제 모집이 열리면 알림을 받을 수 있어요.</T>
       <Field label="하고 싶은 활동을 한 문장으로" value={text} onChangeText={setText} maxLength={120}
         placeholder="예: 주말 오전 마포구 테니스 입문, 3만원까지" />

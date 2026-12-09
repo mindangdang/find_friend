@@ -91,7 +91,7 @@ if (mode === 'browser-setup') {
     const program = create(label, activity, 0, hours - 4, undefined, 6, 'C', { description: '개발용 예시. ' + agenda });
     ops(slot(program, hours, agenda), 'ops_publish');
   }
-  console.log(JSON.stringify({ id: trial.id, title, endsAt: timestamp(14), slotId: trial.sessions[0].id,
+  console.log(JSON.stringify({ id: trial.id, title, startsAt: timestamp(12), endsAt: timestamp(14), slotId: trial.sessions[0].id,
     season: { opensAt: timestamp(13), closesAt: timestamp(32), from: timestamp(34), to: timestamp(104),
       slots: [[timestamp(48), timestamp(49)], [timestamp(96), timestamp(97)]] } }));
   process.exit(0);
@@ -112,6 +112,20 @@ try {
   assert.equal(join(1, first).membership.state, 'CONFIRMED');
   assert.equal(join(1, first).membership.state, 'CONFIRMED');
   assert.equal(join(2, first).membership.state, 'CONFIRMED');
+  const reminders = `select count(*),count(*) filter(where user_id='${account(1)}')
+    from public.notifications where title='예정된 활동이 곧 시작돼요' and path='/experiences/${first.id}'`;
+  const deliverReminders = 'select app_private.deliver_activity_start_reminders() is null';
+  assert.deepEqual(psql(`begin;
+    delete from app_private.activity_start_reminders where session='${first.sessions[0].id}';
+    delete from public.notifications where title='예정된 활동이 곧 시작돼요' and path='/experiences/${first.id}';
+    update public.private_user_data set notifications_enabled=(user_id='${account(1)}')
+      where user_id in ('${account(1)}','${account(2)}');
+    update app_private.runtime set test_now=${literal(timestamp(-13))};
+    ${deliverReminders}; ${reminders};
+    update app_private.runtime set test_now=${literal(timestamp(-11))};
+    ${deliverReminders}; ${deliverReminders}; ${reminders};
+    rollback;`).split('\n').filter((line) => line.includes('|')), ['0|0', '1|1']);
+  error(() => psql(transaction(1, deliverReminders)), /permission denied/);
   assert.deepEqual(query(1, 'detail', first.id).people, []);
   preview(1, first.id);
   preview(2, first.id);

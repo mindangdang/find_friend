@@ -1,7 +1,8 @@
 import { useState } from 'react';
 import { SafetyForm } from '@/features/activity-connections/SafetyForm';
-import { Badge, Button, Choice, Empty, ErrorText, Field, NavRow, Row, Skeleton, T } from '@/components/ui';
-import { useCommunityQuality, useConnectionUpdate, useOperatorQuality, useRecall, useSessionConnection,
+import { Avatar } from '@/components/photos';
+import { Badge, Button, Card, Choice, Empty, ErrorText, Field, NavRow, Row, Skeleton, T } from '@/components/ui';
+import { useCommunityQuality, useConnectionUpdate, useOperatorQuality, useRecall, useSessionConnection, useSessionReportTargets,
   type RecallFilters, type Scores } from './connections-api';
 import { prepareRecall } from './recall';
 
@@ -12,24 +13,37 @@ const labels: Record<keyof Scores, string> = {
 const keys = Object.keys(labels) as (keyof Scores)[];
 const initialRatings = { fun: 0, welcome: 0, exchange: 0, host: 0, repeat: 0 };
 
-export function AfterActivity({ session }: { session: string }) {
+export function AfterActivity({ session, initial }: { session: string; initial?: 'recall' }) {
   const status = useSessionConnection(session);
-  const [mode, setMode] = useState<'recall' | 'review' | 'report'>();
+  const [mode, setMode] = useState<'recall' | 'review' | 'report' | undefined>(initial);
   const data = status.error ? undefined : status.data;
   return <>
-    <T type="h3" accessibilityRole="header">활동 마무리</T>
     <Row style={{ flexWrap: 'wrap' }}>
-      <Choice label="참가자 다시 찾기" active={mode === 'recall'} onPress={() => setMode(mode === 'recall' ? undefined : 'recall')} />
-      <Choice label={data?.review ? '내 활동 평가' : '활동 평가하기'} active={mode === 'review'}
-        onPress={() => setMode(mode === 'review' ? undefined : 'review')} />
-      {data && <Choice label="지난 활동 신고" active={mode === 'report'} onPress={() => setMode(mode === 'report' ? undefined : 'report')} />}
+      <Choice label={data?.ended ? '그때 만났던 사람 찾기' : '지금 함께하는 사람 찾기'} active={mode === 'recall'} onPress={() => setMode(mode === 'recall' ? undefined : 'recall')} />
+      {data?.ended && <Choice label={data.review ? '내 활동 평가' : '오늘 활동은 어땠나요?'} active={mode === 'review'}
+        onPress={() => setMode(mode === 'review' ? undefined : 'review')} />}
+      {data && <Choice label="활동 중 행동 신고" active={mode === 'report'} onPress={() => setMode(mode === 'report' ? undefined : 'report')} />}
     </Row>
     <ErrorText error={status.error} retry={() => void status.refetch()} />
     {mode && status.isPending && <Skeleton count={1} />}
-    {data && mode === 'recall' && <ParticipantRecall session={session} searchable={data.searchable} />}
-    {data && mode === 'review' && <QualityForm session={session} saved={data.review} />}
-    {data && mode === 'report' && <PastReport session={session} close={() => setMode(undefined)} />}
+    {data && mode === 'recall' && <ParticipantRecall session={session} searchable={data.searchable} ended={data.ended} />}
+    {data?.ended && mode === 'review' && <QualityForm session={session} saved={data.review} />}
+    {data && mode === 'report' && <SessionSafety session={session} close={() => setMode(undefined)} />}
   </>;
+}
+
+function SessionSafety({ session, close }: { session: string; close: () => void }) {
+  const targets = useSessionReportTargets(session, true);
+  const [target, setTarget] = useState<string>();
+  return <Card>
+    <T type="h3">누구의 행동을 신고하나요?</T>
+    <Row style={{ flexWrap: 'wrap' }}>
+      <Choice label="활동 운영자" active={target === 'operator'} onPress={() => setTarget('operator')} />
+      {targets.data?.map((person) => <Choice key={person.id} label={person.nickname} active={target === person.id} onPress={() => setTarget(person.id)} />)}
+    </Row>
+    <ErrorText error={targets.error} retry={() => void targets.refetch()} />
+    {target ? <PastReport key={target} session={session} peer={target === 'operator' ? undefined : target} close={close} /> : null}
+  </Card>;
 }
 
 function PastReport({ session, peer, close }: { session: string; peer?: string; close: () => void }) {
@@ -42,12 +56,13 @@ function PastReport({ session, peer, close }: { session: string; peer?: string; 
   </>;
 }
 
-function ParticipantRecall({ session, searchable }: { session: string; searchable: boolean }) {
+function ParticipantRecall({ session, searchable, ended }: { session: string; searchable: boolean; ended: boolean }) {
   const [text, setText] = useState('');
   const [filters, setFilters] = useState<RecallFilters>();
   const [message, setMessage] = useState('');
   const [parsing, setParsing] = useState(false);
   const [report, setReport] = useState<string>();
+  const [expanded, setExpanded] = useState<string>();
   const read = useRecall(session, filters);
   const write = useConnectionUpdate();
   const search = async () => {
@@ -79,21 +94,28 @@ function ParticipantRecall({ session, searchable }: { session: string; searchabl
     {message && <T accessibilityLiveRegion="polite">{message}</T>}
     <ErrorText error={read.error ?? write.error} />
     {filters && !read.error && read.data?.length === 0 && <Empty title="일치하는 공동 참석자가 없어요" icon="users" />}
-    {!read.error && read.data?.map((person) => <Row key={person.id} style={{ flexWrap: 'wrap', alignItems: 'flex-start' }}>
-      <T type="h3">{person.nickname}{person.age !== null ? ' · ' + person.age + '세' : ''}</T>
-      {person.samePod && <Badge>같은 소그룹</Badge>}
+    {!read.error && read.data?.map((person) => <Card key={person.id}>
+      <Row><Avatar path={person.photo} name={person.nickname} size={44} />
+        <Choice label={person.nickname + (person.age !== null ? ' · ' + person.age + '세' : '')}
+          accessibilityLabel={person.nickname + ' 공개 프로필'} active={expanded === person.id} icon={expanded === person.id ? 'chevron-up' : 'chevron-down'}
+          onPress={() => setExpanded(expanded === person.id ? undefined : person.id)} />
+      </Row>
+      <T type="small">{person.matches.length ? person.matches.join(' · ') : '같은 회차에 참석'}</T>
+      {expanded === person.id && <>
       {person.interests.length > 0 && <T type="small">{person.interests.join(' · ')}</T>}
       {person.bio ? <T>{person.bio}</T> : null}
-      {person.mutual && <Badge tone="success">서로 다시 만나고 싶어요</Badge>}
+      {person.mutual && <Badge tone="success">서로 다시 만나고 싶어 해요</Badge>}
+      {ended &&
       <Button label={person.selected ? '내 관심 철회' : '다시 만나고 싶어요'} variant="secondary" compact
         disabled={!searchable && !person.selected} busy={write.isPending}
-        onPress={() => write.mutate({ action: 'interest', body: { session, peer: person.id, enabled: !person.selected } })} />
+        onPress={() => write.mutate({ action: 'interest', body: { session, peer: person.id, enabled: !person.selected } })} />}
       <Button label="참가자 신고" variant="ghost" compact onPress={() => setReport(person.id)} />
       {report === person.id && <PastReport session={session} peer={person.id} close={() => setReport(undefined)} />}
-      {person.mutual && <NavRow title={person.nickname + '님과 다음 활동 찾기'} icon="calendar"
+      {person.mutual && <NavRow title="활동 같이할래요?" icon="calendar"
         href={{ pathname: '/joint-experience', params: { peer: person.id, scope: 'recall', scopeId: session } }} />}
-    </Row>)}
-    {searchable && <T type="small">내 관심은 서로 선택했을 때만 보여요. 회차마다 세 명까지 선택할 수 있어요.</T>}
+      </>}
+    </Card>)}
+    {ended && searchable && <T type="small">내 관심은 서로 선택했을 때만 보여요. 회차마다 세 명까지 선택할 수 있어요.</T>}
   </>;
 }
 

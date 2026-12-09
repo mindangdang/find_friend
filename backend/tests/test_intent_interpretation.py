@@ -22,6 +22,8 @@ from app.main import create_app
 PATH = "/api/v1/ai/intents/interpret"
 CATALOG_PATH = "/rest/v1/rpc/intent_catalog"
 COMPLETION_PATH = "/v1/chat/completions"
+COPY_PATH = "/api/v1/ai/programs/draft"
+COPY_PERMISSION = "/rest/v1/rpc/can_draft_experience"
 TEXT = "이번 주말에 성수에서 카공하고 저녁 먹을 친구 구하고 싶어."
 
 pytestmark = pytest.mark.anyio
@@ -36,6 +38,7 @@ class IntentStub(ModelStub):
     def __init__(self) -> None:
         super().__init__()
         self.catalog_status = 200
+        self.can_draft = True
         self.generated: str | dict = {
             "activities": [
                 {"id": "cafe-study", "label": "카공"},
@@ -56,6 +59,10 @@ class IntentStub(ModelStub):
         self.release = asyncio.Event()
 
     async def respond(self, request: httpx.Request) -> httpx.Response:
+        if request.url.path == COPY_PERMISSION:
+            self.calls.append(COPY_PERMISSION)
+            assert request.headers["Authorization"] == HEADERS["Authorization"]
+            return httpx.Response(200, json=self.can_draft)
         if request.url.path == CATALOG_PATH:
             self.calls.append(CATALOG_PATH)
             assert request.headers["Authorization"] == HEADERS["Authorization"]
@@ -387,9 +394,42 @@ async def test_unverified_time_and_unsupported_method_are_withheld() -> None:
 
 class LiveIntentTransport(LiveModelTransport):
     async def handle_async_request(self, request: httpx.Request) -> httpx.Response:
-        if request.url.path == CATALOG_PATH:
+        if request.url.path in (CATALOG_PATH, COPY_PERMISSION):
             return await IntentStub().respond(request)
         return await super().handle_async_request(request)
+
+
+async def test_program_copy_applies_only_authorized_and_redacted_input() -> None:
+    upstream = IntentStub()
+    facts = [
+        "두 명씩 기본 동작을 연습합니다.",
+        "실내 운동화를 준비해 주세요.",
+        "연락처 sample@example.test",
+        "성과 보장",
+    ]
+    upstream.generated = {"description": [7, 0, 0, 1, 2, 3], "requirements": [1]}
+    async with gateway_client(app_for(upstream)) as client:
+        response = await client.post(COPY_PATH, headers=HEADERS, json={"facts": facts})
+        upstream.can_draft = False
+        denied = await client.post(COPY_PATH, headers=HEADERS, json={"facts": facts})
+    assert response.status_code == 200
+    assert response.headers["cache-control"] == "no-store"
+    assert response.json() == {"description": facts[0], "requirements": facts[1]}
+    assert "sample@example.test" not in json.dumps(upstream.llm_request)
+    assert "성과 보장" not in json.dumps(upstream.llm_request, ensure_ascii=False)
+    assert denied.status_code == 403
+    assert upstream.calls.count(COMPLETION_PATH) == 1
+
+
+@pytest.mark.live
+@requires_live_model
+async def test_live_program_copy_uses_operator_facts() -> None:
+    facts = ["두 명씩 기본 동작을 연습합니다.", "실내 운동화를 준비해 주세요."]
+    app = create_app(live_settings(), transport=LiveIntentTransport())
+    async with gateway_client(app) as client:
+        response = await client.post(COPY_PATH, headers=HEADERS, json={"facts": facts})
+    assert response.status_code == 200
+    assert response.json() == {"description": facts[0], "requirements": facts[1]}
 
 
 @pytest.mark.live

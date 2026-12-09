@@ -1,6 +1,7 @@
 import { useMutation, useQuery } from '@tanstack/react-query';
 import { z } from 'zod';
-import { Badge, Button, ErrorText, Row, T } from '@/components/ui';
+import { StyleSheet, View, type DimensionValue } from 'react-native';
+import { Button, ErrorText, Row, T, useColors } from '@/components/ui';
 import { rpcOutput } from '@/infrastructure/supabase/rpc';
 import { queryClient, supabase, useApp } from '@/lib/api';
 
@@ -43,15 +44,35 @@ export const compositionShape = {
 };
 
 export function CompositionSummary({ ageDistribution, genderDistribution }: z.infer<z.ZodObject<typeof compositionShape>>) {
-  if (!ageDistribution && !genderDistribution) return <T type="small">구성 집계는 동의 인원이 충분할 때 표시돼요.</T>;
+  const colors = useColors();
+  if (!ageDistribution?.length && !genderDistribution?.length) return <T type="small">구성 집계는 동의 인원이 충분할 때 표시돼요.</T>;
   return <>
-    {([['성별', genderDistribution], ['연령대', ageDistribution]] as const).map(([label, values]) => values && <Row key={label} style={{ flexWrap: 'wrap', gap: 5 }}>
-      <T type="small" style={{ minWidth: 40, fontWeight: '700' }}>{label}</T>
-      {values.map((range) => <Badge key={range}>{range}</Badge>)}
-    </Row>)}
+    {([['성별', genderDistribution], ['연령대', ageDistribution]] as const).map(([label, values]) => values?.length ? <View key={label} style={composition.rows}>
+      <T type="small" style={composition.label}>{label}</T>
+      {values.map((range) => {
+        const match = /^(.*?)\s+(25% 미만|25–50%|50–75%|75% 이상)$/u.exec(range);
+        if (!match) return <T key={range} type="small">{range}</T>;
+        const [lower, upper] = bounds[match[2] as keyof typeof bounds];
+        return <View key={range} style={composition.rows}>
+          <Row style={composition.value}><T type="caption">{match[1]}</T><T type="caption">{match[2]}</T></Row>
+          <View aria-hidden style={[composition.track, { backgroundColor: colors.surfaceSubtle }]}>
+            <View style={[composition.fill, { width: upper, backgroundColor: colors.selection, borderRightWidth: 1, borderColor: colors.borderStrong }]} />
+            <View style={[composition.fill, { width: lower, backgroundColor: colors.actionPrimary }]} />
+          </View>
+        </View>;
+      })}
+    </View> : null)}
     <T type="caption">구성 집계에 동의한 참가자 기준</T>
   </>;
 }
+
+const bounds = {
+  '25% 미만': ['0%', '25%'], '25–50%': ['25%', '50%'], '50–75%': ['50%', '75%'], '75% 이상': ['75%', '100%'],
+} satisfies Record<string, [DimensionValue, DimensionValue]>;
+const composition = StyleSheet.create({
+  rows: { gap: 4 }, label: { fontWeight: '700' }, value: { justifyContent: 'space-between' },
+  track: { height: 7, overflow: 'hidden', borderRadius: 4 }, fill: { position: 'absolute', top: 0, bottom: 0, left: 0 },
+});
 
 const summaryShape = z.object({
   ...compositionShape,

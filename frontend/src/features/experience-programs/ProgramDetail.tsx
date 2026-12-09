@@ -12,7 +12,7 @@ import { DiscoveryPreview } from '@/features/people-discovery/DiscoveryPreview';
 import { peopleHref } from '@/features/people-discovery/api';
 import { useApp, useData } from '@/lib/api';
 import { observeProgramDetail } from '@/lib/product-observation';
-import { useProgramCommand, useProgramDetails, useProgramSummary, type ProgramCommand } from './api';
+import { useProgramCommand, useProgramDetails, useProgramSummary, useSavedPrograms, useSaveProgram, type ProgramCommand } from './api';
 import { admissionLabel, formatLabel, memberLabel, money, paymentLabel, programId, sessionTime, type ProgramDetail as Detail } from './contract';
 import { CommunityPreview } from './ExperienceConnections';
 import { ProgramPhoto, programStatus } from './ProgramCard';
@@ -36,6 +36,8 @@ function Details({ program, active, shared }: { program: Detail; active: boolean
   const mobile = useWindowDimensions().width < 700;
   const [cancel, setCancel] = useState(false);
   const [beforeChoice, setBeforeChoice] = useState(false);
+  const [profileSettings, setProfileSettings] = useState(false);
+  const [podOpen, setPodOpen] = useState(false);
   const [notice, setNotice] = useState('');
   const m = program.membership;
   const summary = useProgramSummary(program.id, true);
@@ -43,6 +45,9 @@ function Details({ program, active, shared }: { program: Detail; active: boolean
   const local = useActivityListContext([program.id], []).data?.[0];
   const observed = useRef(false);
   const publicLink = !program.source && program.admission !== 'INVITE';
+  const savedList = useSavedPrograms(active && publicLink);
+  const save = useSaveProgram();
+  const saved = savedList.data?.find(({ id }) => id === program.id);
   useEffect(() => {
     if (!publicLink || observed.current) return;
     observed.current = true;
@@ -58,7 +63,7 @@ function Details({ program, active, shared }: { program: Detail; active: boolean
   const mayApply = program.available && !refundPending && (!m || ['CANCELLED', 'EXPIRED', 'WAITING_TERMS', 'REJECTED'].includes(m.state));
   const mayAccept = ['AFTER_TRIAL', 'INVITE'].includes(program.admission) && program.status === 'RECRUITING'
     && !refundPending && Boolean(m && (m.state === 'OFFERED' || m.state === 'WAITING_TERMS'));
-  const main = !active && program.available
+  const enrollment = !active && program.available
     ? <Button label="로그인하고 신청하기" icon="arrow-right" onPress={() => router.push({ pathname: '/onboarding',
       params: { experience: program.id, source: shared ? 'share' : undefined } })} />
     : active && !program.source && program.admission !== 'INVITE' && mayApply
@@ -68,6 +73,17 @@ function Details({ program, active, shared }: { program: Detail; active: boolean
         busy={change.isPending} onPress={() => action('accept')} /> : undefined;
 
   const nextStart = program.nextStartsAt ?? program.startsAt;
+  const current = program.sessions.find((slot) => !slot.ended && slot.checkInOpen);
+  const dayPlan = m?.state === 'CONFIRMED' ? current : undefined;
+  const latest = program.sessions.filter((slot) => slot.ended && slot.attendance === 'HOST').at(-1);
+  const mayCheckIn = dayPlan && !dayPlan.attendance;
+  const live = dayPlan?.started && dayPlan.attendance === 'HOST' ? dayPlan : undefined;
+  const main = enrollment ?? (mayCheckIn ? <Button label="도착했어요" icon="map-pin" busy={change.isPending}
+    onPress={() => change.mutate({ action: 'self_attendance', body: { id: dayPlan.id } })} />
+    : live ? <Button label="지금 함께하는 사람 찾기" icon="search" onPress={() => router.push(sessionHref(live.id, 'live'))} />
+    : latest ? <Button label="그때 만났던 사람 찾기" icon="search" onPress={() => router.push(sessionHref(latest.id, 'recall'))} />
+    : active && m?.state === 'CONFIRMED' ? <Button label={podOpen ? '조 안내 접기' : '미리 인사 나누기'} icon="message-circle"
+      onPress={() => setPodOpen(!podOpen)} /> : undefined);
 
   async function share() {
     const path = '/experiences/' + program.id + '?source=share';
@@ -95,7 +111,8 @@ function Details({ program, active, shared }: { program: Detail; active: boolean
     { label: '상태', text: m ? memberLabel[m.state] : programStatus(program), icon: 'info' },
   ];
 
-  return <Screen back pageWidth={750} dock={mobile ? main : undefined}>
+  const dockAction = mobile && Boolean(enrollment || mayCheckIn || live || latest);
+  return <Screen back pageWidth={750} dock={dockAction ? main : undefined}>
     <View style={styles.hero}>
       <ProgramPhoto activity={program.activity} fixture={program.fixture} hero />
       <Row style={styles.wrap}>
@@ -112,31 +129,60 @@ function Details({ program, active, shared }: { program: Detail; active: boolean
           <T type="small" style={styles.factValue}>{text}</T>
         </Row>)}
       </View>
-      {!mobile && main}
+      {!dockAction && main}
+      {!enrollment && !m && !program.available && publicLink &&
+        <NavRow href="/experiences" title="다른 프로그램 둘러보기" icon="compass" />}
       {active && !m && program.available && !program.source && !['AFTER_TRIAL', 'INVITE'].includes(program.admission) &&
         <NavRow href={{ pathname: '/joint-experience', params: { cohort: program.id } }}
-          title="이 프로그램에 함께 신청" icon="users" />}
-      {publicLink && <View style={styles.share}><Button label="프로그램 공유" icon="link" variant="ghost" compact onPress={() => void share()} /></View>}
+          title="활동 같이할래요?" icon="users" />}
+      {publicLink && <Row style={[styles.wrap, styles.share]}>
+        <Button label="프로그램 공유" icon="link" variant="ghost" compact onPress={() => void share()} />
+        {active && savedList.data && <Button label={saved ? '저장 취소' : '활동 저장'} icon="bookmark" variant="ghost" compact busy={save.isPending}
+          onPress={() => save.mutate({ id: program.id, action: saved ? 'remove' : 'save' })} />}
+        {saved && <Choice label="새 기수 알림 받기" compact active={saved.notify} onPress={() => {
+          if (!save.isPending) save.mutate({ id: program.id, action: 'save', notify: !saved.notify });
+        }} />}
+      </Row>}
     </View>
     {Boolean(notice) && <T selectable accessibilityLiveRegion="polite">{notice}</T>}
-    <ErrorText error={change.error} />
+    <ErrorText error={change.error ?? save.error ?? (active && publicLink ? savedList.error : undefined)} />
+    {active && m?.state === 'CONFIRMED' && latest && !current && <Button label={podOpen ? '조 안내 접기' : '다음 일정 조 확인'}
+      variant="secondary" compact onPress={() => setPodOpen(!podOpen)} />}
+    {dayPlan && <Section>
+      <Heading title="오늘 일정" />
+      <T>{sessionTime(dayPlan.startsAt)} · {program.venue}</T>
+      <T>{program.requirements}</T>
+      {program.announcement ? <T>{program.announcement}</T> : null}
+      {dayPlan.attendance === 'SELF' && <T>도착을 알렸어요. 운영자의 참석 확인을 기다리고 있어요.</T>}
+      {dayPlan.attendance !== 'HOST' && <T type="small">운영자가 참석을 확인하면 지금 함께하는 사람을 찾을 수 있어요.</T>}
+      <T type="small">늦거나 참석이 어려우면 운영 공지와 아래 참가 취소 조건을 확인해 주세요.</T>
+      {!program.fixture && <Button label="지도에서 장소 보기" icon="map-pin" variant="secondary" compact
+        onPress={() => void Linking.openURL('https://www.google.com/maps/search/?api=1&query=' + encodeURIComponent(program.region + ' ' + program.venue))
+          .catch(() => setNotice('지도를 열지 못했어요. 위의 장소 이름을 확인해 주세요.'))} />}
+      {active && <ProgramReport cohort={program.id} />}
+    </Section>}
+    {active && m?.state === 'CONFIRMED' && (podOpen || current) && <Section><SocialPod cohort={program.id} /></Section>}
     {m && <Section>
       <Heading title={memberLabel[m.state]} />
       {m.payment !== 'NONE' && <T>{program.fixture ? '모의 ' : ''}{paymentLabel[m.payment]}</T>}
       {refundPending && <T>환불 확인이 끝나면 다시 신청할 수 있어요.</T>}
       {m.state === 'APPROVAL_PENDING' && <T>운영자가 신청을 검토하고 있어요. 승인되면 다음 단계를 알려드려요.</T>}
-      {m.state === 'REJECTED' && <NavRow href="/experiences" title="다른 프로그램 둘러보기" icon="compass" />}
+      {['REJECTED', 'CANCELLED', 'EXPIRED'].includes(m.state) &&
+        <NavRow href="/experiences" title="다른 프로그램 둘러보기" icon="compass" />}
       {m.state === 'PAYMENT_PENDING' && m.payment !== 'COLLECTED' &&
         <T>{program.paymentNotice} {m.holdUntil && '예약 기한 ' + sessionTime(m.holdUntil)}</T>}
       {m.dependency === false && <T>공동 참여 조건을 확인하고 있어요. 참여가 어려우면 다른 체험을 둘러볼 수 있어요.</T>}
-      {m.state === 'CANCELLED' && <NavRow href="/experiences" title="다른 프로그램 둘러보기" icon="compass" />}
       {m.state === 'CANCELLED' && m.payment !== 'REFUND_PENDING' && m.dependency !== null && program.kind === 'SEASON' &&
         <Button label="상대와 별개로 이 반에 신청" variant="secondary" busy={change.isPending} onPress={() => action('independent')} />}
       {m.state === 'CONFIRMED' && <>
-        <T>이 프로그램에서 내 닉네임, 사진과 소개를 다른 가입자에게 보여줄 수 있어요.</T>
+        <Button label={profileSettings ? '프로필 공개 설정 접기' : '프로필 공개 설정'} variant="ghost" compact
+          onPress={() => setProfileSettings(!profileSettings)} />
+        {profileSettings && <>
+        <T type="small">이 프로그램에서 닉네임, 사진과 소개를 다른 가입자에게 공개할 수 있어요.</T>
         <Button label={m.preview ? '내 프로필 공개 철회' : '이 프로그램에 내 프로필 공개'} variant="secondary"
           busy={change.isPending} onPress={() => action('preview', { enabled: !m.preview })} />
         {m.preview && <DiscoveryPreview id={program.id} scope="program" open={program.available} />}
+        </>}
       </>}
       {!['CANCELLED', 'EXPIRED', 'REJECTED'].includes(m.state) && (cancel ? <>
         <T>취소하면 자리를 반납합니다. 결제 확인된 금액은 환불 확인 대기로 바뀝니다.</T>
@@ -146,11 +192,11 @@ function Details({ program, active, shared }: { program: Detail; active: boolean
       </> : <Button label="참가 취소" variant="ghost" onPress={() => setCancel(true)} />)}
     </Section>}
     <Section>
-      {active && m?.state === 'CONFIRMED' && <SocialPod cohort={program.id} />}
       <ParticipantBoard scope="program" id={program.id} active={active} available={mayApply} />
       {summary.data && <>
         <T type="h3" accessibilityRole="header">참가 현황</T>
-        <T>최근 30일 활동 회원 {summary.data.active30}명 · 참가 확정 {summary.data.confirmed}명</T>
+        <T type="h3">최근 30일 실제 활동 {summary.data.active30}명</T>
+        <T>이번 기수 참가 확정 {summary.data.confirmed}명</T>
         <T type="caption" color={colors.textSecondary}>활동 회원은 최근 30일간 운영자가 참석을 확인한 현재 등록 회원이에요.</T>
         <T type="small" color={colors.textSecondary}>현재 등록 {summary.data.currentMembers}명 · 미확정 신청 {summary.data.applicants}명</T>
         <T type="small" color={colors.textSecondary}>진행자가 참석을 확인한 사람 {summary.data.attended}명 · 실제 참석 {summary.data.attendedBookings}건 / 유효 확정 예약 {summary.data.endedBookings}건</T>
@@ -158,7 +204,7 @@ function Details({ program, active, shared }: { program: Detail; active: boolean
     </Section>
     <Section>
       <CommunityPreview cohort={program.id} />
-      {active && (program.available || m?.state === 'CONFIRMED') && <ProgramReport cohort={program.id} />}
+      {active && !dayPlan && (program.available || m?.state === 'CONFIRMED') && <ProgramReport cohort={program.id} />}
       <Heading title="일정과 장소" />
       {program.sessions.length > 1 && <>
         <T>등록 일정 {program.sessions.length}회{activity?.repeat ? ' · 같은 기수에 두 번 이상 참석 ' + activity.repeat + '명' : ''}</T>
@@ -170,15 +216,15 @@ function Details({ program, active, shared }: { program: Detail; active: boolean
         <T type="h3">{sessionTime(slot.startsAt)}</T>
         <T>{slot.agenda} · {Math.round((Date.parse(slot.endsAt) - Date.parse(slot.startsAt)) / 60000)}분</T>
         {slot.attendance && <Badge tone="success">{slot.attendance === 'HOST' ? '진행자 참석 확인' : '내가 요청한 참석'}</Badge>}
-        {m?.state === 'CONFIRMED' && !slot.attendance && slot.checkInOpen &&
-          <Button label="현장 참석 확인 요청" variant="secondary" busy={change.isPending}
+        {m?.state === 'CONFIRMED' && !slot.attendance && slot.checkInOpen && slot.id !== current?.id &&
+          <Button label="도착했어요" variant="secondary" busy={change.isPending}
             onPress={() => change.mutate({ action: 'self_attendance', body: { id: slot.id } })} />}
-        {slot.attendance === 'HOST' && slot.ended && <NavRow href={{ pathname: '/experience-session/[id]', params: { id: slot.id } }}
-          title="체험 후 선택과 만족도" icon="edit-3" />}
+        {slot.attendance === 'HOST' && slot.ended && <NavRow href={sessionHref(slot.id)}
+          title="이 회차 마무리" icon="edit-3" />}
       </View>)}
     </Section>
-    {(Boolean(program.announcement) || Boolean(program.partnerIntroduction)) && <Section>
-      {Boolean(program.announcement) && <><T type="h3">운영자 공지</T><T>{program.announcement}</T></>}
+    {(Boolean(!dayPlan && program.announcement) || Boolean(program.partnerIntroduction)) && <Section>
+      {Boolean(!dayPlan && program.announcement) && <><T type="h3">운영자 공지</T><T>{program.announcement}</T></>}
       {Boolean(program.partnerIntroduction) && <><T type="h3">{program.partnerName ?? '프로그램 운영자'}</T><T>{program.partnerIntroduction}</T></>}
     </Section>}
     <Section>
@@ -206,6 +252,10 @@ function Details({ program, active, shared }: { program: Detail; active: boolean
       </View>)}
     </Section>}
   </Screen>;
+}
+
+function sessionHref(id: string, mode?: 'live' | 'recall') {
+  return { pathname: '/experience-session/[id]' as const, params: { id, mode } };
 }
 
 function Section({ children }: { children: ReactNode }) {

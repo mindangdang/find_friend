@@ -12,7 +12,7 @@
     "web": "node scripts/dev.mjs web",
     "lint": "npm run lint --workspace @dongne-friend/frontend --",
     "typecheck": "npm run typecheck --workspace @dongne-friend/frontend --",
-    "test": "npm run test:unit && node --test frontend/tests/integration/webhook.test.mjs frontend/tests/integration/native-text.test.mjs frontend/tests/integration/kakao-transit.test.mjs && node scripts/check-native-text.mjs",
+    "test": "npm run test:unit && node --test scripts/demo-lock.test.mjs frontend/tests/integration/webhook.test.mjs frontend/tests/integration/native-text.test.mjs frontend/tests/integration/kakao-transit.test.mjs && node scripts/check-native-text.mjs",
     "test:unit": "npm run test:unit --workspace @dongne-friend/frontend --",
     "test:e2e": "npm exec --yes --package=playwright@1.65.2 -- sh -c 'PLAYWRIGHT_BIN=$(command -v playwright) node scripts/test-suites.mjs e2e \"$@\"' --",
     "test:db": "node scripts/test-suites.mjs database",

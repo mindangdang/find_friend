@@ -6,8 +6,10 @@ import { queryClient, useApp } from '@/lib/api';
 
 const friends = z.array(z.object({
   id: idSchema, nickname: z.string(), lastMetAt: timeSchema, myInterest: z.boolean(), mutual: z.boolean(), canDiscover: z.boolean(),
+  photo: z.string().nullable(), activities: z.array(z.string()),
   groups: z.array(z.object({ id: idSchema, name: z.string() })),
 }));
+export type VerifiedFriend = z.infer<typeof friends>[number];
 const group = z.object({ groupId: idSchema.nullable(), myInterest: z.boolean() }).nullable();
 export function useVerifiedFriends() {
   const uid = useApp((state) => state.uid);

@@ -15,7 +15,7 @@ const demoPhotos = [
   require('@/assets/generated/person-19.webp'),
 ];
 
-export function Avatar({ path, size = 68, name }: { path: string | null | undefined; size?: number; name: string }) {
+export function Avatar({ path, size = 68, name, fillWidth = false }: { path: string | null | undefined; size?: number; name: string; fillWidth?: boolean }) {
   const colors = useColors();
   const uid = useApp((state) => state.uid);
   const isFixture = path?.startsWith('fixture:');
@@ -30,7 +30,7 @@ export function Avatar({ path, size = 68, name }: { path: string | null | undefi
     },
   });
   const source = demo ?? signed.data;
-  return <View style={[styles.avatar, { width: size, height: size, borderRadius: size / 4, backgroundColor: colors.surfaceSubtle }]}>
+  return <View style={[styles.avatar, { width: fillWidth ? '100%' : size, height: size, borderRadius: fillWidth ? 12 : size / 4, backgroundColor: colors.surfaceSubtle }]}>
     {source ? <Image source={source} style={StyleSheet.absoluteFill} contentFit="cover" cachePolicy={demo ? 'memory-disk' : 'none'}
       recyclingKey={demo ? path ?? undefined : signed.data ?? undefined} accessible accessibilityLabel={name + ' 프로필 사진'} />
       : <Icon name="user" size={Math.min(30, size / 2)} />}
