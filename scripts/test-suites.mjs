@@ -1,10 +1,11 @@
+import assert from 'node:assert/strict';
 import { execFileSync, spawn } from 'node:child_process';
 import { once } from 'node:events';
 import { copyFileSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
-import { projectRoot, runDatabase } from './local-db.mjs';
+import { applyLocalMigrations, projectRoot, runDatabase } from './local-db.mjs';
 import { stackEnvironment } from './local-env.mjs';
 import browser from '../frontend/tests/e2e/run.cjs';
 
@@ -56,19 +57,66 @@ function supabase(workdir, args) {
     'supabase', ...args, '--workdir', workdir], { stdio: ['ignore', 'ignore', 'inherit'] });
 }
 
-function prepareStack(root, ports) {
+function copyStackFiles(root, accepts) {
   for (const file of stackFiles()) {
+    if (!accepts(file)) continue;
     const source = join(projectRoot, file);
     if (!lstatSync(source, { throwIfNoEntry: false })?.isFile()) continue;
     const target = join(root, file);
     mkdirSync(dirname(target), { recursive: true });
     copyFileSync(source, target);
   }
+}
+
+const versionOf = (file) => file.match(/\/migrations\/(\d+)_/)?.[1];
+
+function prepareStack(root, ports, version = '999999999999') {
+  copyStackFiles(root, (file) => !versionOf(file) || versionOf(file) <= version);
   const config = join(root, 'infrastructure/supabase/config.toml');
   const contents = readFileSync(config, 'utf8').replace(
     /^(port\s*=\s*)5432([123])$/gm, (_, assignment, index) => assignment + ports[Number(index) - 1],
   );
   writeFileSync(config, contents);
+}
+
+async function verifyUpgrade(label, version) {
+  const ports = ['61651', '61652', '61653'];
+  const [apiPort, dbPort] = ports;
+  const root = mkdtempSync(join(homedir(), '.find-friend-upgrade-'));
+  const workdir = join(root, 'infrastructure');
+  let installed = false;
+  try {
+    prepareStack(root, ports, version);
+    runDatabase('install', { workdir });
+    installed = true;
+    runDatabase('start', { workdir });
+    const url = new URL(stackEnvironment({ workdir, apiPort, dbPort }).DB_URL);
+    assert.equal(url.port, dbPort);
+    const psql = (input) => execFileSync('psql', ['-X', '-qAt', '-v', 'ON_ERROR_STOP=1'], {
+      input, encoding: 'utf8', env: { ...env, PGHOST: url.hostname, PGPORT: url.port,
+        PGUSER: decodeURIComponent(url.username), PGPASSWORD: decodeURIComponent(url.password), PGDATABASE: url.pathname.slice(1) },
+    }).trim();
+    const friendGroups = label === 'v11';
+    const fixture = readFileSync(join(projectRoot, integration, 'friend-group-upgrade.sql'), 'utf8');
+    psql(fixture.split('-- V11 fixture follows.')[0] + (friendGroups ? fixture.split('-- V11 fixture follows.')[1] : ''));
+    const tables = ['public.profiles', 'public.groups', 'public.group_members', 'public.messages',
+      'app_private.experience_members', 'app_private.experience_finance', 'app_private.experience_attendance'];
+    if (friendGroups) tables.push('app_private.friend_group_queue', 'app_private.friend_group_activities',
+      'app_private.friend_group_ballots', 'app_private.friend_points');
+    const snapshot = () => tables.map((table) => psql(`select count(*)||':'||md5(string_agg(row,row order by row)) from
+      (select (to_jsonb(t)-array['interests','cost_note','quorum_notified','absent','peers','moderation_report','adjustment_note'])::text row from ${table} t) s;`));
+    const before = snapshot();
+    assert.ok(before.every(Boolean), 'Historical tables must contain fixture data');
+    const pending = stackFiles().filter((file) => versionOf(file) > version);
+    copyStackFiles(root, (file) => pending.includes(file));
+    assert.equal(applyLocalMigrations({ workdir }), pending.length);
+    assert.equal(applyLocalMigrations({ workdir }), 0);
+    assert.deepEqual(snapshot(), before);
+    process.stdout.write(`PASS ${label.toUpperCase()} → current, ${pending.length} migrations, ${tables.length} preserved tables, no second application\n`);
+  } finally {
+    if (installed) await supabase(workdir, ['stack', 'destroy', '--yes']);
+    rmSync(root, { recursive: true, force: true });
+  }
 }
 
 async function waitForExpo(url, web) {
@@ -159,7 +207,11 @@ async function run(kind, names, extra) {
 
 async function main() {
   const [kind, ...selection] = process.argv.slice(2);
-  if (!Object.hasOwn(configurations, kind)) throw new Error('Choose database, e2e, or benchmark.');
+  if (kind === 'upgrade') {
+    for (const [label, version] of [['v10', '202612090078'], ['v11', '202612090081']]) await verifyUpgrade(label, version);
+    return;
+  }
+  if (!Object.hasOwn(configurations, kind)) throw new Error('Choose database, e2e, benchmark, or upgrade.');
   const available = configurations[kind];
   if (selection.length === 1 && selection[0] === '--list') {
     console.log(Object.keys(available).join('\n'));

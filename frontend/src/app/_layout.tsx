@@ -45,6 +45,8 @@ function Routes() {
     <Stack.Screen name="discover-search" />
     <Stack.Screen name="onboarding" options={{ presentation: 'modal' }} />
     <Stack.Protected guard={checkingSession || Boolean(self.data?.active)} redirectTo="/onboarding">
+      <Stack.Screen name="connections" />
+      <Stack.Screen name="meetings" />
       <Stack.Screen name="activity/[id]" />
       <Stack.Screen name="activity-conversation/[id]" />
       <Stack.Screen name="activity-library" />

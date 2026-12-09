@@ -1,4 +1,5 @@
 import { useMutation, useQuery } from '@tanstack/react-query';
+import { useIsFocused } from 'expo-router';
 import { z } from 'zod';
 import { idSchema, type RpcBody } from '@/infrastructure/supabase/contracts';
 import { rpcOutput } from '@/infrastructure/supabase/rpc';
@@ -16,13 +17,14 @@ export const purposes = { friend: '동네 친구', study: '공부', hobby: '취�
 const preferences = z.object({
   minAge: z.number(), maxAge: z.number(), km: z.number(), schedule: z.array(z.enum(Object.keys(schedules) as (keyof typeof schedules)[])),
   occupation: z.enum(Object.keys(occupations) as (keyof typeof occupations)[]), purpose: z.enum(Object.keys(purposes) as (keyof typeof purposes)[]), budget: z.number(),
-  shareBasics: z.boolean(), sharePhoto: z.boolean(), receive: z.boolean(),
+  interests: z.array(z.string()).default([]), shareBasics: z.boolean(), sharePhoto: z.boolean(), receive: z.boolean(),
 });
 export type Preferences = z.infer<typeof preferences>;
 const intro = z.object({
   id: idSchema, photo: z.string().nullable(), age: z.number().nullable(),
   gender: z.string().nullable(), region: z.string().nullable(), occupation: z.enum(Object.keys(occupations) as (keyof typeof occupations)[]).nullable(), seen: z.boolean(),
 });
+export type GroupIntro = z.infer<typeof intro>;
 const group = z.object({
   state: z.enum(['IDLE', 'WAITING', 'PROPOSED', 'ACCEPTED', 'ACTIVE']),
   offer: idSchema.nullable(), room: idSchema.nullable(), expiresAt: z.string().nullable(),
@@ -34,15 +36,17 @@ const group = z.object({
 export type FriendGroup = z.infer<typeof group>;
 
 const wallet = z.object({
-  balance: z.number(), dailyCap: z.number(),
+  balance: z.number(), dailyCap: z.number(), debt: z.number(), earnedToday: z.number(),
   cost: z.object({ interest: z.number(), pair: z.number(), program: z.number(), recall: z.number() }),
   entries: z.array(z.object({ id: idSchema, delta: z.number(), reason: z.string(), at: z.string() })),
 });
 const activity = z.object({
-  id: idSchema, title: z.string(), venue: z.string(), budget: z.number(), minutes: z.number(), minimum: z.number(),
+  id: idSchema, title: z.string(), venue: z.string(), budget: z.number(), costNote: z.string(), minutes: z.number(), minimum: z.number(),
   private: z.boolean(), mine: z.boolean(), state: z.enum(['VOTING', 'CONFIRMED', 'CANCELLED']),
   chosen: z.number().nullable(), options: z.array(z.string()), votes: z.array(z.number()),
-  choices: z.array(z.number()), confirmed: z.boolean(), attended: z.boolean(),
+  choices: z.array(z.number()), confirmed: z.boolean(), attended: z.boolean(), confirmedCount: z.number(),
+  attendance: z.enum(['NONE', 'SELF', 'PEER', 'RECEIVED', 'ABSENT', 'DISPUTED']),
+  attendancePeers: z.array(z.object({ id: idSchema, name: z.string(), selected: z.boolean() })),
 });
 export type FriendActivity = z.infer<typeof activity>;
 const sharedProgram = z.object({ id: idSchema, title: z.string(), price: z.number() });
@@ -52,18 +56,29 @@ const recommendation = sharedProgram.extend({
 const provenance = z.object({ room: idSchema, confirmed: z.number(), selected: z.boolean() });
 
 function useFriendQuery<Schema extends z.ZodType>(rpc: 'friend_group' | 'friend_points' | 'friend_activity' | 'friend_program',
-  action: string, body: RpcBody, schema: Schema, enabled = true, interval?: number) {
+  action: string, body: RpcBody, schema: Schema, enabled = true, interval?: number | ((data: z.output<Schema> | undefined) => number | false)) {
   const uid = useApp((state) => state.uid);
+  const focused = useIsFocused();
   return useQuery({
-    queryKey: [uid, rpc, action, body], enabled: Boolean(uid) && enabled, refetchInterval: interval,
+    queryKey: [uid, rpc, action, body], enabled: Boolean(uid) && enabled && focused,
+    refetchInterval: (query) => focused && (typeof interval === 'function' ? interval(query.state.data) : interval ?? false),
     queryFn: () => rpcOutput(rpc, action, body, schema),
   });
 }
 
-export const useFriendGroup = (enabled = true) => useFriendQuery('friend_group', 'status', {}, group, enabled, 15_000);
-export const useFriendWallet = (enabled = true) => useFriendQuery('friend_points', 'wallet', {}, wallet, enabled, 30_000);
-export const useGroupActivities = (room: string) => useFriendQuery('friend_activity', 'list', { room }, z.array(activity), Boolean(room), 15_000);
-export const useGroupPrograms = (room: string) => useFriendQuery('friend_program', 'list', { room }, z.array(sharedProgram), Boolean(room), 15_000);
+export const useFriendGroup = (enabled = true) => useFriendQuery('friend_group', 'status', {}, group, enabled, (data) => {
+  if (data?.state === 'IDLE') return false;
+  return data?.state === 'ACTIVE' ? 60_000 : 15_000;
+});
+export const useFriendWallet = (enabled = true) => useFriendQuery('friend_points', 'wallet', {}, wallet, enabled);
+export const useGroupProgramCost = (room: string, peer: string) => useFriendQuery('friend_points', 'program_cost',
+  { id: room, peer }, z.number(), Boolean(room && peer));
+export const useGroupActivities = (room: string) => useFriendQuery('friend_activity', 'list', { room }, z.array(activity), Boolean(room),
+  (data) => data?.some((item) => item.state === 'VOTING') ? 15_000 : 45_000);
+export const useGroupActivitySignals = (room: string, enabled: boolean) => useFriendQuery('friend_activity', 'suggest', { room },
+  z.object({ interests: z.array(z.string()), purposes: z.array(z.string()), schedule: z.array(z.string()), lowBudget: z.boolean() }),
+  Boolean(room) && enabled);
+export const useGroupPrograms = (room: string) => useFriendQuery('friend_program', 'list', { room }, z.array(sharedProgram), Boolean(room), 45_000);
 export const useGroupRecommendations = (room: string) => useFriendQuery('friend_program', 'recommend', { room }, z.array(recommendation), Boolean(room));
 export const useProgramGroup = (id: string, active: boolean) => useFriendQuery('friend_program', 'rooms', { id }, z.array(provenance), active);
 export const useProgramGroupCounts = (id: string, enabled: boolean) => useFriendQuery('friend_program', 'operations', { id },
@@ -85,7 +100,7 @@ export function useFriendGroupWrite() {
 }
 
 type FriendCommand =
-  | { rpc: 'friend_activity'; action: 'propose' | 'vote' | 'confirm' | 'attend' | 'cancel'; body: RpcBody }
+  | { rpc: 'friend_activity'; action: 'propose' | 'vote' | 'confirm' | 'attend' | 'attest' | 'withdraw' | 'cancel'; body: RpcBody }
   | { rpc: 'friend_points'; action: 'interest'; body: RpcBody }
   | { rpc: 'friend_program'; action: 'share' | 'select' | 'unselect'; body: RpcBody };
 export function useFriendAction() {

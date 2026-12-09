@@ -32,7 +32,11 @@ const status = (slot) => rpc(slot, 'friend_group', 'status');
 const wallet = (slot) => rpc(slot, 'friend_points', 'wallet');
 const prepare = () => {
   assert.equal(status(1).state, 'IDLE');
-  assert.equal(rpc(1, 'friend_group', 'join', profile).state, 'WAITING');
+  const interest = run('select min(id) from public.interests;');
+  rejected(1, 'friend_group', 'join', { ...profile, interests: ['unknown'] }, '관심사');
+  const joined = rpc(1, 'friend_group', 'join', { ...profile, interests: [interest, interest] });
+  assert.equal(joined.state, 'WAITING');
+  assert.deepEqual(joined.prefs.interests, [interest]);
   for (const slot of [2, 3, 4]) rpc(slot, 'friend_group', 'join', { ...profile, shareBasics: slot === 2 });
   assert.equal(rpc(1, 'friend_group', 'refresh').state, 'PROPOSED');
   return status(1).offer;
@@ -49,7 +53,17 @@ if (mode === 'benchmark') {
   const dataset = readFileSync(new URL('friend-group-benchmark.sql', import.meta.url), 'utf8');
   const sizes = process.argv[3] ? process.argv.slice(3).map(Number) : [10, 30, 100, 500, 1000];
   assert.ok(sizes.every((size) => Number.isInteger(size) && size >= 10 && size <= 5000));
-  for (const size of sizes) console.log(run('begin;\n' + dataset.replaceAll(':pool_size', String(size)) + '\nrollback;'));
+  const ref = process.env.DONGNE_MATCH_BASE_REF;
+  const definitions = ref ? execFileSync('git', ['show', `${ref}:infrastructure/supabase/migrations/202612090079_friend_group_matching.sql`],
+    { cwd: projectRoot, encoding: 'utf8' }) : '';
+  const baseline = definitions.match(/create function app_private\.friend_match_batch\(\)[\s\S]+?\nend \$\$;/)?.[0];
+  if (ref) assert.ok(baseline, 'Historical matching function is missing');
+  const fixtures = [...sizes.map((size) => ({ size, sparse: false })), { size: 30, sparse: true }];
+  for (const { size, sparse } of fixtures) {
+    const sql = dataset.replaceAll(':pool_size', String(size)).replaceAll(':sparse', String(sparse));
+    if (baseline) console.log('V11', run('begin;\n' + baseline.replace('create function', 'create or replace function') + '\n' + sql + '\nrollback;'));
+    console.log('current', run('begin;\n' + sql + '\nrollback;'));
+  }
 } else if (mode === 'browser-setup') {
   const offer = prepare();
   for (const slot of [2, 3, 4]) rpc(slot, 'friend_group', 'accept', { id: offer });
@@ -90,28 +104,55 @@ if (mode === 'benchmark') {
   const starts = run("select to_char(app_private.clock()+interval '4 days','YYYY-MM-DD\"T\"HH24:MI:SSOF');");
   const proposal = { room, id: '93000000-0000-4000-8000-000000000001', title: '한강 산책',
     venue: '공원 앞', budget: 0, minutes: 60, minimum: 2, options: [starts] };
-  rejected(1, 'friend_activity', 'propose', { ...proposal, peer: uid(2) }, '포인트가 부족해요');
-  assert.deepEqual(rpc(1, 'friend_activity', 'list', { room }), []);
+  rejected(1, 'friend_activity', 'propose', { ...proposal, peer: uid(3) }, '서로 관심을 확인한');
+  assert.equal(rpc(1, 'friend_points', 'program_cost', ownerBody), 0);
+  assert.equal(rpc(1, 'friend_points', 'program_cost', { ...ownerBody, peer: uid(3) }), 5);
+  rejected(1, 'friend_points', 'program_cost', { ...ownerBody, id: uid(4) }, '함께할 수 있는 상대');
+  assert.ok(Array.isArray(rpc(1, 'friend_activity', 'suggest', { room }).interests));
   const message = rpc(1, 'app_command', 'send_message', { groupId: room, text: '주말에 산책할 사람 있나요?' });
   rpc(1, 'app_command', 'send_message', { groupId: room, text: '주말에 산책할 사람 있나요?' });
   assert.equal(wallet(1).balance, 10);
-  rpc(2, 'app_command', 'send_message', { groupId: room, text: '좋아요, 저도 참여할게요!', replyId: message.id });
+  rpc(2, 'app_command', 'send_message', { groupId: room, text: '응.', replyId: message.id });
+  rpc(2, 'app_command', 'send_message', { groupId: room, text: '👍', replyId: message.id });
   assert.equal(wallet(2).entries.filter((entry) => entry.reason === 'reply').length, 1);
+  const reward = wallet(2).entries.find((entry) => entry.reason === 'reply');
+  const report = run(`insert into public.reports(reporter,target_user,reason,created_at)
+    values('${uid(1)}','${uid(2)}','isolated test evidence',app_private.clock()) returning id;`);
+  const adjustment = { id: reward.id, report, note: '검토한 신고에 따른 보상 회수' };
+  rejected(30, 'friend_points', 'revoke_reward', adjustment, '위반 확인 기록');
+  run(`update public.reports set status='RESOLVED' where id='${report}';`);
+  const beforeAdjustment = wallet(2).balance;
+  assert.equal(rpc(30, 'friend_points', 'revoke_reward', adjustment), true);
+  assert.equal(rpc(30, 'friend_points', 'revoke_reward', adjustment), true);
+  assert.equal(wallet(2).balance, beforeAdjustment - 1);
+  assert.equal(run(`select count(*) from app_private.friend_points where reversed='${reward.id}' and moderation_report='${report}';`), '1');
   const activity = { room, id: proposal.id };
-  rpc(1, 'friend_activity', 'propose', proposal);
+  rpc(1, 'friend_activity', 'propose', { ...proposal, costNote: '음료 각자 결제' });
   rpc(1, 'friend_activity', 'vote', { ...activity, choices: [1] });
   rejected(1, 'friend_activity', 'confirm', { ...activity, option: 1 }, '최소 인원');
-  rpc(2, 'friend_activity', 'vote', { ...activity, choices: [1] });
-  rpc(2, 'friend_activity', 'vote', { ...activity, choices: [1] });
+  const vote = as(2, select('friend_activity', 'vote', { ...activity, choices: [1] }));
+  const votes = await Promise.all([concurrently(vote), concurrently(vote)]);
+  assert.ok(votes.every((result) => !result.error && result.output === 'true'));
+  assert.equal(run(`select quorum_notified from app_private.friend_group_activities where id='${proposal.id}';`), 't');
   assert.equal(wallet(2).entries.filter((entry) => entry.reason === 'vote').length, 1);
   rpc(1, 'friend_activity', 'confirm', { ...activity, option: 1 });
   assert.equal(rpc(2, 'friend_activity', 'list', { room })[0].confirmed, true);
   assert.equal(rpc(3, 'friend_activity', 'list', { room })[0].confirmed, false);
+  assert.equal(rpc(3, 'friend_activity', 'list', { room })[0].costNote, '음료 각자 결제');
+  rejected(1, 'friend_activity', 'attend', activity, '현재 활동 상태');
+  rpc(2, 'friend_activity', 'withdraw', activity);
+  assert.equal(rpc(1, 'friend_activity', 'list', { room })[0].state, 'VOTING');
+  assert.deepEqual(rpc(1, 'friend_activity', 'list', { room })[0].choices, [1]);
+  assert.deepEqual(rpc(2, 'friend_activity', 'list', { room })[0].choices, []);
+  rpc(2, 'friend_activity', 'vote', { ...activity, choices: [1] });
+  rpc(1, 'friend_activity', 'confirm', { ...activity, option: 1 });
+  assert.equal(wallet(2).entries.filter((entry) => entry.reason === 'confirmed').length, 1);
   const pair = { ...proposal, id: '93000000-0000-4000-8000-000000000002', peer: uid(2) };
   const balance = wallet(1).balance;
   rpc(1, 'friend_activity', 'propose', pair);
   rpc(1, 'friend_activity', 'propose', pair);
-  assert.equal(wallet(1).balance, balance - 10);
+  assert.equal(wallet(1).balance, balance);
+  assert.ok(!wallet(1).entries.some((entry) => entry.reason === 'pair'));
   assert.ok(rpc(2, 'friend_activity', 'list', { room }).some((entry) => entry.id === pair.id));
   assert.ok(!rpc(3, 'friend_activity', 'list', { room }).some((entry) => entry.id === pair.id));
   rejected(3, 'friend_activity', 'vote', { room, id: pair.id, choices: [1] }, '확인할 수 없는 활동');
@@ -120,6 +161,26 @@ if (mode === 'benchmark') {
     `select app_private.friend_points_record('${uid(4)}','confirmed','cap:${n}',null,null);`).join(' ') + ' commit;');
   assert.equal(wallet(4).balance, 30);
   assert.equal(wallet(4).entries.filter((entry) => entry.reason === 'confirmed').length, 4);
+
+  const previousClock = run('select test_now from app_private.runtime;');
+  const attendance = (slot) => rpc(slot, 'friend_activity', 'list', { room }).find((item) => item.id === proposal.id).attendance;
+  const earned = wallet(1).balance;
+  run(`update app_private.runtime set test_now=${quote(starts)}::timestamptz+interval '2 hours';`);
+  rejected(3, 'friend_activity', 'attend', activity, '확정된 참가자');
+  rejected(1, 'friend_activity', 'attest', { ...activity, peers: [uid(2)] }, '먼저 내 참석');
+  rpc(1, 'friend_activity', 'attend', activity);
+  assert.equal(attendance(1), 'SELF');
+  rejected(1, 'friend_activity', 'attest', { ...activity, peers: [uid(3)] }, '확정된 참가자');
+  rpc(1, 'friend_activity', 'attest', { ...activity, peers: [uid(2)] });
+  assert.equal(attendance(2), 'RECEIVED');
+  rpc(2, 'friend_activity', 'attend', { ...activity, present: false });
+  assert.equal(attendance(2), 'DISPUTED');
+  rpc(2, 'friend_activity', 'attend', activity);
+  rpc(2, 'friend_activity', 'attest', { ...activity, peers: [uid(1)] });
+  assert.equal(attendance(1), 'PEER');
+  assert.equal(attendance(2), 'PEER');
+  assert.equal(wallet(1).balance, earned);
+  run(`update app_private.runtime set test_now=${previousClock ? quote(previousClock) : 'null'};`);
 
   const wish = { activity: 'tennis', region: '마포구', slot: 'WEEKEND_AM', budget: 10000,
     beginner: true, frequency: 'ONCE', nearby: false, groupRoom: room };
@@ -136,5 +197,5 @@ if (mode === 'benchmark') {
   rejected(2, 'friend_activity', 'list', { room }, '내 친구 그룹');
   assert.equal(rpc(2, 'friend_group', 'join', profile).state, 'WAITING');
   assert.ok(wallet(2).balance >= 10);
-  console.log('PASS V11 matching, scoped access, concurrent interest and points, voting, wishes, leave and requeue');
+  console.log('PASS matching preferences, access, concurrent point writes, free pair proposals, voting, withdrawal, attendance and requeue');
 }

@@ -166,3 +166,13 @@ npm run test:benchmark -- people-search --density
 | 기존 공급·교류 회귀 | `program-enrollment`, `joint-enrollment`, `activity-connections`, `community-quality` DB 검사와 동일 기능의 Chromium 케이스를 실행합니다. 각자 신청·수납·환불, 서로 다른 그룹 provenance, HOST 참석과 SELF 기록, 운영자 데이터 격리를 확인합니다. |
 
 위 DB·Chromium·벤치마크 명령은 임시 서버를 시작합니다. 서버를 사용할 수 없는 환경에서는 `node scripts/test-suites.mjs database --list` 등으로 스위트 등록을 확인할 수 있습니다. `npm test`의 데모 잠금 검사는 임시 TCP 포트를 엽니다. [직접 체험과 기대 결과](SCENARIOS.md#v11-직접-체험)
+
+## V11.1 업그레이드와 친구 그룹
+
+| 할 일 | 명령 | 통과 확인 |
+| --- | --- | --- |
+| V10·V11에서 현재 DB로 올리기 | `node scripts/test-suites.mjs upgrade` | 별도 스택에서 신규 SQL이 한 번만 적용되고, 기존 채팅·신청·결제·참석 및 V11 대기·일정·포인트 값이 일치합니다. |
+| 그룹·포인트·교류 안내 검사 | `npm run test:db -- friend-groups social-groups program-enrollment` | 양방향 조건, 비회원 접근, 중복 지출, 신고 조정, 일정 투표·철회·상호 참석, 운영자 격리의 각 묶음이 `PASS`로 끝납니다. |
+| 그룹 흐름과 브라우저 촬영 | `DONGNE_E2E_SCREENSHOTS=1 npm run test:e2e -- friend-groups` | 두 계정이 소개, 첫 대화, 짧은 답장 보상과 반복 보상 제한, 제안, 투표, 수동 확정, 철회를 확인합니다. 캡처는 `screenshots/local/friend-groups/`에 생성됩니다. 기존 흐름까지 함께 확인할 때는 `npm run test:e2e`로 11개 스위트의 `PASS`를 봅니다. |
+| 동일 입력의 매칭 비교 | `DONGNE_MATCH_BASE_REF=1bb6abc npm run test:benchmark -- friend-groups` | 10·30·100·500·1,000명과 거리·시간 제약이 강한 30명 풀을 비교합니다. `violations`, `blockedPairs`는 각각 0이어야 합니다. |
+| 실제 AI 검증 | 한 터미널에서 `npm run demo -- --ai`를 실행한 뒤 다른 터미널에서 `npm run test:ai:live`와 `DONGNE_E2E_URL=http://localhost:8185 DONGNE_E2E_AI_API_URL=http://127.0.0.1:8186 npm run test:e2e:ai` 실행 | 연결·권한·한국어 스트리밍, 중지, 문맥, 동시 요청 제한, 모델 재시작 후 복구와 계정 격리가 통과합니다. |

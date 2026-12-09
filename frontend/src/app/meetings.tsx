@@ -36,7 +36,7 @@ export default function Meetings() {
   const waitingCount = lightning.data?.filter((item) => lightningSection(item) === 'waiting').length;
   const pending = proposalSection ? proposals.isPending : regular.isPending || lightning.isPending || proposals.isPending;
   const error = proposalSection ? proposals.error : regular.error ?? lightning.error ?? proposals.error;
-  return <Screen location={self.data?.region}>
+  return <Screen back location={self.data?.region}>
     <Heading title="내 활동" />
     {!section && <>
       <MyProgramList />

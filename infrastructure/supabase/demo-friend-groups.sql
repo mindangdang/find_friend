@@ -18,7 +18,7 @@ declare
   offer uuid:='91000000-0000-4000-8000-000000000003';
   vote_id uuid:='92000000-0000-4000-8000-000000000001';
   confirmed_id uuid:='92000000-0000-4000-8000-000000000002';
-  program uuid:='62000000-0000-4000-8000-000000000027';
+  shared_cohort uuid:='62000000-0000-4000-8000-000000000027';
   room_a uuid; room_b uuid;
   t timestamptz:=app_private.clock();
   person_a uuid:=pg_temp.friend_demo_user(6);
@@ -67,7 +67,7 @@ begin
   perform set_config('request.jwt.claim.sub',person_b::text,true);
   perform public.activity_connections('accept',jsonb_build_object('id',proposal));
 
-  -- Open poll, confirmed subgroup activity, and a wallet below the 10P private proposal cost.
+  -- Open poll, confirmed subgroup activity and an accepted pair with a low starting balance.
   insert into app_private.friend_group_activities(id,room,proposer,title,venue,budget,minutes,minimum,options,state,chosen) values
     (vote_id,room_a,person_a,'주말 한강 산책','망원한강공원 안내센터',0,60,2,array[t+interval '3 days',t+interval '4 days'],'VOTING',null),
     (confirmed_id,room_b,person_d,'동네 책방 둘러보기','동네 책방 입구',0,75,2,array[t+interval '5 days'],'CONFIRMED',1);
@@ -79,11 +79,11 @@ begin
 
   -- A shared program keeps existing individual registrations independent.
   insert into app_private.friend_group_programs(room,cohort,version,proposed_by)
-    select room_a,c.id,c.version,person_a from app_private.experience_cohorts c where c.id=program
-    union all select room_b,c.id,c.version,person_d from app_private.experience_cohorts c where c.id=program;
+    select room_a,c.id,c.version,person_a from app_private.experience_cohorts c where c.id=shared_cohort
+    union all select room_b,c.id,c.version,person_d from app_private.experience_cohorts c where c.id=shared_cohort;
   insert into app_private.friend_group_program_selections(room,cohort,version,uid)
-    select room_a,c.id,c.version,person_c from app_private.experience_cohorts c where c.id=program
-    union all select room_b,c.id,c.version,person_d from app_private.experience_cohorts c where c.id=program;
+    select room_a,c.id,c.version,person_c from app_private.experience_cohorts c where c.id=shared_cohort
+    union all select room_b,c.id,c.version,person_d from app_private.experience_cohorts c where c.id=shared_cohort;
 
   -- Reuse completed hosted sessions where both demo groups have attended.
   with shared as (
@@ -99,7 +99,7 @@ begin
     cross join (values(room_a,person_a),(room_b,returning_peer)) f(room,uid) on conflict do nothing;
   insert into app_private.friend_group_program_selections(room,cohort,version,uid)
     select room,cohort,version,proposed_by from app_private.friend_group_programs f
-    where f.cohort<>program and (f.room,f.proposed_by) in ((room_a,person_a),(room_b,returning_peer)) on conflict do nothing;
+    where f.cohort<>shared_cohort and (f.room,f.proposed_by) in ((room_a,person_a),(room_b,returning_peer)) on conflict do nothing;
   insert into app_private.recall_consent(session,uid)
     select a.session,a.uid from app_private.experience_attendance a
     join app_private.experience_sessions s on s.id=a.session
@@ -110,3 +110,8 @@ begin
   update app_private.interactive_demo
     set friend_groups_seeded=true,stats=stats||jsonb_build_object('친구 그룹',2,'그룹 활동',2) where singleton;
 end $$;
+
+insert into app_private.program_exchange_plans(cohort,multiple_groups,methods,together)
+  select c.id,true,array['MIXED','ROTATION'],'처음에는 그룹끼리 인사하고, 이후에는 조를 섞어 함께 활동해요.'
+  from app_private.experience_cohorts c where c.id='62000000-0000-4000-8000-000000000027'
+  on conflict(cohort) do nothing;

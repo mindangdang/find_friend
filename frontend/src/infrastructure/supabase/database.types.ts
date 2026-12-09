@@ -1155,6 +1155,7 @@ export type Database = {
       friend_points: { Args: { action: string; body?: Json }; Returns: Json };
       friend_activity: { Args: { action: string; body?: Json }; Returns: Json };
       friend_program: { Args: { action: string; body?: Json }; Returns: Json };
+      program_exchange: { Args: { action: string; body?: Json }; Returns: Json };
       app_query: { Args: { action: string; body?: Json }; Returns: Json };
       can_read_group_chat: { Args: { gid: string }; Returns: boolean };
       can_read_group_message: { Args: { gid: string; sender: string }; Returns: boolean };

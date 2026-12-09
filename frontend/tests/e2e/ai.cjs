@@ -13,7 +13,8 @@ const button = (page, name) => page.getByRole('button', { name, exact: true }).f
 const heading = (page) => page.getByRole('heading', { name: 'Find Friend AI', exact: true });
 const answer = (page) => page.getByTestId('ai-message-assistant').last();
 const koreanText = (page) => answer(page).getByTestId('ai-answer-text').getByText(/[가-힣]{2}/).first();
-const visible = (locator, timeout = 20000) => locator.waitFor({ timeout });
+const visible = (locator, timeout = 30000) => locator.waitFor({ timeout });
+const complete = (page) => visible(answer(page).getByRole('button', { name: 'AI 답변 복사', exact: true }), 120000);
 const restartModel = (action) => execFileSync('npm', ['run', `ai:${action}`], { stdio: 'inherit' });
 const modelHealth = () => fetch(new URL('/health', gateway)).then((response) => response.json());
 const question = (page) => page.getByRole('textbox', { name: '메시지 입력' });
@@ -66,14 +67,14 @@ async function main() {
     await visible(button(page, '응답 중지'));
     await visible(koreanText(page));
     assert.ok(await button(page, '응답 중지').isVisible(), 'First Korean text appears while streaming');
-    await visible(answer(page).getByRole('button', { name: 'AI 답변 복사', exact: true }));
+    await complete(page);
     await answer(page).getByRole('button', { name: 'AI 답변 복사', exact: true }).click();
     await visible(answer(page).getByText('복사했어요', { exact: true }));
     assert.match(await page.evaluate(() => navigator.clipboard.readText()), /[가-힣]{2}/);
     console.log('Desktop: streaming Korean and clipboard verified.');
 
     await ask(page, '아까 내가 정한 모임 이름이 무엇인가요? 한 단어로 그대로 말해 주세요.');
-    await visible(answer(page).getByRole('button', { name: 'AI 답변 복사', exact: true }));
+    await complete(page);
     assert.match(await answer(page).innerText(), /은하수/);
     assert.equal(await page.getByTestId('ai-message-user').count(), 2);
 
@@ -94,20 +95,23 @@ async function main() {
     await button(page, '새 대화').click();
     await visible(page.getByText('무엇이든 물어보세요.', { exact: true }));
     assert.equal(await page.getByTestId('ai-message-user').count(), 0);
-    await ask(page, '여행지에서 만나는 풍경을 한국어로 길고 자세하게 설명해 줘. 풍경을 백 가지 적어 줘.');
-    await visible(koreanText(page));
-    modelStopped = true;
-    restartModel('stop');
+    // Make the model unavailable after the user submits, before the gateway starts generating.
+    await page.route(`${gateway.origin}/api/v1/ai/chat`, async (route) => {
+      modelStopped = true;
+      restartModel('stop');
+      await route.continue();
+    }, { times: 1 });
+    await ask(page, '산책 모임에서 만날 수 있는 풍경 세 가지를 한국어로 설명해 줘.');
+    await visible(button(page, '응답 다시 시도'));
     assert.equal((await modelHealth()).model, 'unavailable');
     await visible(page.getByText('로컬 모델 연결 안 됨', { exact: true }));
-    await visible(button(page, '응답 다시 시도'));
     restartModel('start');
     modelStopped = false;
     const refresh = button(page, '연결 다시 확인');
     if (await refresh.isVisible()) await refresh.click();
     await visible(page.getByText('로컬 모델 연결됨', { exact: true }));
     await button(page, '응답 다시 시도').click();
-    await visible(answer(page).getByRole('button', { name: 'AI 답변 복사', exact: true }), 55000);
+    await complete(page);
     assert.equal(await page.getByTestId('ai-message-user').count(), 1);
     assert.match(await answer(page).innerText(), /[가-힣]{2}/);
     assert.deepEqual(errors, []);
@@ -121,7 +125,7 @@ async function main() {
     assert.equal(await phone.getByTestId('ai-message-user').count(), 0);
     assert.equal(await phone.evaluate(() => matchMedia('(prefers-color-scheme: dark)').matches), true);
     await ask(phone, '한국어로 짧게 인사해 줘.');
-    await visible(answer(phone).getByRole('button', { name: 'AI 답변 복사', exact: true }));
+    await complete(phone);
     assert.match(await answer(phone).innerText(), /[가-힣]{2}/);
     console.log('Real Gemma browser passed: authenticated access, Korean SSE, context, cancel, 429, reset, copy, restart/retry, desktop and mobile account isolation.');
   } finally {

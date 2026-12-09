@@ -18,6 +18,7 @@ import { admissionLabel, formatLabel, memberLabel, money, paymentLabel, programI
 import { nextSessionMinutes } from './availability';
 import { CommunityPreview } from './ExperienceConnections';
 import { ProgramPhoto, programStatus } from './ProgramCard';
+import { ProgramExchange } from './ProgramExchange';
 
 export default function ProgramDetail() {
   const { id = '', source, friendRoom } = useLocalSearchParams<{ id?: string; source?: string; friendRoom?: string }>();
@@ -149,6 +150,7 @@ function Details({ program, active, shared, friendRoom }: { program: Detail; act
       </Row>}
     </View>
     {active && publicLink && <GroupParticipation program={program} room={friendRoom} mayApply={mayApply} />}
+    <ProgramExchange id={program.id} />
     {Boolean(notice) && <T selectable accessibilityLiveRegion="polite">{notice}</T>}
     <ErrorText error={change.error ?? save.error ?? (active && publicLink ? savedList.error : undefined)} />
     {active && m?.state === 'CONFIRMED' && latest && !current && <Button label={podOpen ? '조 안내 접기' : '다음 일정 조 확인'}

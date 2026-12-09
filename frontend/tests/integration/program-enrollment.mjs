@@ -48,6 +48,8 @@ const selectPerson = (n, id, peer, after = false, enabled = true) =>
   command(n, after ? 'after_choice' : 'before_choice', { id, peer: account(peer), enabled });
 const preview = (n, id) => command(n, 'preview', { id, enabled: true });
 const error = (run, expected) => assert.throws(run, (failure) => expected.test(failure.stderr ?? failure.message));
+const exchange = (n, action, body) => JSON.parse(psql(transaction(n,
+  `select coalesce(public.program_exchange(${literal(action)},${literal(JSON.stringify(body))}),'null'::jsonb)`)));
 const timestamp = (hours) => new Date(start + hours * 3_600_000).toISOString();
 const setClock = (value) => psql(`${guard} update app_private.runtime set test_now=${value ? literal(value) : 'null'};`);
 const create = (title, activity, price, closes, source, capacity = 4, experiment = 'C', details = {}) => command(30, 'ops_create', {
@@ -112,6 +114,21 @@ try {
   assert.equal(join(1, first).membership.state, 'CONFIRMED');
   assert.equal(join(1, first).membership.state, 'CONFIRMED');
   assert.equal(join(2, first).membership.state, 'CONFIRMED');
+  if (mode !== 'benchmark') {
+    const plan = { multipleGroups: true, methods: ['ALL', 'MIXED'], together: '시작 안내와 마무리는 기존 그룹과 함께해요.' };
+    const settings = { id: first.id, ...plan };
+    error(() => exchange(1, 'save', settings), /권한/);
+    error(() => exchange(0, 'save', settings), /권한/);
+    error(() => exchange(30, 'save', { ...settings, methods: ['UNKNOWN'] }), /교류 방식/);
+    assert.deepEqual(exchange(30, 'save', settings), plan);
+    assert.deepEqual(exchange(0, 'read', { id: first.id }), plan);
+    const unpublished = create('교류 계획 비공개 초안', 'coffee', 0, 8);
+    assert.deepEqual(exchange(30, 'save', { ...settings, id: unpublished.id }), plan);
+    assert.equal(exchange(0, 'read', { id: unpublished.id }), null);
+    assert.equal(exchange(2, 'read', { id: unpublished.id }), null);
+    assert.equal(query(1, 'detail', first.id).version, first.version);
+    assert.equal(query(1, 'detail', first.id).membership.state, 'CONFIRMED');
+  }
   const reminders = `select count(*),count(*) filter(where user_id='${account(1)}')
     from public.notifications where title='예정된 활동이 곧 시작돼요' and path='/experiences/${first.id}'`;
   const deliverReminders = 'select app_private.deliver_activity_start_reminders() is null';

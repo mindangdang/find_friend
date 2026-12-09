@@ -59,7 +59,11 @@ function databaseProcess(vars = {}) {
 
 function database(sql, vars = {}) {
   const { args, options } = databaseProcess(vars);
-  return execFileSync('psql', args, { ...options, input: sql, encoding: 'utf8' }).trim();
+  try {
+    return execFileSync('psql', args, { ...options, stdio: ['pipe', 'pipe', 'pipe'], input: sql, encoding: 'utf8' }).trim();
+  } catch (error) {
+    throw new Error(error.stderr?.trim() || error.message);
+  }
 }
 
 async function openGroup(owner, others, name) {

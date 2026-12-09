@@ -1,13 +1,14 @@
 import { CommunityActivity, DiscoveryPreview } from '@/features/people-discovery/DiscoveryPreview';
 import { peopleHref } from '@/features/people-discovery/api';
 import { router, useLocalSearchParams } from 'expo-router';
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { type ComponentRef, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { FlatList, StyleSheet, TextInput, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Badge, Busy, Button, Card, useColors, Empty, ErrorText, Heading, Icon, NavRow, Row, Screen, T } from '@/components/ui';
 import { useActivity, useExperienceFlags } from '@/features/activities/api';
 import { GroupPreflight, useGroupPreflight } from '@/features/groups/preflight';
+import { GroupChatActions } from '@/features/friend-groups/GroupChatActions';
 import { layout } from '@/design/tokens';
 import { command, queryClient, supabase, useApp, useCommand, useData } from '@/lib/api';
 import { dateLabel, daysLeft, groupLabels, timeLabel } from '@/lib/format';
@@ -30,6 +31,8 @@ function GroupContent({ id, uid }: { id: string; uid: string | null }) {
   const chat = useChat(id, Boolean(group.data?.activatedAt));
   const update = useCommand();
   const [text, setText] = useState('');
+  const [loadedAt] = useState(Date.now);
+  const input = useRef<ComponentRef<typeof TextInput>>(null);
   const [reply, setReply] = useState<Message>();
   const [older, setOlder] = useState<Message[]>([]);
   const [olderError, setOlderError] = useState<unknown>();
@@ -222,7 +225,7 @@ function GroupContent({ id, uid }: { id: string; uid: string | null }) {
     {reply && <Row style={{ paddingLeft: 9 }}><T numberOfLines={1} style={{ flex: 1 }} type="caption">답장 · {reply.text}</T>
       <Button label="취소" compact variant="ghost" onPress={() => setReply(undefined)} /></Row>}
     <Row style={{ alignItems: 'flex-end' }}>
-      <TextInput accessibilityLabel="그룹 메시지" placeholder="그룹에 메시지 보내기" placeholderTextColor={colors.textMuted}
+      <TextInput ref={input} accessibilityLabel="그룹 메시지" placeholder="그룹에 메시지 보내기" placeholderTextColor={colors.textMuted}
         selectionColor={colors.selection} cursorColor={colors.textPrimary}
         value={text} onChangeText={setText} maxLength={1500} multiline style={{
           flex: 1, borderRadius: 15, borderColor: colors.borderStrong, borderWidth: StyleSheet.hairlineWidth, fontSize: 16,
@@ -240,6 +243,9 @@ function GroupContent({ id, uid }: { id: string; uid: string | null }) {
       ListHeaderComponent={<View style={{ gap: 8, paddingBottom: 14 }}>
         {summary}
         <Row><Icon name="message-circle" /><T type="h3" accessibilityRole="header">단체 채팅</T></Row>
+        {item.friendGroup && item.canChat && <GroupChatActions room={id} now={self.data ? Date.parse(self.data.now) : loadedAt}
+          showStarters={chat.isSuccess && !combined.some((message) => message.kind === 'TEXT') && !text.trim()}
+          draft={(value) => { setText((current) => current.trim() ? current : value); input.current?.focus(); }} />}
         {!item.canChat && <T color={colors.textSecondary}>
           지금은 채팅 기록을 읽을 수 있어요. 메시지를 보내려면 활동 중인 구성원 {item.friendGroup ? 2 : 3}명이 필요해요.
         </T>}

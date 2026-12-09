@@ -34,8 +34,6 @@ export default function TabLayout() {
     tabBarItemStyle: styles.item, tabBarLabelStyle: styles.label, tabBarLabelPosition: 'below-icon',
     tabBarBackground: () => <GlassSurface pointerEvents="none" style={StyleSheet.absoluteFill} />,
   }} safeAreaInsets={{ bottom: 0 }}>
-    <Tabs.Screen name="meetings" options={{ href: null }} />
-    <Tabs.Screen name="connections" options={{ href: null }} />
     {tabs.map((tab) => <Tabs.Screen key={tab.name} name={tab.name} options={{
       title: tab.label,
       tabBarAccessibilityLabel: tab.label,

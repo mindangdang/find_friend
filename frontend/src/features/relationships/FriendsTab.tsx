@@ -47,7 +47,7 @@ export default function FriendsTab() {
   const detailId = selected ?? person;
   const detailFriend = detailId ? byFriend.get(detailId) : undefined;
   const detailSaved = detailId ? bySaved.get(detailId) : undefined;
-  return <Screen location={self.data?.region}>
+  return <Screen back location={self.data?.region}>
     <Heading title="친구" />
     <Field label="이름 또는 함께한 활동" value={query} onChangeText={setQuery} maxLength={80} />
     <Row style={styles.grid}>{filters.map((option) => <Choice key={option.id} label={option.label} active={filter === option.id}

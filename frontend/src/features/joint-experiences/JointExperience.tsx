@@ -2,7 +2,7 @@ import { useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
 import { Badge, Button, Card, Choice, Empty, ErrorText, Field, Heading, NavRow, Row, Screen, Skeleton, T } from '@/components/ui';
 import { experienceHref, money, sessionTime } from '@/features/experience-programs/contract';
-import { useFriendGroup, useFriendWallet } from '@/features/friend-groups/api';
+import { useFriendGroup, useFriendWallet, useGroupProgramCost } from '@/features/friend-groups/api';
 import { useMutualPeer } from '@/features/experience-programs/connections-api';
 import { peopleScope, usePeople } from '@/features/people-discovery/api';
 import { idSchema, type RpcBody } from '@/infrastructure/supabase/contracts';
@@ -21,13 +21,14 @@ export function JointExperience() {
   const groupScope = params.scope === 'friend_group';
   const group = useFriendGroup(groupScope);
   const wallet = useFriendWallet(groupScope);
-  const cost = wallet.data?.cost.program;
   const scope = peopleScope.safeParse(params.scope).data ?? 'global';
   const scopeId = idSchema.safeParse(params.scopeId).data;
+  const estimate = useGroupProgramCost(groupScope ? scopeId ?? '' : '', peer ?? '');
+  const cost = estimate.data;
   const cohort = idSchema.safeParse(params.cohort).data;
   const person = usePeople({ person: peer, scope, scopeId }, Boolean(peer) && !recall && !groupScope);
   const mutual = useMutualPeer(recall ? scopeId : undefined, peer);
-  const groupPeer = group.data?.room === scopeId ? group.data?.members.find((m) => m.id === peer && m.connected && m.receive) : undefined;
+  const groupPeer = group.data?.room === scopeId ? group.data?.members.find((m) => m.id === peer && m.receive) : undefined;
   const selected = groupScope ? (groupPeer ? { nickname: groupPeer.name } : undefined)
     : recall ? (mutual.isError ? undefined : mutual.data) : person.data?.[0];
   const context = { peer, scope: groupScope ? 'friend_group' : recall ? 'recall' : scope, scopeId };
@@ -49,7 +50,7 @@ export function JointExperience() {
   const write = useJointWrite();
   return <Screen back pageWidth={700}>
     <Heading title="함께할 프로그램 추천" subtitle={selected ? selected.nickname + '님과 함께할 활동을 골라요.' : undefined} />
-    <ErrorText error={person.error ?? mutual.error ?? partners.error ?? candidates.error ?? write.error ?? group.error ?? wallet.error} />
+    <ErrorText error={person.error ?? mutual.error ?? partners.error ?? candidates.error ?? write.error ?? group.error ?? estimate.error ?? wallet.error} />
     {!peer && cohort ? <Card>
       <Heading title="함께할 사람 고르기" />
       <Field label="이름이나 관심사" value={name} onChangeText={setName} maxLength={120} />
@@ -79,8 +80,8 @@ export function JointExperience() {
           active={mode === option} onPress={() => setMode(option)} />)}</Row>}
         <T type="small">{recipientRegistered ? '내 신청 조건을 확인하고, 상대는 확정된 자리를 유지해요.' :
           mode === 'REQUIRED' ? '두 사람의 참가 조건이 모두 충족돼야 확정돼요.' : '승인과 수납은 각자 진행해요.'}</T>
-        {groupScope && cost != null && <T type="small">보유 {wallet.data?.balance ?? 0}P · 제안 비용 {cost}P</T>}
-        <Button label={'같이하자고 제안 보내기' + (groupScope && cost != null ? ' · ' + cost + 'P' : '')}
+        {groupScope && cost != null && <T type="small">{cost ? '보유 ' + (wallet.data?.balance ?? 0) + 'P · 제안 비용 ' + cost + 'P' : '공동 참여 제안 무료'}</T>}
+        <Button label={'같이하자고 제안 보내기' + (groupScope && cost ? ' · ' + cost + 'P' : '')}
           disabled={groupScope && (cost == null || (wallet.data?.balance ?? 0) < cost)} busy={write.isPending} onPress={() => write.mutate({
           action: 'request', body: { ...context, cohort: program.id, version, mode: recipientRegistered ? 'PREFERRED' : mode },
         }, { onSuccess: () => setProposal(undefined) })} />

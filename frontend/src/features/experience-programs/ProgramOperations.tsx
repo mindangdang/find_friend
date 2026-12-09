@@ -11,6 +11,7 @@ import { usePartners, type Partner } from './partner-api';
 import { OperatorQuality } from './ExperienceConnections';
 import { AcquisitionForm } from './PartnerBusiness';
 import { ProgramCopyDraft } from './ProgramCopyDraft';
+import { ProgramExchangeEditor } from './ProgramExchange';
 import { admissionLabel, admissions, formatLabel, formats, experienceHref, memberLabel, money, paymentLabel, programId, sessionTime, type Dashboard, type Program } from './contract';
 
 const opsHref = (id: string) => ({ pathname: '/experience-operations/[id]' as const, params: { id } });
@@ -206,6 +207,7 @@ function Manage({ program }: { program: Dashboard }) {
       {Boolean(work.length) && <Button label="확인 필요한 신청자만 표시" compact variant="secondary" onPress={() => setRosterFilter('todo')} />}
     </Card>
     <OperatorQuality cohort={program.id} />
+    {!instructor && ['DRAFT', 'RECRUITING', 'CLOSED'].includes(program.status) && <ProgramExchangeEditor id={program.id} />}
     {duplicate && <ProgramEditor template={program} platform={program.operatorRole === 'PLATFORM'} />}
     {editor && editable && <ProgramEditor key={program.version} initial={program} />}
     <Card>
