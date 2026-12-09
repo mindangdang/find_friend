@@ -27,7 +27,7 @@ export default function Notifications() {
       return <Card key={item.id} testID="notification-card">
         <Row style={{ justifyContent: 'space-between', flexWrap: 'wrap' }}><T type="h3">{item.title}</T>{!item.read_at && <Badge>새 알림</Badge>}</Row>
         <T>{item.body}</T><T type="caption" color={colors.textSecondary}>{dateLabel(item.created_at)}</T>
-        {(target || !item.read_at) && <Button label={target ? '내용 보기' : '읽음 표시'} variant="ghost" compact
+        {(Boolean(target) || !item.read_at) && <Button label={target ? '내용 보기' : '읽음 표시'} variant="ghost" compact
           disabled={update.isPending} onPress={() => {
             if (item.read_at && target) return router.push(target);
             update.mutate({ action: 'read_notification', body: { id: item.id } },
