@@ -6,7 +6,7 @@ import { queryClient, supabase, useApp } from '@/lib/api';
 
 export const activityScope = z.enum(['program', 'community']);
 export type ActivityScope = z.infer<typeof activityScope>;
-export const conversationScope = z.enum(['program', 'community', 'private']);
+export const conversationScope = z.enum(['program', 'community', 'private', 'pod']);
 export type ConversationScope = z.infer<typeof conversationScope>;
 
 export const activityFacts = z.object({
@@ -52,7 +52,8 @@ function useActivityQuery<Schema extends z.ZodType>(
     queryKey: [uid, connectionQueryKey, action, body], enabled: Boolean(uid) && enabled,
     refetchOnMount: action === 'board' ? true : 'always', refetchInterval: interval,
     staleTime: action === 'board' ? 5000 : 0,
-    queryFn: () => rpcOutput('activity_connections', action, body, schema),
+    queryFn: () => rpcOutput(body.scope === 'pod' || action === 'pod_status' ? 'social_pods' : 'activity_connections',
+      action === 'pod_status' ? 'status' : action, body, schema),
   });
 }
 
@@ -115,13 +116,14 @@ export function useActivityReportEvidence(report: string, enabled: boolean) {
 }
 
 type Action = 'set_settings' | 'save' | 'introduce' | 'accept' | 'decline' | 'withdraw' | 'post' |
-  'report_post' | 'report_introduction' | 'block' | 'block_post';
+  'report_post' | 'report_introduction' | 'block' | 'block_post' |
+  'opt' | 'move' | 'prefer' | 'report_member' | 'block_member' | 'report_program';
 
 export function useActivityConnectionWrite() {
   const uid = useApp((state) => state.uid);
   return useMutation({
     mutationFn: ({ action, body }: { action: Action; body: RpcBody }) =>
-      rpcOutput('activity_connections', action, body, z.union([z.boolean(), introduction])),
+      rpcOutput(body.scope === 'pod' || action === 'report_program' ? 'social_pods' : 'activity_connections', action, body, z.union([z.boolean(), introduction])),
     onSuccess: async () => {
       await queryClient.invalidateQueries({ queryKey: [uid, connectionQueryKey] });
     },
@@ -130,4 +132,13 @@ export function useActivityConnectionWrite() {
 
 export function conversationHref(scope: ConversationScope, id: string) {
   return { pathname: '/activity-conversation/[id]' as const, params: { scope, id } };
+}
+
+const podStatus = z.object({
+  eligible: z.boolean(), enabled: z.boolean(), room: idSchema.nullable(),
+  people: z.array(z.object({ id: idSchema, nickname: z.string(), selected: z.boolean() })),
+});
+
+export function usePodStatus(cohort: string) {
+  return useActivityQuery('pod_status', { cohort }, podStatus, true, 10000);
 }

@@ -3,6 +3,8 @@ import { router, useLocalSearchParams } from 'expo-router';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { Share, StyleSheet, View, useWindowDimensions } from 'react-native';
 import { distanceLabel, useActivityFacts, useActivityListContext } from '@/features/activity-connections/api';
+import { ProgramReport } from '@/features/activity-connections/ProgramReport';
+import { SocialPod } from '@/features/activity-connections/SocialPod';
 import { ParticipantBoard } from '@/features/activity-connections/ParticipantBoard';
 import { Avatar } from '@/components/photos';
 import { Badge, Button, Choice, Empty, ErrorText, Heading, Icon, NavRow, Row, Screen, Skeleton, T, useColors, type IconName } from '@/components/ui';
@@ -12,6 +14,7 @@ import { useApp, useData } from '@/lib/api';
 import { observeProgramDetail } from '@/lib/product-observation';
 import { useProgramCommand, useProgramDetails, useProgramSummary, type ProgramCommand } from './api';
 import { admissionLabel, formatLabel, memberLabel, money, paymentLabel, programId, sessionTime, type ProgramDetail as Detail } from './contract';
+import { CommunityPreview } from './ExperienceConnections';
 import { ProgramPhoto, programStatus } from './ProgramCard';
 
 export default function ProgramDetail() {
@@ -143,6 +146,7 @@ function Details({ program, active, shared }: { program: Detail; active: boolean
       </> : <Button label="참가 취소" variant="ghost" onPress={() => setCancel(true)} />)}
     </Section>}
     <Section>
+      {active && m?.state === 'CONFIRMED' && <SocialPod cohort={program.id} />}
       <ParticipantBoard scope="program" id={program.id} active={active} available={mayApply} />
       {summary.data && <>
         <T type="h3" accessibilityRole="header">참가 현황</T>
@@ -153,6 +157,8 @@ function Details({ program, active, shared }: { program: Detail; active: boolean
       </>}
     </Section>
     <Section>
+      <CommunityPreview cohort={program.id} />
+      {active && (program.available || m?.state === 'CONFIRMED') && <ProgramReport cohort={program.id} />}
       <Heading title="일정과 장소" />
       {program.sessions.length > 1 && <>
         <T>등록 일정 {program.sessions.length}회{activity?.repeat ? ' · 같은 기수에 두 번 이상 참석 ' + activity.repeat + '명' : ''}</T>

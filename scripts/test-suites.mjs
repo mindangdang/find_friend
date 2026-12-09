@@ -16,12 +16,14 @@ const database = {
   'supplier-direct-meetings': [integration + 'supplier-programs.mjs'],
   'joint-enrollment': [integration + 'supplier-programs.mjs', 'joint-business'],
   'activity-connections': [integration + 'supplier-programs.mjs', 'activity-connections'],
+  'community-quality': [integration + 'supplier-programs.mjs', 'community-quality'],
 };
 const benchmarks = {
   proposals: [integration + 'meeting-proposals.mjs', 'benchmark'],
   programs: [integration + 'program-enrollment.mjs', 'benchmark'],
   suppliers: [integration + 'supplier-programs.mjs', 'benchmark'],
   'suppliers-scaled': [integration + 'supplier-programs.mjs', 'benchmark-scaled'],
+  'community-pods': [integration + 'supplier-programs.mjs', 'community-pods-benchmark'],
   'people-search': [integration + 'supplier-programs.mjs', 'benchmark-search'],
 };
 const configurations = { database, e2e: Object.fromEntries(browser.map((name) =>

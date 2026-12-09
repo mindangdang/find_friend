@@ -7,7 +7,7 @@ import { useActivityFacts } from '@/features/activity-connections/api';
 import { useProgramCatalog } from '@/features/experience-programs/api';
 import { experienceHref } from '@/features/experience-programs/contract';
 import { ActivityList } from '@/features/experience-programs/ActivityList';
-import { WishForm } from '@/features/experience-programs/ProgramFields';
+import { WishForm } from '@/features/experience-programs/ActivityDemand';
 import { useIntentCatalog } from '@/features/meeting-intents/api';
 import { activitySearchKey } from '@/features/meeting-intents/contract';
 import { peopleHref, usePeople } from '@/features/people-discovery/api';

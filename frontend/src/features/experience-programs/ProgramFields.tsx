@@ -1,9 +1,8 @@
 import { useState } from 'react';
-import { Badge, Button, Card, Choice, ErrorText, Field, Row, T } from '@/components/ui';
+import { Badge, Choice, ErrorText, Field, Row, T } from '@/components/ui';
 import { useIntentCatalog } from '@/features/meeting-intents/api';
 import { activitySearchKey } from '@/features/meeting-intents/contract';
 import { useApp } from '@/lib/api';
-import { useProgramCommand } from './api';
 
 export function ActivityField({ label, value, onChange, optional }: {
   label: string; value: string; onChange: (value: string) => void; optional?: boolean;
@@ -26,24 +25,6 @@ export function ActivityField({ label, value, onChange, optional }: {
     {!catalog.isPending && activities.length === 0 && <T type="small">해당 이름으로 찾은 활동이 없어요.</T>}
     <ErrorText error={catalog.error} />
   </>;
-}
-
-export function WishForm({ region: initial, suggestedActivity = '' }: { region: string; suggestedActivity?: string }) {
-  const [shown, setShown] = useState(false);
-  const [activity, setActivity] = useState(suggestedActivity);
-  const [region, setRegion] = useState(initial);
-  const save = useProgramCommand();
-  return <Card>
-    <T type="h3" accessibilityRole="header">하고 싶은 활동이 있나요?</T>
-    {shown ? <>
-      <ActivityField label="희망 활동" value={activity} onChange={setActivity} />
-      <Field label="희망 생활권" value={region} onChangeText={setRegion} maxLength={60} />
-      <Button label="희망 활동 저장" busy={save.isPending} disabled={!activity || region.trim().length < 2}
-        onPress={() => save.mutate({ action: 'wish', body: { activity, region } })} />
-      {save.isSuccess && <T accessibilityLiveRegion="polite">희망 활동을 저장했어요.</T>}
-      <ErrorText error={save.error} />
-    </> : <Button label="희망 활동 남기기" variant="secondary" icon="plus" onPress={() => setShown(true)} />}
-  </Card>;
 }
 
 /** An explicit Seoul-facing input keeps dates consistent across web and native. */

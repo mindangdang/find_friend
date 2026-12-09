@@ -5,9 +5,10 @@ import { Button, Choice, Empty, ErrorText, Icon, NavRow, Screen, Skeleton, T, us
 import { useActivityFacts } from '@/features/activity-connections/api';
 import { ActivityList } from '@/features/experience-programs/ActivityList';
 import { useProgramCatalog } from '@/features/experience-programs/api';
+import { useCommunityQuality } from '@/features/experience-programs/connections-api';
 import { useRecruitmentList } from '@/features/recruitment/api';
 import { useData } from '@/lib/api';
-import { matchesThisWeekend, matchesTime, rankActivityPrograms } from './search';
+import { matchesThisWeekend, matchesTime, rankActivityPrograms, type ExchangePreference } from './search';
 
 const filters = { all: '전체', today: '오늘', weekend: '이번 주말', regular: '정기 모임', peers: '또래와 함께' } as const;
 type Filter = keyof typeof filters;
@@ -18,6 +19,7 @@ export default function DiscoverHome() {
   const catalog = useProgramCatalog();
   const [filter, setFilter] = useState<Filter>('all');
   const [limit, setLimit] = useState(6);
+  const [exchange, setExchange] = useState<ExchangePreference>('any');
   const active = self.data?.active === true;
   const showGroups = filter === 'all' || filter === 'regular';
   const groups = useRecruitmentList(undefined, active && showGroups);
@@ -26,8 +28,10 @@ export default function DiscoverHome() {
   const region = self.data?.region ?? '';
   const available = (catalog.data ?? []).filter((program) => program.available);
   const facts = useActivityFacts(available.map(({ id }) => id));
+  const quality = useCommunityQuality(available.map(({ id }) => id));
   const byId = new Map(facts.data?.map((row) => [row.id, row]));
-  const ranked = rankActivityPrograms(available, region, self.data?.interests ?? [], byId);
+  const ratingsById = new Map(quality.data?.map((row) => [row.id, row.quality.scores]));
+  const ranked = rankActivityPrograms(available, region, self.data?.interests ?? [], byId, undefined, ratingsById, exchange);
   const selection = ranked.filter((program) => {
     const evidence = byId.get(program.id);
     if (filter === 'regular') return program.format === 'EXISTING' || program.format === 'NEW_COHORT';
@@ -56,6 +60,11 @@ export default function DiscoverHome() {
     </ScrollView>
     <View style={styles.section}>
       <T type="h3" accessibilityRole="header">지금 참여할 수 있는 활동</T>
+      <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.filters}>
+        <Choice compact label="교류 무관" active={exchange === 'any'} onPress={() => setExchange('any')} />
+        <Choice compact label="대화하며 활동" active={exchange === 'talk'} onPress={() => setExchange('talk')} />
+        <Choice compact label="활동에 집중" active={exchange === 'focus'} onPress={() => setExchange('focus')} />
+      </ScrollView>
       {pending && <Skeleton count={2} />}
       <ErrorText error={catalog.error ?? facts.error} retry={() => void Promise.all([catalog.refetch(), facts.refetch()])} />
       {catalog.data && !selection.length && !pending && <Empty title="이 조건에 신청할 수 있는 활동이 없어요" icon="calendar">

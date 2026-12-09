@@ -7,22 +7,25 @@ import { mockMode } from '@/lib/config';
 import { useOperationDetail, useProgramCommand, useProgramOperations, type ProgramCommand } from './api';
 import { ActivityField, localSchedule, ScheduleField, scheduleInput } from './ProgramFields';
 import { usePartners, type Partner } from './partner-api';
+import { OperatorQuality } from './ExperienceConnections';
 import { AcquisitionForm } from './PartnerBusiness';
 import { admissionLabel, admissions, formatLabel, formats, experienceHref, memberLabel, money, paymentLabel, programId, sessionTime, type Dashboard, type Program } from './contract';
 
 const opsHref = (id: string) => ({ pathname: '/experience-operations/[id]' as const, params: { id } });
 
 export function OperationList() {
+  const params = useLocalSearchParams<{ partner?: string; activity?: string }>();
   const list = useProgramOperations();
   const self = useData('self');
   const partnerList = usePartners();
   const partners = partnerList.data?.filter((item) => item.status==='APPROVED' && item.role && item.role!=='INSTRUCTOR') ?? [];
   const platform = self.data?.admin === true;
-  const [create, setCreate] = useState(false);
+  const [create, setCreate] = useState(Boolean(params.activity));
   return <Screen back pageWidth={840}>
     <Heading title="프로그램 운영" />
     {(platform || partners.length > 0) && <Button label={create ? '작성 닫기' : '프로그램 만들기'} icon="plus" variant="secondary" onPress={() => setCreate(!create)} />}
-    {create && <ProgramEditor existing={list.data ?? []} partners={partners} platform={platform} />}
+    {create && (platform || partners.length > 0) && <ProgramEditor existing={list.data ?? []} partners={partners} platform={platform}
+      suggestedActivity={params.activity} suggestedPartner={partners.find((item) => item.id === params.partner)} />}
     {list.isPending && <Skeleton />}
     <ErrorText error={list.error} retry={() => void list.refetch()} />
     {list.data?.map((item) => <NavRow key={item.id} href={opsHref(item.id)} title={item.title} icon="calendar"
@@ -39,16 +42,16 @@ const contentFields = [
   ['requirements', '참여 조건', 350], ['policy', '취소와 환불 정책', 500], ['safety', '안전 안내', 500],
 ] as const;
 const contentExamples: Partial<Record<typeof contentFields[number][0], string>> = {
-  description: '첫날 함께 할 활동과 끝나고 할 수 있게 되는 것을 적어 주세요.',
+  description: '어떤 순서로 진행되고 어디에서 대화하거나 협업하나요? 정기적으로 참여하면 무엇을 경험할 수 있나요?',
   venue: '처음 온 참가자도 찾을 수 있는 공개 장소 이름을 적어 주세요.',
   requirements: '초보자 참여 여부, 준비물, 체험 뒤 이어갈 수 있는 활동을 알려 주세요.',
 };
 
-function ProgramEditor({ initial, existing = [], partners = [], platform = false }: {
-  initial?: Dashboard; existing?: Program[]; partners?: Partner[]; platform?: boolean;
+function ProgramEditor({ initial, existing = [], partners = [], platform = false, suggestedActivity, suggestedPartner }: {
+  initial?: Dashboard; existing?: Program[]; partners?: Partner[]; platform?: boolean; suggestedActivity?: string; suggestedPartner?: Partner;
 }) {
-  const [copy, setCopy] = useState(() => Object.fromEntries(contentFields.map(([key]) => [key, initial?.[key] ?? ''])));
-  const [activity, setActivity] = useState(initial?.activity ?? '');
+  const [copy, setCopy] = useState(() => Object.fromEntries(contentFields.map(([key]) => [key, initial?.[key] ?? (key === 'region' ? suggestedPartner?.region ?? '' : '')])));
+  const [activity, setActivity] = useState(initial?.activity ?? suggestedActivity ?? '');
   const [price, setPrice] = useState(String(initial?.price ?? 0));
   const [minimum, setMinimum] = useState(String(initial?.minimum ?? 1));
   const [capacity, setCapacity] = useState(String(initial?.capacity ?? 8));
@@ -56,7 +59,7 @@ function ProgramEditor({ initial, existing = [], partners = [], platform = false
   const [opens, setOpens] = useState(initial ? scheduleInput(initial.opensAt) : '');
   const [closes, setCloses] = useState(initial ? scheduleInput(initial.closesAt) : '');
   const [source, setSource] = useState<string>();
-  const [partner, setPartner] = useState<string | undefined>(platform ? undefined : partners[0]?.id);
+  const [partner, setPartner] = useState<string | undefined>(suggestedPartner?.id ?? (platform ? undefined : partners[0]?.id));
   const [format, setFormat] = useState<typeof formats[number]>('TRIAL');
   const [admission, setAdmission] = useState<typeof admissions[number]>();
   const effectiveAdmission = source ? 'AFTER_TRIAL' : admission ?? (Number(price) ? 'PAYMENT' : 'IMMEDIATE');
@@ -159,6 +162,7 @@ function Manage({ program }: { program: Dashboard }) {
       {editable && <Button label={editor ? '조건 수정 닫기' : '참가 조건 수정'} variant="secondary" onPress={() => setEditor(!editor)} />}
       {!program.source && program.admission !== 'INVITE' && program.status !== 'DRAFT' && <NavRow href={experienceHref(program.id)} title="공개 페이지" icon="arrow-right" />}
     </Row>
+    <OperatorQuality cohort={program.id} />
     {editor && editable && <ProgramEditor key={program.version} initial={program} />}
     <Card>
       <Heading title="회차와 모집 상태" />

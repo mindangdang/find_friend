@@ -124,6 +124,32 @@ async function runProgramEnrollment({ browser, apiPort, button, heading, text, v
 
     const after = '/experience-session/' + trial.slotId;
     await open(peer, after, heading(peer, '다시 함께하고 싶은 사람'));
+    for (const [page, name] of [[visitor, '김서윤'], [peer, '지우']]) {
+      await button(page, '참가자 다시 찾기').click();
+      await button(page, '이 회차 검색 공개 켜기').click();
+      await visible(button(page, '이 회차 검색 공개 끄기'));
+      await field(page, '기억나는 공개 정보').fill('닉네임 ' + name);
+    }
+    await button(visitor, '공동 참석자 검색').click();
+    await button(visitor, '다시 만나고 싶어요').click();
+    await visible(button(visitor, '내 관심 철회'));
+    assert.equal(await text(visitor, '서로 다시 만나고 싶어요').count(), 0);
+    await button(peer, '공동 참석자 검색').click();
+    await button(peer, '다시 만나고 싶어요').click();
+    await visible(text(peer, '서로 다시 만나고 싶어요'));
+    await visible(peer.getByRole('link', { name: '지우님과 다음 활동 찾기' }));
+    await button(peer, '이 회차 검색 공개 끄기').click();
+    await visible(button(peer, '이 회차 검색 공개 켜기'));
+    await text(peer, '서로 다시 만나고 싶어요').waitFor({ state: 'hidden' });
+    await button(peer, '활동 평가하기').click();
+    for (const label of ['활동 자체의 재미', '새 참가자에 대한 배려', '자연스러운 교류', '운영자의 진행', '다시 참여할 의향']) {
+      await button(peer, label + ' 4점').click();
+    }
+    await button(peer, '활동 평가 저장').click();
+    await visible(text(peer, '평가를 저장했어요.'));
+    await open(peer, route, heading(peer, '참석자가 말하는 활동'));
+    await visible(text(peer, '참석자 평가를 모으고 있어요.'));
+    await open(peer, after, heading(peer, '다시 함께하고 싶은 사람'));
     await button(visitor, '김서윤 선택').click();
     await button(peer, '지우 선택').click();
     await visible(text(peer, '서로 선택'));

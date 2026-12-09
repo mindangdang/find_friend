@@ -9,7 +9,8 @@ import { useApp, useData } from '@/lib/api';
 import { useProgramCatalog } from './api';
 import { formatLabel, formats } from './contract';
 import { ActivityList } from './ActivityList';
-import { ActivityField, WishForm } from './ProgramFields';
+import { ActivityField } from './ProgramFields';
+import { WishForm } from './ActivityDemand';
 
 export default function ProgramCatalog({ mode = 'public' }: { mode?: 'public' | 'activities' }) {
   const colors = useColors();

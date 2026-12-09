@@ -14,8 +14,13 @@ const workdir = join(root, 'infrastructure');
 const project = 'dongne-friend-demo-' + fingerprint;
 const [apiPort, dbPort, inboxPort, webPort, backendPort] = ['61841', '61842', '61843', '8185', '8186'];
 const [command, option] = process.argv.slice(2);
-const demoCohorts = { taekwondo: '62000000-0000-4000-8000-000000000001', walk: '62000000-0000-4000-8000-000000000003' };
-const timeChoices = ['taekwondo-start', 'taekwondo-end', 'walk-start', 'walk-end', 'now'];
+const demoCohorts = {
+  taekwondo: '62000000-0000-4000-8000-000000000001',
+  regular: '62000000-0000-4000-8000-000000000002',
+  walk: '62000000-0000-4000-8000-000000000003',
+};
+const timeChoices = [...Object.keys(demoCohorts).flatMap((activity) => [activity + '-start', activity + '-end']),
+  'pods-ready', 'now'];
 delete process.env.SUPABASE_STACK;
 
 function prepare() {
@@ -67,13 +72,13 @@ const checksum = (stack) => query(stack, 'select stack_id from app_private.inter
 function setDemoTime(stack, choice) {
   const [activity, phase] = choice.split('-');
   const point = phase === 'start' ? 'starts_at' : 'ends_at';
-  const timestamp = choice === 'now' ? 'null' : `(select ${point}+interval '1 minute'
+  const timestamp = choice === 'now' ? 'null' : choice === 'pods-ready' ? "statement_timestamp()+interval '21 minutes'" : `(select ${point}+interval '1 minute'
     from app_private.experience_sessions where cohort='${demoCohorts[activity]}' and starts_at>statement_timestamp()
     order by starts_at limit 1)`;
   const changed = query(stack, `begin;
     set local dongne.demo_stack_id='${stack.identity.id}';
     select app_private.lock_state();
-    with target as (select ${timestamp}::timestamptz as instant)
+    with target as (select (${timestamp})::timestamptz as instant)
     update app_private.runtime set test_now=target.instant from target
     where runtime.singleton and app_private.mock()
       and exists(select 1 from app_private.interactive_demo where singleton and stack_id=current_setting('dongne.demo_stack_id'))
@@ -95,6 +100,7 @@ function seed(stack) {
   }
   if (checksum(stack) !== stack.identity.id) throw new Error('데모 데이터의 스택 식별자가 일치하지 않습니다.');
   runFixture('demo-activity-connections.sql');
+  runFixture('demo-community-quality.sql');
 }
 
 async function main() {

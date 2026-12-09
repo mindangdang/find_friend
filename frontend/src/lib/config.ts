@@ -52,6 +52,6 @@ export const interactiveAccounts = [
   { slot: 17, name: '유하람', role: '산책 · 보낸 제안과 차단' },
   { slot: 18, name: '도해원', role: '도예 · 기존 친구와만 활동' },
   { slot: 19, name: '박서빈', role: '전시 · 승인 대기 운영자' },
-  { slot: 20, name: '신민재', role: '테니스 · 운영 정지 사례' },
+  { slot: 20, name: '신민재', role: '테니스 운영자 · 희망 활동과 개설' },
   { slot: 30, name: '한여름', role: '플랫폼 관리자 · 심사와 사업 기록' },
 ];

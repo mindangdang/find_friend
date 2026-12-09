@@ -170,11 +170,11 @@ export function Field({ label, style, ...props }: TextInputProps & { label: stri
   </View>;
 }
 
-export function Choice({ label, active, onPress, icon, compact = false }: {
-  label: string; active: boolean; onPress: () => void; icon?: IconName; compact?: boolean;
+export function Choice({ label, accessibilityLabel = label, active, onPress, icon, compact = false }: {
+  label: string; accessibilityLabel?: string; active: boolean; onPress: () => void; icon?: IconName; compact?: boolean;
 }) {
   const colors = useColors();
-  return <Pressable accessibilityRole="button" accessibilityLabel={label} accessibilityState={{ selected: active }} aria-pressed={active} onPress={onPress}
+  return <Pressable accessibilityRole="button" accessibilityLabel={accessibilityLabel} accessibilityState={{ selected: active }} aria-pressed={active} onPress={onPress}
     style={({ pressed }) => [styles.choice, compact && styles.choiceCompact, { backgroundColor: active ? colors.actionPrimary : colors.surface,
       borderColor: active ? colors.actionPrimary : colors.border }, pressed && { transform: [{ scale: 0.98 }] }]}>
     {icon && <Icon name={icon} size={15} color={active ? colors.actionForeground : colors.textPrimary} />}

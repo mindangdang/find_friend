@@ -5,6 +5,7 @@ import { Badge, Button, Card, Choice, Empty, ErrorText, Field, Heading, NavRow, 
 import { useApp } from '@/lib/api';
 import { useProgramCommand, useSessionPreferences } from './api';
 import { ActivityField, localSchedule, ScheduleField, scheduleInput } from './ProgramFields';
+import { AfterActivity } from './ExperienceConnections';
 import { modes, programId, styles, type AfterSession } from './contract';
 
 const modeLabels = ['독립 참여', '같이 참여 선호', '함께할 때만 참여'];
@@ -46,6 +47,7 @@ function Responses({ session }: { session: AfterSession }) {
   const amounts = /^\d{1,7}$/.test(budget) && Number(budget) <= 2_000_000;
   const saved = () => setNotice('응답을 저장했어요.');
   return <>
+    <AfterActivity session={session.id} />
     <Card>
       <Heading title="다시 함께하고 싶은 사람" subtitle="내 선택은 비공개예요. 서로 선택한 사람에게만 상호 의사가 보여요." />
       <NavRow href={peopleHref('attended', session.id)} title="함께 참석한 사람 찾기" icon="users" />

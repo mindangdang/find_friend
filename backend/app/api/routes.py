@@ -7,6 +7,7 @@ from starlette.requests import ClientDisconnect
 from starlette.responses import Response
 
 from app.core.auth import Session, require_session
+from app.intents.recall import RecallDraft, RecallRequest, interpret_recall
 from app.intents.schemas import MAX_INTENT_BODY_BYTES, InterpretRequest, InterpretResponse
 from app.intents.service import interpret
 from app.llm.schemas import MAX_BODY_BYTES, ChatRequest
@@ -105,6 +106,27 @@ async def interpret_intent(
         for task in (work, disconnected):
             task.cancel()
         await asyncio.gather(work, disconnected, return_exceptions=True)
+
+
+@protected.post(
+    "/participants/interpret", response_model=RecallDraft, response_model_exclude_none=True
+)
+async def interpret_participant(
+    request: Request, response: Response, session: Annotated[Session, Depends(require_session)]
+) -> RecallDraft | Response:
+    try:
+        body = await read_json(
+            request, 1600, "검색 문장은 160자까지 입력해 주세요.", "검색 문장을 확인해 주세요."
+        )
+        payload = RecallRequest.model_validate_json(body)
+    except ClientDisconnect:
+        return Response(status_code=400)
+    except ValidationError:
+        raise HTTPException(422, "검색 문장을 확인해 주세요.") from None
+    state = request.app.state
+    state.intent_rate_limit.check(session.user_id)
+    response.headers["Cache-Control"] = "no-store"
+    return await interpret_recall(payload, state.llm, state.slots)
 
 
 router.include_router(protected)

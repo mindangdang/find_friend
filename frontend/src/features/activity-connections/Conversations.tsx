@@ -7,6 +7,8 @@ import {
   conversationHref, conversationScope, useActivityConnectionWrite, useActivityConversation, useContactSettings, useIntroductions,
 } from './api';
 
+import { SafetyForm } from './SafetyForm';
+
 const states = {
   PENDING: '응답 대기', ACCEPTED: '대화 열림', DECLINED: '거절됨', WITHDRAWN: '종료됨',
 };
@@ -77,11 +79,11 @@ export function ActivityConversation() {
   const [report, setReport] = useState<string>();
   const [reason, setReason] = useState('');
   const data = read.error ? undefined : read.data;
-  const title = scope === 'private' ? data?.context?.nickname ?? '개인 대화' : '참여 전 활동 대화';
+  const title = scope === 'private' ? data?.context?.nickname ?? '개인 대화' : scope === 'pod' ? '내 소그룹 대화' : '참여 전 활동 대화';
   const context = { scope, context: id };
   return <Screen back pageWidth={700}>
-    <Heading title={title} subtitle={scope === 'private' ? data?.context?.activity ?? undefined : '준비물이나 활동 분위기를 물어보세요.'} />
-    {scope && scope !== 'private' && <T type="small">이 대화에 글을 써도 활동 참가 상태는 그대로예요. 닉네임과 참가 상태가 표시됩니다.</T>}
+    <Heading title={title} subtitle={scope === 'private' ? data?.context?.activity ?? undefined : scope === 'pod' ? '함께 활동할 소그룹 구성원과 이야기할 수 있어요.' : '준비물이나 활동 분위기를 물어보세요.'} />
+    {scope && scope !== 'private' && scope !== 'pod' && <T type="small">이 대화에 글을 써도 활동 참가 상태는 그대로예요. 닉네임과 참가 상태가 표시됩니다.</T>}
     {!scope || !id ? <Empty title="열 수 없는 대화예요" /> : read.isPending && <Skeleton />}
     <ErrorText error={read.error ?? write.error} retry={read.error ? () => void read.refetch() : undefined} />
     {data && <>
@@ -98,10 +100,14 @@ export function ActivityConversation() {
           <Button label="작성자 차단" compact variant="ghost" busy={write.isPending}
             onPress={() => write.mutate({ action: 'block_post', body: { ...context, id: message.id } })} />
         </Row>}
-        {report === message.id && <ReportForm reason={reason} setReason={setReason} busy={write.isPending}
-          cancel={() => setReport(undefined)} submit={() => write.mutate({
-            action: 'report_post', body: { ...context, id: message.id, text: reason },
-          }, { onSuccess: () => setReport(undefined) })} />}
+        {report === message.id && (scope === 'pod'
+          ? <SafetyForm busy={write.isPending} allowMove allowBlock cancel={() => setReport(undefined)}
+            submit={(details) => write.mutate({ action: 'report_post', body: { ...context, id: message.id, ...details } },
+              { onSuccess: () => setReport(undefined) })} />
+          : <ReportForm reason={reason} setReason={setReason} busy={write.isPending}
+            cancel={() => setReport(undefined)} submit={() => write.mutate({
+              action: 'report_post', body: { ...context, id: message.id, text: reason },
+            }, { onSuccess: () => setReport(undefined) })} />)}
       </Card>)}
       <Card>
         <Field label="메시지" value={text} onChangeText={setText} maxLength={400} multiline />

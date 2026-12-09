@@ -7,6 +7,8 @@ import { CompositionSummary, useCommunityActivity } from '@/features/people-disc
 import { peopleHref } from '@/features/people-discovery/api';
 import { conversationHref, useActivityConnectionWrite, useParticipantBoard, type ActivityScope, type Candidate } from './api';
 
+import { ProgramReport } from './ProgramReport';
+
 const filters = [
   ['all', '전체'], ['peers', '비슷한 나이'], ['common', '공통 관심사'], ['new', '첫 참여'],
   ['met', '만났던 사람'], ['confirmed', '이번 회차 확정'], ['saved', '저장'],
@@ -190,6 +192,7 @@ function CandidateActions({ person, id, scope, available }: { person: Candidate;
     {available && scope === 'program' && <NavRow title="이 활동 함께 참여 제안" icon="users"
       href={{ pathname: '/joint-experience', params: { cohort: id, peer: person.id, scope, scopeId: id } }} />}
     <NavRow title={person.nickname + '님과 알아가기'} icon="user" href={peopleHref(scope, id, person.id)} />
+    {scope === 'program' && <ProgramReport cohort={id} peer={person.id} />}
     {status ? <T accessibilityLiveRegion="polite">{status}</T> : null}
     <ErrorText error={write.error} />
   </Card>;

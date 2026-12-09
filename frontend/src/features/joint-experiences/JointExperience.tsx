@@ -2,6 +2,7 @@ import { useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
 import { Badge, Button, Card, Choice, Empty, ErrorText, Field, Heading, NavRow, Row, Screen, Skeleton, T } from '@/components/ui';
 import { experienceHref, money, sessionTime } from '@/features/experience-programs/contract';
+import { useMutualPeer } from '@/features/experience-programs/connections-api';
 import { peopleScope, usePeople } from '@/features/people-discovery/api';
 import { idSchema, type RpcBody } from '@/infrastructure/supabase/contracts';
 import { jointModes, useJointRecommendations, useJointRequests, useJointWrite } from './api';
@@ -15,12 +16,14 @@ const stateLabel = {
 export function JointExperience() {
   const params = useLocalSearchParams<{ peer?: string; scope?: string; scopeId?: string; cohort?: string }>();
   const peer = idSchema.safeParse(params.peer).data;
+  const recall = params.scope === 'recall';
   const scope = peopleScope.safeParse(params.scope).data ?? 'global';
   const scopeId = idSchema.safeParse(params.scopeId).data;
   const cohort = idSchema.safeParse(params.cohort).data;
-  const person = usePeople({ person: peer, scope, scopeId }, Boolean(peer));
-  const selected = person.data?.[0];
-  const context = { peer, scope, scopeId };
+  const person = usePeople({ person: peer, scope, scopeId }, Boolean(peer) && !recall);
+  const mutual = useMutualPeer(recall ? scopeId : undefined, peer);
+  const selected = recall ? (mutual.isError ? undefined : mutual.data) : person.data?.[0];
+  const context = { peer, scope: recall ? 'recall' : scope, scopeId };
   const [name, setName] = useState('');
   const [query, setQuery] = useState('');
   const partners = usePeople({ scope: 'global', query }, !peer && Boolean(cohort));
@@ -38,7 +41,7 @@ export function JointExperience() {
   const write = useJointWrite();
   return <Screen back pageWidth={700}>
     <Heading title="함께할 프로그램 추천" subtitle={selected ? selected.nickname + '님과 함께할 활동을 골라요.' : undefined} />
-    <ErrorText error={person.error ?? partners.error ?? candidates.error ?? write.error} />
+    <ErrorText error={person.error ?? mutual.error ?? partners.error ?? candidates.error ?? write.error} />
     {!peer && cohort ? <Card>
       <Heading title="함께할 사람 고르기" />
       <Field label="이름이나 관심사" value={name} onChangeText={setName} maxLength={120} />
@@ -59,11 +62,11 @@ export function JointExperience() {
         onPress={() => setCriteria({ budget: budget ? Number(budget) : undefined, region: region.trim(),
           from: from ? from + 'T00:00:00+09:00' : undefined, to: to ? to + 'T23:59:59+09:00' : undefined })} />
     </Card>}
-    {person.isFetching || candidates.isFetching ? <Skeleton /> : null}
+    {person.isFetching || mutual.isLoading || candidates.isFetching ? <Skeleton /> : null}
     {selected && candidates.data?.length === 0 && <Empty title="조건에 맞는 모집이 없어요" icon="calendar">
       <NavRow href="/activities" title="다른 활동 보기" icon="compass" />
     </Empty>}
-    {candidates.data?.map(({ program, venue, version, reason, recipientRegistered }) => <Card key={program.id}>
+    {selected && candidates.data?.map(({ program, venue, version, reason, recipientRegistered }) => <Card key={program.id}>
       <NavRow href={experienceHref(program.id)} title={program.title} icon="calendar"
         subtitle={(program.startsAt ? sessionTime(program.startsAt) + ' · ' : '') + venue + ' · ' + money(program.price)} />
       <T>{reason} 두 사람의 일정, 이동과 비용은 응답 전에 확인해 주세요.</T>
@@ -79,7 +82,8 @@ export function JointExperience() {
     </Card>)}
     {write.isSuccess && <T accessibilityLiveRegion="polite">공동 참여 제안을 보냈어요.</T>}
     <NavRow href="/joint-requests" title="보내고 받은 공동 참여" icon="mail" />
-    {!selected && (person.data?.length === 0 || (!peer && !cohort)) && <Empty title="함께할 상대를 다시 골라 주세요" icon="users" />}
+    {!selected && (person.data?.length === 0 || mutual.data === null || (!peer && !cohort)) &&
+      <Empty title="함께할 상대를 다시 골라 주세요" icon="users" />}
   </Screen>;
 }
 

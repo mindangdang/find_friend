@@ -35,6 +35,22 @@ npm run test:db -- meeting-proposals supplier-direct-meetings
 npm run test:e2e -- meeting-intents home-navigation
 ```
 
+## V9.2 소그룹과 공동체 품질
+
+```bash
+npm run test:db -- community-quality activity-connections joint-enrollment
+npm run test:e2e -- program-enrollment home-navigation joint-enrollment
+npm run test:benchmark -- community-pods
+```
+
+| 검사 | 진행과 통과 기준 |
+| --- | --- |
+| 자동 편성과 보호 | 합성 확정 참가자 13명을 편성합니다. 서로 희망한 쌍과 차단한 쌍, 3~6명 정원, 신고 후 이전 대화 차단과 독립 참가 유지를 확인합니다. |
+| 활동 후 관계 | 테스트 시계를 회차 종료 이후로 넘기고 운영자 출석을 기록합니다. 실제 참석·회차 공개·당시 소그룹 조건, 한쪽 관심 숨김, 양쪽 관심과 공동 참여, 공개 철회 직후 접근 거부를 확인합니다. |
+| 품질과 수요 | 후기 공개 선택과 다섯 명 기준, 플랫폼과 공급자 권한, 희망 중복·철회, 조건을 충족하는 개설의 알림을 확인합니다. 종료 코드 0과 `PASS community-quality`를 확인합니다. |
+| 브라우저 | Chromium이 신청과 참석 확인 이후 회차 공개, 닉네임 검색, 쌍방 관심, 공개 철회와 평가 저장을 확인합니다. 두 계정으로 소그룹 대화와 Gemma까지 보려면 직접 체험을 따릅니다. [직접 체험](SCENARIOS.md#v92-직접-체험) |
+| 편성 성능 | 합성 참가자 6·13·24·50·100명에 대해 실제 편성과 안전 제약을 적용한 무작위 편성을 비교합니다. 각 규모의 배정 수·그룹 크기·최소 적합도·상호 희망·위반 건수·실행 시간과 마지막 `PASS community-pods-benchmark`를 확인합니다. 이 검사와 DB 검사는 같은 포트를 쓰므로 순서대로 실행합니다. |
+
 ## V9 활동과 참가자 교류
 
 - [V9.1 체험 A–D](SCENARIOS.md#v91-직접-체험)로 인라인 비교, 참가자 페이지와 나이 필터, 검색 복귀, 후속 활동을 확인합니다. `program-enrollment`는 로그인 전 정보판 조회 제한, 키보드 펼치기, 상세 링크, 중복 방지와 필터의 빈 결과를 검사합니다.

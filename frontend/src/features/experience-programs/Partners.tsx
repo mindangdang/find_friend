@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { Badge, Button, Card, Choice, Empty, ErrorText, Field, Heading, NavRow, Row, Screen, Skeleton, T } from '@/components/ui';
 import { useData } from '@/lib/api';
+import { ProviderDemand } from './ActivityDemand';
 import { PartnerBusiness } from './PartnerBusiness';
 import { programId } from './contract';
 import { partnerRoles, usePartners, usePartnerWrite, type Partner } from './partner-api';
@@ -70,6 +71,7 @@ function PartnerCard({ partner }: { partner: Partner }) {
   const [note, setNote] = useState('');
   const [review, setReview] = useState<Partner['status']>();
   const write = usePartnerWrite();
+  const [demand, setDemand] = useState(false);
   const manage = partner.status === 'APPROVED' && (partner.role === 'ADMIN' || partner.role === 'PLATFORM');
   return <Card>
     <Row style={{ flexWrap: 'wrap' }}>
@@ -105,6 +107,10 @@ function PartnerCard({ partner }: { partner: Partner }) {
           { onSuccess: () => setEditing(false) })} />
     </>}
     {manage && managing && <MemberEditor partner={partner} />}
+    {partner.status === 'APPROVED' && (manage || partner.role === 'OPERATOR') && <>
+      <Button label={demand ? '희망 활동 닫기' : '생활권의 희망 활동 보기'} variant="secondary" onPress={() => setDemand(!demand)} />
+      {demand && <ProviderDemand partner={partner.id} />}
+    </>}
     {(partner.role === 'PLATFORM' || partner.role === 'ADMIN' || partner.role === 'OPERATOR') && <>
       <Button label={business ? '사업 성과 닫기' : '고객 유입과 수수료 보기'} variant="secondary" onPress={() => setBusiness(!business)} />
       {business && <PartnerBusiness partner={partner.id} platform={partner.role === 'PLATFORM'} />}
