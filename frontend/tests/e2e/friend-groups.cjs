@@ -6,6 +6,7 @@ async function runFriendGroups({ browser, button, heading, visible, open, login,
   const peer = await browser.newPage({ viewport: { width: 390, height: 820 }, isMobile: true, hasTouch: true, colorScheme: 'dark' });
   const errors = [];
   for (const page of [first, peer]) page.on('pageerror', (error) => errors.push(error.message));
+  execFileSync(process.execPath, ['frontend/tests/integration/friend-groups.mjs', 'browser-profile'], { stdio: 'inherit' });
   await login(first, '지우로 시작하기');
   await button(first, '친구 그룹 매칭 시작').click();
   await visible(heading(first, '어떤 친구를 만나고 싶나요?'));
@@ -15,8 +16,7 @@ async function runFriendGroups({ browser, button, heading, visible, open, login,
   await button(first, '주말').click();
   await button(first, '다음').click();
   await visible(heading(first, '어떤 정보를 공개할까요?'));
-  await button(first, '나이·성별·지역·직업 공개').click();
-  await button(first, '프로필 사진 공개').click();
+  await button(first, '그룹이 열리면 같은 그룹원에게 위 다섯 항목을 공개하는 데 동의해요').click();
   await visible(first.getByText('마포구', { exact: true }).last());
   await shot(first, '00-preferences');
   await button(first, '닫기').click();
@@ -46,6 +46,9 @@ async function runFriendGroups({ browser, button, heading, visible, open, login,
   await button(first, '시간·비용·인원 상세 설정').click();
   await button(first, '최소 2명').click();
   await button(first, '활동 투표 열기').click();
+  await visible(heading(first, '산책'));
+  execFileSync(process.execPath, ['frontend/tests/integration/friend-groups.mjs', 'browser-legacy-activity'], { stdio: 'inherit' });
+  await first.reload();
   await visible(heading(first, '산책'));
   await button(first, / · 0명$/).click();
   await button(first, '가능 시간 저장').click();

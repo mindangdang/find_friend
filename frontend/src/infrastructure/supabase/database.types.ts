@@ -1151,6 +1151,7 @@ export type Database = {
       can_read_group_message_at: { Args: { gid: string; sender: string; sent_at: string }; Returns: boolean };
       group_journey_lightning: { Args: { mid: string; share?: boolean }; Returns: boolean };
       app_command: { Args: { action: string; body?: Json }; Returns: Json };
+      friend_commitment: { Args: { action: string; body?: Json }; Returns: Json };
       friend_group: { Args: { action: string; body?: Json }; Returns: Json };
       friend_points: { Args: { action: string; body?: Json }; Returns: Json };
       friend_activity: { Args: { action: string; body?: Json }; Returns: Json };

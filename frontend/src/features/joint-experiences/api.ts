@@ -36,7 +36,8 @@ export function useJointWrite() {
     mutationFn: ({ action, body }: { action: 'request' | 'accept' | 'decline' | 'withdraw'; body: RpcBody }) =>
       rpcOutput('joint_experience', action, body, request),
     onSuccess: async () => {
-      await Promise.all(['joint_experience', 'experience_programs', 'v82_program_summary', 'friend_points'].map((key) =>
+      if (!uid || uid !== useApp.getState().uid) return;
+      await Promise.all(['joint_experience', 'experience_programs', 'v82_program_summary', 'friend_points', 'friend_program'].map((key) =>
         queryClient.invalidateQueries({ queryKey: [uid, key] })));
     },
   });

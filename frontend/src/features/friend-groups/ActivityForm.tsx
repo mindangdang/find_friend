@@ -3,20 +3,21 @@ import { useState } from 'react';
 import { Button, Card, Choice, ErrorText, Field, Heading, Row, T } from '@/components/ui';
 import { ActivityDatePicker } from './ActivityDatePicker';
 import { activityTemplates, isCandidate, nextCandidate, preferredCandidate } from './activity-planning';
-import { useFriendAction } from './api';
+import { useFriendAction, type FriendActivity } from './api';
 
-export function ActivityForm({ room, peer, now, close, groupSize, template, schedules }: {
+export function ActivityForm({ room, peer, now, close, groupSize, template, schedules, reschedule }: {
   room: string; peer?: string; now?: string; close: () => void; groupSize: number; template?: string; schedules?: string[];
+  reschedule?: Pick<FriendActivity, 'title' | 'budget' | 'costNote' | 'minutes' | 'minimum'>;
 }) {
   const [request] = useState(randomUUID);
   const [kind, setKind] = useState(template ?? 'custom');
   const initial = activityTemplates.find((item) => item.id === kind);
-  const [title, setTitle] = useState(initial?.id === 'custom' ? '' : initial?.title ?? '');
+  const [title, setTitle] = useState(reschedule?.title ?? (initial?.id === 'custom' ? '' : initial?.title ?? ''));
   const [venue, setVenue] = useState('');
-  const [budget, setBudget] = useState('0');
-  const [cost, setCost] = useState(initial?.cost ?? '');
-  const [minutes, setMinutes] = useState(String(initial?.minutes ?? 60));
-  const [minimum, setMinimum] = useState(Math.min(3, Math.max(2, groupSize)));
+  const [budget, setBudget] = useState(String(reschedule?.budget ?? 0));
+  const [cost, setCost] = useState(reschedule?.costNote ?? initial?.cost ?? '');
+  const [minutes, setMinutes] = useState(String(reschedule?.minutes ?? initial?.minutes ?? 60));
+  const [minimum, setMinimum] = useState(Math.min(reschedule?.minimum ?? 3, Math.max(2, groupSize)));
   const [advanced, setAdvanced] = useState(false);
   const [loadedAt] = useState(Date.now);
   const current = now ? Date.parse(now) : loadedAt;
@@ -26,7 +27,7 @@ export function ActivityForm({ room, peer, now, close, groupSize, template, sche
     && /^\d+$/.test(minutes) && Number(minutes) >= 15 && Number(minutes) <= 480
     && dates.every((value) => isCandidate(value, current)) && new Set(dates.map(Date.parse)).size === dates.length;
   return <Card>
-    <Heading title={peer ? '2인 활동 제안' : '그룹 활동 제안'}
+    <Heading title={peer ? '2인 활동 제안' : reschedule ? '다른 시간 제안' : '그룹 활동 제안'}
       subtitle={peer ? '무료 제안 · 두 사람이 같은 시간에 동의하면 확정할 수 있어요.' : '가능한 시간에 투표하면 제안자가 최종 일정을 확정해요.'} />
     <Row style={{ flexWrap: 'wrap' }}>
       {activityTemplates.map((item) => <Choice key={item.id} label={item.title} active={kind === item.id} onPress={() => {

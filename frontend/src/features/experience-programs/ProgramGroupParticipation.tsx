@@ -6,7 +6,7 @@ export function GroupParticipation({ program, room, mayApply }: { program: Progr
   const group = useFriendGroup();
   const read = useProgramGroup(program.id, true);
   const write = useFriendAction();
-  const groupRoom = group.error ? null : group.data?.room;
+  const groupRoom = group.error || group.data?.introRequired ? null : group.data?.room;
   if (!groupRoom || read.error || !read.data) return null;
   const connection = read.data.find((item) => item.room === groupRoom);
   if (!connection && !program.available) return null;

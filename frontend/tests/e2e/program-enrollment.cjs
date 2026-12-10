@@ -15,6 +15,12 @@ async function runProgramEnrollment({ browser, apiPort, button, heading, text, v
   const admin = await browser.newPage({ viewport: { width: 1440, height: 900 } });
   const pages = [visitor, peer, admin];
   const errors = [];
+  const selectForGroup = async (page) => {
+    await button(page, '내 그룹에 프로그램 공유').click();
+    await button(page, '그룹에서 함께 참여 선택').click();
+    await visible(text(page, '내 그룹에서 함께 참여 선택'));
+    await visible(text(page, '내 그룹의 참가 확정 0명'));
+  };
   try {
     for (const page of pages) {
       page.on('pageerror', (failure) => errors.push(failure.message));
@@ -62,10 +68,24 @@ async function runProgramEnrollment({ browser, apiPort, button, heading, text, v
     assert.equal(shared, visitor.url() + '?source=share');
     await open(peer, shared, heading(peer, trial.title));
     assert.equal(await text(peer, '김서윤').count(), 0);
+    await open(peer, '/onboarding?accounts=1', button(peer, '김서윤'));
+    await button(peer, '김서윤').click();
+    await visible(heading(peer, '내 동네 친구 그룹'));
+    await open(peer, shared, heading(peer, trial.title));
+    await selectForGroup(peer);
+    await button(peer, '체험 신청하기').click();
+    await visible(heading(peer, '참가 확정'));
+    await visible(text(peer, '내 그룹의 참가 확정 1명'));
+    await button(peer, '프로필 공개 설정').click();
+    await button(peer, '이 프로그램에 내 프로필 공개').click();
+    await visible(button(peer, '내 프로필 공개 철회'));
+    await button(peer, '가입 전 프로필 공개 동의').click();
+    await visible(button(peer, '가입 전 프로필 공개 철회'));
     await open(visitor, shared, heading(visitor, trial.title));
     await button(visitor, '로그인하고 신청하기').click();
     await button(visitor, '지우로 시작하기').click();
     await visitor.waitForURL('**' + route + '?source=share');
+    await selectForGroup(visitor);
     const participant = button(visitor, '김서윤 보기');
     await visible(participant);
     assert.equal(await visitor.getByRole('button', { name: '김서윤 보기', exact: true }).count(), 1);
@@ -96,6 +116,7 @@ async function runProgramEnrollment({ browser, apiPort, button, heading, text, v
     await visitor.goBack();
     await button(visitor, '체험 신청하기').click();
     await visible(heading(visitor, '참가 확정'));
+    await visible(text(visitor, '내 그룹의 참가 확정 1명'));
     await button(visitor, '프로필 공개 설정').click();
     await button(visitor, '이 프로그램에 내 프로필 공개').click();
     await visible(button(visitor, '내 프로필 공개 철회'));
@@ -104,9 +125,6 @@ async function runProgramEnrollment({ browser, apiPort, button, heading, text, v
     await visible(button(visitor, '김서윤 선택 취소'));
     assert.equal(await text(visitor, '서로 함께하고 싶어요').count(), 0);
 
-    await open(peer, '/onboarding?accounts=1', button(peer, '김서윤'));
-    await button(peer, '김서윤').click();
-    await visible(heading(peer, '내 동네 친구 그룹'));
     await open(peer, route, heading(peer, trial.title));
     await button(peer, '참가자 간 사전 선택').click();
     await button(peer, '지우 함께하고 싶어요').click();
@@ -117,6 +135,7 @@ async function runProgramEnrollment({ browser, apiPort, button, heading, text, v
     await button(admin, '한여름').click();
     await visible(heading(admin, '내 동네 친구 그룹'));
     await open(admin, ops, heading(admin, trial.title));
+    await visible(text(admin, '2개 그룹 · 개별 참가 확정 2명'));
     await button(admin, '모집 마감').click();
     await button(admin, '운영 변경 확정').click();
     await visible(button(admin, '운영 완료'));
@@ -245,7 +264,7 @@ async function runProgramEnrollment({ browser, apiPort, button, heading, text, v
     await button(visitor, '상대와 별개로 이 반에 신청').click();
     await visible(heading(visitor, '결제 확인 대기'));
     assert.deepEqual(errors, []);
-    console.log('Browser passed · 공개 상세, 로그인 복귀, 독립 신청, 사전·사후 상호 선택, 운영자 참석, 후속 반 편성·수납·철회·환불·독립 재신청');
+    console.log('Browser passed · 공개 상세, 로그인 복귀, 두 그룹의 공유, 개별 신청, 사전·사후 상호 선택, 운영자 참석, 후속 반 수납·철회·환불·독립 재신청');
   } finally {
     db('browser-clock', 'reset');
   }

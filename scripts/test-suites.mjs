@@ -12,6 +12,7 @@ import browser from '../frontend/tests/e2e/run.cjs';
 const integration = 'frontend/tests/integration/';
 const database = {
   'friend-groups': [integration + 'friend-groups.mjs'],
+  'friend-group-activation': [integration + 'friend-groups.mjs', 'activation'],
   'social-groups': ['--test', '--test-force-exit', integration + 'social-groups.test.mjs'],
   'meeting-proposals': [integration + 'meeting-proposals.mjs'],
   'program-enrollment': [integration + 'program-enrollment.mjs'],
@@ -97,21 +98,31 @@ async function verifyUpgrade(label, version, explain) {
         PGUSER: decodeURIComponent(url.username), PGPASSWORD: decodeURIComponent(url.password), PGDATABASE: url.pathname.slice(1) },
     }).trim();
     const friendGroups = label !== 'v10';
-    const exchange = label === 'v11.1';
+    const exchange = ['v11.1', 'v11.2'].includes(label);
     const fixture = readFileSync(join(projectRoot, integration, 'friend-group-upgrade.sql'), 'utf8');
     const [baseFixtures, groupFixtures, exchangeFixtures] = fixture.split(/^-- V11(?:\.1)? fixture follows\.$/m);
     psql(baseFixtures + (friendGroups ? groupFixtures : '') + (exchange ? exchangeFixtures : ''));
     const tables = ['public.profiles', 'public.groups', 'public.group_members', 'public.messages',
       'app_private.experience_members', 'app_private.experience_finance', 'app_private.experience_attendance'];
-    if (friendGroups) tables.push('app_private.friend_group_queue', 'app_private.friend_group_activities',
+    if (friendGroups) tables.push('app_private.friend_group_matches', 'app_private.friend_group_offers',
+      'app_private.friend_group_queue', 'app_private.friend_group_activities',
       'app_private.friend_group_ballots', 'app_private.friend_points');
     if (exchange) tables.push('app_private.program_exchange_plans');
+    const addedColumns = {
+      'app_private.friend_group_matches': ['activation_v113','created_at','replacements'],
+      'app_private.friend_group_queue': ['disclosure_at','respond_by','reminder_at', ...(version < '202612090083' ? ['interests'] : [])],
+      'app_private.friend_group_activities': ['deposit_required','system_template','closes_at',
+        ...(version < '202612090085' ? ['cost_note','quorum_notified'] : [])],
+      'app_private.friend_group_ballots': version < '202612090085' ? ['absent','peers'] : [],
+      'app_private.friend_points': version < '202612090084' ? ['moderation_report','adjustment_note'] : [],
+    };
+    const columns = (table) => (addedColumns[table] ?? []).map((name) => `'${name}'`).join(',');
     const snapshot = () => tables.map((table) => psql(`select count(*)||':'||md5(string_agg(row,row order by row)) from
-      (select (to_jsonb(t)-array['interests','cost_note','quorum_notified','absent','peers','moderation_report','adjustment_note'])::text row from ${table} t) s;`));
+      (select (to_jsonb(t)-array[${columns(table)}]::text[])::text row from ${table} t) s;`));
     const before = snapshot();
     assert.ok(before.every(Boolean), 'Historical tables must contain fixture data');
     const plans = explain && readFileSync(join(projectRoot, integration, 'friend-group-plans.sql'), 'utf8');
-    if (plans) console.log('V11.1 execution plans\n' + psql(plans));
+    if (plans) console.log('V11.2 execution plans\n' + psql(plans));
     const pending = stackFiles().filter((file) => versionOf(file) > version);
     copyStackFiles(root, (file) => pending.includes(file));
     assert.equal(applyLocalMigrations({ workdir }), pending.length);
@@ -216,8 +227,8 @@ async function main() {
   if (kind === 'upgrade') {
     const explain = selection[0] === '--plans';
     if (selection.length && (!explain || selection.length !== 1)) throw new Error('Use upgrade or upgrade --plans.');
-    for (const [label, version] of [['v10', '202612090078'], ['v11', '202612090081'], ['v11.1', '202612090086']]) {
-      await verifyUpgrade(label, version, explain && label === 'v11.1');
+    for (const [label, version] of [['v10', '202612090078'], ['v11', '202612090081'], ['v11.1', '202612090086'], ['v11.2', '202612100087']]) {
+      await verifyUpgrade(label, version, explain && label === 'v11.2');
     }
     return;
   }

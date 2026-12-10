@@ -31,13 +31,14 @@ export function PrivacyChoices({ current, change }: { current: Privacy; change: 
   </Row>;
 }
 
-export function MatchPreferences({ prefs, self, pending, submit, close }: {
-  prefs?: Preferences; self?: Self; pending: boolean; submit: (next: Preferences) => void; close: () => void;
+export function MatchPreferences({ prefs, self, profileReady, pending, submit, close }: {
+  prefs?: Preferences; self?: Self; profileReady: boolean; pending: boolean; submit: (next: Preferences) => void; close: () => void;
 }) {
   const [draft, setDraft] = useState<Draft>(() => prefs ?? profileDefaults(self));
   const [step, setStep] = useState(0);
   const [ageOpen, setAgeOpen] = useState(false);
   const [consent, setConsent] = useState(false);
+  const [disclosure, setDisclosure] = useState(false);
   const [min, setMin] = useState(String(draft.minAge));
   const [max, setMax] = useState(String(draft.maxAge));
   const [km, setKm] = useState(String(draft.km));
@@ -90,17 +91,25 @@ export function MatchPreferences({ prefs, self, pending, submit, close }: {
       <T type="h3">내 직업군 · 필수</T>
       <Row style={{ flexWrap: 'wrap' }}>{(Object.keys(occupations) as (keyof typeof occupations)[]).map((key) =>
         <Choice key={key} label={occupations[key]} active={draft.occupation === key} onPress={() => settings({ occupation: key })} />)}</Row>
-      <PrivacyChoices current={draft} change={settings} />
+      <Choice label="그룹원의 개인 요청 받기" active={draft.receive} onPress={() => settings({ receive: !draft.receive })} />
       <T type="h3">그룹원이 볼 소개 카드</T>
-      <IntroCard person={{ photo: draft.sharePhoto ? self?.photo ?? null : null, age: draft.shareBasics ? self?.age ?? null : null,
-        gender: draft.shareBasics && self?.gender !== '미공개' ? self?.gender ?? null : null,
-        region: draft.shareBasics ? publicRegion : null, occupation: draft.shareBasics ? draft.occupation : null }} />
+      <IntroCard person={{ photo: self?.photo ?? null, age: self?.age ?? null,
+        gender: self?.gender === '미공개' ? null : self?.gender ?? null, region: publicRegion, occupation: draft.occupation }} />
+      {!profileReady && <>
+        <T>인증된 얼굴 사진, 성별, 행정구역 단위의 생활권을 확인해 주세요.</T>
+        <NavRow href="/settings?section=profile" title="프로필 설정 열기" icon="user" />
+        <NavRow href="/settings?section=location" title="생활권 설정 열기" icon="map-pin" />
+      </>}
+      {self?.photo?.startsWith('fixture:') && <T type="small">체험용 사진과 인증 상태예요.</T>}
+      <Choice label="그룹이 열리면 같은 그룹원에게 위 다섯 항목을 공개하는 데 동의해요"
+        active={disclosure} onPress={() => setDisclosure(!disclosure)} />
       <Choice label="내 생활권과 조건을 그룹 매칭에 사용하는 데 동의해요" active={consent} onPress={() => setConsent(!consent)} />
     </>}
     {step < 2 ? <Button label="다음" disabled={step === 0 ? !validAge || !validDistance : !validBudget || !draft.schedule.length}
       onPress={() => setStep(step + 1)} /> : <Button label="이 조건으로 매칭 대기"
-      disabled={!draft.occupation || !consent || !self?.region} busy={pending} onPress={() => {
-        if (draft.occupation) submit({ ...draft, occupation: draft.occupation, minAge, maxAge, km: distance, budget: spend });
+      disabled={!draft.occupation || !consent || !disclosure || !profileReady} busy={pending} onPress={() => {
+        if (draft.occupation) submit({ ...draft, occupation: draft.occupation, minAge, maxAge, km: distance, budget: spend,
+          shareBasics: true, sharePhoto: true });
       }} />}
     <Row>
       {step > 0 && <Button label="이전" variant="secondary" onPress={() => setStep(step - 1)} />}

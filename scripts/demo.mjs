@@ -21,7 +21,7 @@ const demoCohorts = {
   walk: '62000000-0000-4000-8000-000000000003',
 };
 const timeChoices = [...Object.keys(demoCohorts).flatMap((activity) => [activity + '-start', activity + '-end']),
-  'pods-ready', 'now'];
+  'friend-start', 'friend-end', 'pods-ready', 'now'];
 delete process.env.SUPABASE_STACK;
 
 function prepare() {
@@ -73,7 +73,12 @@ const checksum = (stack) => query(stack, 'select stack_id from app_private.inter
 function setDemoTime(stack, choice) {
   const [activity, phase] = choice.split('-');
   const point = phase === 'start' ? 'starts_at' : 'ends_at';
-  const timestamp = choice === 'now' ? 'null' : choice === 'pods-ready' ? "statement_timestamp()+interval '21 minutes'" : `(select ${point}+interval '1 minute'
+  const timestamp = choice === 'now' ? 'null' : choice === 'pods-ready' ? "statement_timestamp()+interval '21 minutes'"
+    : activity === 'friend' ? `(select ${point}+interval '1 minute'
+      + case when '${phase}'='end' then make_interval(mins=>c.checkin_after) else interval '0' end
+      from app_private.v7_proposals cross join public.app_config c
+      where friend_activity is not null and status='CONFIRMED' and starts_at>statement_timestamp()
+      order by starts_at limit 1)` : `(select ${point}+interval '1 minute'
     from app_private.experience_sessions where cohort='${demoCohorts[activity]}' and starts_at>statement_timestamp()
     order by starts_at limit 1)`;
   const changed = query(stack, `begin;

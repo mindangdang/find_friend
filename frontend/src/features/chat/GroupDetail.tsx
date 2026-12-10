@@ -8,6 +8,7 @@ import { Badge, Busy, Button, useColors, Empty, ErrorText, Heading, Icon, NavRow
 import { useExperienceFlags } from '@/features/activities/api';
 import { ChatGroupSettings, useChatGroupSettings } from '@/features/groups/ChatGroupSettings';
 import { GroupChatActions } from '@/features/friend-groups/GroupChatActions';
+import { ChatMemberIntroductions, RequiredChatIntro } from '@/features/friend-groups/GroupChatIntro';
 import { layout } from '@/design/tokens';
 import { useApp, useCommand, useData } from '@/lib/api';
 import { dateLabel, daysLeft, groupLabels } from '@/lib/format';
@@ -39,12 +40,13 @@ function GroupContent({ id, uid }: { id: string; uid: string | null }) {
   const activated = Boolean(group.data?.activatedAt);
   const controls = useChatGroupSettings(id, settings, group.data, self.data?.socialMode);
   const { chat, combined, end, earlier, fetchingOlder, olderError, refreshPrivacy, reply, setReply, canLoadEarlier } =
-    useGroupChat(id, uid, Boolean(group.data?.id), activated);
+    useGroupChat(id, uid, Boolean(group.data?.id) && !group.data?.introRequired, activated && !group.data?.introRequired);
 
   if (group.isPending) return <Screen back><Busy /></Screen>;
   if (group.error) return <Screen back><ErrorText error={group.error} retry={() => void group.refetch()} /></Screen>;
   if (!group.data) return <Screen back><Empty title="열 수 없는 그룹이에요" /></Screen>;
   const item = group.data;
+  if (item.introRequired) return <RequiredChatIntro room={id} />;
   const remaining = daysLeft(item.deadline, self.data?.now);
   const next = meetings.data?.find((m) => m.groupId === id && ['VOTING', 'FUNDING', 'CONFIRMED'].includes(m.status));
   const summary = <View style={{ gap: 11, paddingBottom: 8 }}>
@@ -56,7 +58,10 @@ function GroupContent({ id, uid }: { id: string; uid: string | null }) {
         <Badge tone="attention" icon="clock">첫 만남까지 {remaining}일</Badge>}
     </Row>
     <T type="small" color={colors.textSecondary}>구성원 · {item.members.map((member) => member.nickname).join(', ')}</T>
-    {item.friendGroup ? <NavRow href="/my-group" title="내 그룹 활동과 멤버" icon="users" /> : <>
+    {item.friendGroup ? <>
+      <NavRow href="/my-group" title="내 그룹 활동과 멤버" icon="users" />
+      <ChatMemberIntroductions room={id} />
+    </> : <>
       <NavRow href={peopleHref('community', id)} title="이 모임에서 사람 찾기" icon="users" />
       <CommunityActivity id={id} />
       <DiscoveryPreview id={id} scope="community" />

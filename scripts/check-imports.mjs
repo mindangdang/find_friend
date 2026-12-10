@@ -31,6 +31,7 @@ const publicModules = new Map([
   ['experiences/Preferences', ['social-profile']], // Activity notification settings.
   ['experiences/lightning-sharing', ['lightning-meetings']], // Sharing a meeting in group memories.
   ['friend-groups/GroupChatActions', ['chat']], // Friend-group prompts embedded in chat.
+  ['friend-groups/GroupChatIntro', ['chat']], // First-use and revisitable introductions in chat.
   ['friend-groups/PointWallet', ['social-profile']], // Wallet embedded in the profile tab.
   ['groups/ChatGroupSettings', ['chat']], // Existing chat room membership and settings UI.
   ['lightning-meetings/LightningList', ['meetings']], // Lightning plans on the appointments screen.

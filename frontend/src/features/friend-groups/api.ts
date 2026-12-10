@@ -1,5 +1,6 @@
 import { useMutation, useQuery } from '@tanstack/react-query';
 import { useIsFocused } from 'expo-router';
+import { useEffect } from 'react';
 import { z } from 'zod';
 import { idSchema, type RpcBody } from '@/infrastructure/supabase/contracts';
 import { rpcOutput } from '@/infrastructure/supabase/rpc';
@@ -28,6 +29,8 @@ export type GroupIntro = z.infer<typeof intro>;
 const group = z.object({
   state: z.enum(['IDLE', 'WAITING', 'PROPOSED', 'ACCEPTED', 'ACTIVE']),
   offer: idSchema.nullable(), room: idSchema.nullable(), expiresAt: z.string().nullable(),
+  introRequired: z.boolean().default(false), v113: z.boolean().default(false), replacements: z.number().default(0),
+  profileReady: z.boolean().default(false), needsConsent: z.boolean().default(false),
   offered: z.number(), accepted: z.number(), prefs: preferences.nullable(),
   intro: z.array(intro), members: z.array(z.object({
     id: idSchema, name: z.string(), receive: z.boolean(), connected: z.boolean(),
@@ -43,6 +46,7 @@ const wallet = z.object({
 const activity = z.object({
   id: idSchema, title: z.string(), venue: z.string(), budget: z.number(), costNote: z.string(), minutes: z.number(), minimum: z.number(),
   private: z.boolean(), mine: z.boolean(), state: z.enum(['VOTING', 'CONFIRMED', 'CANCELLED']),
+  system: z.boolean().default(false), depositRequired: z.boolean().default(false), commitmentStarted: z.boolean().default(false),
   chosen: z.number().nullable(), options: z.array(z.string()), votes: z.array(z.number()),
   choices: z.array(z.number()), confirmed: z.boolean(), attended: z.boolean(), confirmedCount: z.number(),
   attendance: z.enum(['NONE', 'SELF', 'PEER', 'RECEIVED', 'ABSENT', 'DISPUTED']),
@@ -85,16 +89,30 @@ export const useProgramGroupCounts = (id: string, enabled: boolean) => useFriend
   z.object({ groups: z.number(), confirmed: z.number() }), enabled, 20_000);
 export const useCrossGroupPeers = (id: string, enabled: boolean) => useFriendQuery('friend_program', 'recall_peers', { id }, z.array(idSchema), enabled);
 
+export function useFriendChatVisit(room: string, active: boolean, candidatesVisible: boolean) {
+  const uid = useApp((state) => state.uid);
+  const focused = useIsFocused();
+  useEffect(() => {
+    if (uid && focused && active) void rpcOutput('friend_group', 'chat_entered', { id: room }, z.boolean()).catch(() => undefined);
+  }, [uid, focused, active, room]);
+  useEffect(() => {
+    if (uid && focused && active && candidatesVisible) {
+      void rpcOutput('friend_group', 'first_activity_seen', { id: room }, z.boolean()).catch(() => undefined);
+    }
+  }, [uid, focused, active, room, candidatesVisible]);
+}
 
 export function useFriendGroupWrite() {
   const uid = useApp((state) => state.uid);
   return useMutation({
     mutationFn: ({ action, body = {} }: { action: 'join' | 'cancel' | 'accept' | 'decline' | 'review' | 'privacy' | 'refresh'; body?: RpcBody }) =>
       rpcOutput('friend_group', action, body, group),
-    onSuccess: (current) => {
+    onSuccess: (current, { action }) => {
       if (!uid || uid !== useApp.getState().uid) return;
       queryClient.setQueryData([uid, 'friend_group', 'status', {}], current);
-      return queryClient.invalidateQueries({ queryKey: [uid, 'friend_points'] });
+      const scopes = action === 'review' ? ['group', 'groups', 'friend_points']
+        : action === 'privacy' ? ['group', 'groups', 'photo', 'friend_activity', 'friend_points'] : ['friend_points'];
+      return Promise.all(scopes.map((scope) => queryClient.invalidateQueries({ queryKey: [uid, scope] })));
     },
   });
 }

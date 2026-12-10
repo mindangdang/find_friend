@@ -79,11 +79,24 @@ const start = Number(psql(`select floor(extract(epoch from
 if (mode === 'browser-setup') {
   const title = '클라이밍 입문 ' + String(start).slice(-6);
   const trial = ops(slot(create(title, 'climbing', 0, 8, undefined, 3), 12), 'ops_publish');
-  join(2, trial);
-  preview(2, trial.id);
-  psql(transaction(2, `select public.discovery_preview('set',${literal(JSON.stringify({
-    scope: 'program', id: trial.id, enabled: true,
-  }))})`));
+  // Model two existing groups that each have two active members remaining.
+  for (const slots of [[1, 3], [2, 4]]) {
+    const people = slots.map((n) => `${literal(account(n))}::uuid`).join(',');
+    psql(`do $$
+      declare group_id uuid; match_id uuid; roster uuid[]:=array[${people}];
+      begin
+        insert into public.groups(name,description,status,activated_at)
+          values('기존 친구 그룹','공동 프로그램 브라우저 검사','ACTIVE',app_private.clock()) returning id into group_id;
+        insert into public.group_members(group_id,user_id,joined_at)
+          select group_id,person,app_private.clock() from unnest(roster) person;
+        insert into app_private.friend_group_matches(room,state,activation_v113)
+          values(group_id,'ACTIVE',false) returning id into match_id;
+        insert into app_private.friend_group_queue(uid,state,match,min_age,max_age,km,schedule,occupation,purpose,budget,intro_seen)
+          select person,'ACTIVE',match_id,19,40,10,array['WEEKEND'],'student','friend',10000,array_remove(roster,person)
+          from unnest(roster) person;
+        insert into app_private.friend_group_offers(match,uid) select match_id,person from unnest(roster) person;
+      end $$;`);
+  }
   const samples = [
     ['어른들의 체육시간', 'fitness', 36, '피구·배드민턴·협동 게임을 돌아가며 해요. 미니 체육대회 뒤 식사는 선택이에요.'],
     ['퇴근 후 태권도', 'fitness', 48, '성인 초보자가 기본자세와 발차기를 배우고 짝과 기술을 연습해요.'],

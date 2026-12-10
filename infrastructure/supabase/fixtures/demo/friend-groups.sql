@@ -68,9 +68,9 @@ begin
   perform public.activity_connections('accept',jsonb_build_object('id',proposal));
 
   -- Open poll, confirmed subgroup activity and an accepted pair with a low starting balance.
-  insert into app_private.friend_group_activities(id,room,proposer,title,venue,budget,minutes,minimum,options,state,chosen) values
-    (vote_id,room_a,person_a,'주말 한강 산책','망원한강공원 안내센터',0,60,2,array[t+interval '3 days',t+interval '4 days'],'VOTING',null),
-    (confirmed_id,room_b,person_d,'동네 책방 둘러보기','동네 책방 입구',0,75,2,array[t+interval '5 days'],'CONFIRMED',1);
+  insert into app_private.friend_group_activities(id,room,proposer,title,venue,budget,minutes,minimum,options,state,chosen,deposit_required) values
+    (vote_id,room_a,person_a,'주말 한강 산책','망원한강공원 안내센터',0,60,2,array[t+interval '3 days',t+interval '4 days'],'VOTING',null,true),
+    (confirmed_id,room_b,person_d,'동네 책방 둘러보기','동네 책방 입구',0,75,2,array[t+interval '5 days'],'CONFIRMED',1,false);
   insert into app_private.friend_group_ballots(activity,uid,choices,confirmed) values
     (vote_id,person_a,array[1,2],false),(vote_id,person_b,array[1],false),
     (confirmed_id,person_d,array[1],true),(confirmed_id,person_e,array[1],true);

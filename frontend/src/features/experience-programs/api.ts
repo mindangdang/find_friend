@@ -62,6 +62,7 @@ export function useProgramSummary(id: string, enabled: boolean) {
 }
 
 export function useProgramCommand() {
+  const uid = useApp((state) => state.uid);
   return useMutation({
     mutationFn: async ({ action, body }: { action: ProgramCommand; body: RpcBody }) => {
       if (action === 'ops_repeat') return rpcOutput('experience_follow', 'repeat', body, dashboard);
@@ -69,8 +70,8 @@ export function useProgramCommand() {
         z.union([dashboard, programDetail, afterSession, z.boolean(), z.object({ mutual: z.boolean() })]));
     },
     onSuccess: async () => {
-      const uid = useApp.getState().uid;
-      await Promise.all(['experience_programs', 'v82_people', 'v82_program_summary', 'activity_connections', 'activity_card_facts'].map((key) =>
+      if (!uid || uid !== useApp.getState().uid) return;
+      await Promise.all(['experience_programs', 'v82_people', 'v82_program_summary', 'activity_connections', 'activity_card_facts', 'friend_program'].map((key) =>
         queryClient.invalidateQueries({ queryKey: [uid, key] })));
     },
   });

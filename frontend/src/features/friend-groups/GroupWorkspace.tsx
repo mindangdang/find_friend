@@ -5,6 +5,7 @@ import { useCommand, useData } from '@/lib/api';
 import { ActivityForm } from './ActivityForm';
 import { useFriendAction, useFriendGroupWrite, useFriendWallet, type FriendGroup } from './api';
 import { FriendActivities, GroupPrograms } from './FriendGroupActivities';
+import { IntroSafety } from './IntroSafety';
 import { PrivacyChoices } from './MatchPreferences';
 
 export function GroupWorkspace({ group, room }: { group: FriendGroup; room: string }) {
@@ -54,7 +55,15 @@ export function GroupWorkspace({ group, room }: { group: FriendGroup; room: stri
     </Card>
     {peer && selected?.id === peer && selected.connected && selected.receive &&
       <ActivityForm key={peer} room={room} peer={peer} now={clock} groupSize={groupSize} close={() => setPeer(undefined)} />}
-    {group.prefs && <Card>
+    {group.v113 && group.prefs && <Card>
+      <Choice label="그룹원의 개인 요청 받기" active={group.prefs.receive}
+        onPress={() => groupWrite.mutate({ action: 'privacy', body: {
+          shareBasics: true, sharePhoto: true, receive: !group.prefs?.receive,
+        } })} />
+      <ErrorText error={groupWrite.error} />
+    </Card>}
+    {group.v113 && <IntroSafety group={group} room={room} />}
+    {!group.v113 && group.prefs && <Card>
       <Button label="공개 설정과 그룹 나가기" variant="ghost" onPress={() => { setSettings(!settings); setLeave(false); }} />
       {settings && <>
         <PrivacyChoices current={group.prefs} change={(prefs) => groupWrite.mutate({ action: 'privacy', body: prefs })} />

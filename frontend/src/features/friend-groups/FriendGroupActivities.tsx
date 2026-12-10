@@ -18,11 +18,13 @@ export function FriendActivities({ room, groupSize }: { room: string; groupSize:
   const [past, setPast] = useState(false);
   const [openedAt] = useState(Date.now);
   const now = clock ? Date.parse(clock) : openedAt;
+  const systemChosen = read.data?.some((item) => item.system && item.commitmentStarted && item.state !== 'CANCELLED');
   const pastActivity = (item: FriendActivity) => item.state === 'CANCELLED' ||
     (item.state === 'VOTING' && item.options.every((slot) => Date.parse(slot) <= now)) ||
     (item.state === 'CONFIRMED' && item.chosen != null &&
       Date.parse(item.options[item.chosen - 1]) + item.minutes * 60_000 + 7 * 86_400_000 < now);
-  const activities = read.data?.filter((item) => item.id === selectedActivity || (past ? pastActivity(item) : !pastActivity(item)));
+  const activities = read.data?.filter((item) => past ? pastActivity(item)
+    : !(systemChosen && item.system && !item.commitmentStarted) && (item.id === selectedActivity || !pastActivity(item)));
   const ordered = activities?.slice().sort((a, b) => Number(b.id === selectedActivity) - Number(a.id === selectedActivity));
   const signals = useGroupActivitySignals(room, !read.isPending && !read.data?.some((activity) => !activity.private) || Boolean(form));
   const commonSchedule = signals.data?.schedule.map((slot) => schedules[slot as keyof typeof schedules]).filter(Boolean).join(' · ');

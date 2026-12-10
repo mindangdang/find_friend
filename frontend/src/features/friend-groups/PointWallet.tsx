@@ -5,7 +5,7 @@ import { useFriendWallet } from './api';
 const reasonLabel: Record<string, string> = {
   welcome: '첫 그룹 참여', first: '그룹 첫 대화', restart: '그룹 대화 다시 시작',
   reply: '유효한 답장', exchange: '서로 답장한 대화', proposal: '그룹 활동 제안', vote: '활동 가능 시간 투표',
-  confirmed: '활동 일정 확정', attended: '운영자가 확인한 프로그램 참석',
+  confirmed: '활동 일정 확정', attended: '검증된 활동 참석',
   interest: '그룹원에게 관심 보내기', pair: '2인 활동 제안', program: '특정 그룹원에게 프로그램 제안',
   recall: '공동 참석자에게 관심 보내기', return: '무효 요청 포인트 반환', revoke_reward: '검토 후 보상 조정',
 };
@@ -27,7 +27,7 @@ export default function PointWallet() {
         <T type="hero">{wallet.data.balance}P</T>
         <T>오늘 획득 {wallet.data.earnedToday}P · 오늘 더 받을 수 있는 포인트 {Math.max(0, wallet.data.dailyCap - wallet.data.earnedToday)}P</T>
         {wallet.data.debt > 0 && <T type="small">조정된 {wallet.data.debt}P는 다음 지급분에서 차감돼요.</T>}
-        <T type="small">첫 대화, 답장, 일정 투표와 운영자가 확인한 참석에서 포인트를 받을 수 있어요.</T>
+        <T type="small">첫 대화, 답장, 일정 투표와 GPS 또는 운영자가 확인한 참석에 포인트를 받을 수 있어요.</T>
       </Card>
       <Card>
         <Heading title="포인트 사용" />
