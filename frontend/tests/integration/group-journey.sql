@@ -6,7 +6,7 @@ declare
   newcomer constant uuid:='10000000-0000-4000-8000-000000000003';
   venue_id constant uuid:='50000000-0000-4000-8000-000000000001';
   gid uuid:=gen_random_uuid(); mid uuid:=gen_random_uuid(); lightning uuid:=gen_random_uuid();
-  photo uuid:=gen_random_uuid(); old_message uuid:=gen_random_uuid();
+  photo uuid:=gen_random_uuid(); old_message uuid:=gen_random_uuid(); joined_message uuid:=gen_random_uuid();
   t timestamptz:=app_private.clock(); snapshot jsonb; entry jsonb; place_point extensions.geography;
   read_body jsonb:=jsonb_build_object('groupId',gid);
 begin
@@ -49,7 +49,8 @@ begin
   assert public.manage_memory_photo(newcomer,null,photo,'read')->>'allowed'='false';
   update public.group_invitations set status='ACCEPTED' where group_id=gid and invitee=newcomer;
   insert into public.group_members(group_id,user_id,joined_at) values(gid,newcomer,t-interval '1 hour');
-  insert into public.messages(group_id,author,body,created_at,reply_id) values(gid,host,'가입 후 메시지',t,old_message);
+  insert into public.messages(id,group_id,author,body,created_at,reply_id)
+    values(joined_message,gid,host,'가입 후 메시지',t,old_message);
 
   snapshot:=public.group_experience_read('overview',read_body);
   assert snapshot->>'joinedLater'='true';
@@ -66,12 +67,13 @@ begin
   assert public.manage_memory_photo(newcomer,mid,null,'list')->'photos'='[]';
   assert public.manage_memory_photo(newcomer,null,photo,'report')->>'allowed'='false';
   assert public.app_query('chat',jsonb_build_object('id',gid))#>>'{0,replyText}' is null;
+  assert public.app_query('chat',jsonb_build_object('id',gid))#>>'{0,text}'='가입 후 메시지';
   assert jsonb_array_length(public.app_query('chat',jsonb_build_object('id',gid)))=1;
   assert not public.can_read_group_message_at(gid,host,t-interval '2 days');
   assert public.can_read_group_message_at(gid,host,t);
   set local role authenticated;
   assert not exists(select 1 from public.messages where id=old_message);
-  assert exists(select 1 from public.messages where group_id=gid and body='가입 후 메시지');
+  assert exists(select 1 from public.messages where group_id=gid and id=joined_message);
   reset role;
 
   perform set_config('request.jwt.claim.sub',host::text,true);

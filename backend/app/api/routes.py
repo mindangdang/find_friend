@@ -101,7 +101,7 @@ async def chat(request: Request, session: Annotated[Session, Depends(require_ses
     state = request.app.state
     if state.slots.locked():
         raise HTTPException(429, BUSY, headers={"Retry-After": "1"})
-    state.inference_rate_limit.check(session.user_id)
+    await state.inference_rate_limit.check(session)
     return ChatResponse(state.llm, state.slots, conversation)
 
 
@@ -155,7 +155,7 @@ async def interpret_participant(
     except ValidationError:
         raise HTTPException(422, "검색 문장을 확인해 주세요.") from None
     state = request.app.state
-    state.inference_rate_limit.check(session.user_id)
+    await state.inference_rate_limit.check(session)
     response.headers["Cache-Control"] = "no-store"
     return await until_disconnect(request, interpret_recall(payload, state.llm, state.slots))
 
@@ -177,8 +177,8 @@ async def draft_program_copy(
     except ValidationError:
         raise HTTPException(422, "운영 사실을 2줄 이상 8줄 이하로 입력해 주세요.") from None
     state = request.app.state
-    state.inference_rate_limit.check(session.user_id)
     await require_draft_permission(state.http, state.settings, session)
+    await state.inference_rate_limit.check(session)
     response.headers["Cache-Control"] = "no-store"
     return await until_disconnect(request, suggest_program_copy(payload, state.llm, state.slots))
 

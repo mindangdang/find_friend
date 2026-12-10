@@ -264,6 +264,7 @@ try {
     set local request.jwt.claim.sub=${literal(account(1))};
     select ${request('query', 'detail', { id: first.id })} is null, ${request('query', 'mine', {})}='[]'::jsonb;
     set local request.jwt.claim.sub=${literal(account(30))};
+    set local request.jwt.claims=${literal(JSON.stringify({ sub: account(30), aal: 'aal2' }))};
     select ${request('query', 'ops_detail', { id: first.id })} is null, ${request('query', 'ops_list', {})}='[]'::jsonb;
     rollback;`).split('\n'), ['f|f', 't', 't|t', 't|t']);
   console.log('PASS J–K 마지막 자리 동시 신청, 조건 변경, 실험군 A, 차단, 결제 만료, 집계, 모의 데이터 격리');

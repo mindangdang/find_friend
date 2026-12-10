@@ -77,8 +77,8 @@ V5.1의 기본 로컬 DB가 있는 경우 기존 스택을 사용합니다. 이�
 
 ## 체험과 테스트
 
-- [V12 구현과 검증 결과](docs/V12_REPORT.md) · 실제 가입, 보증금, 운영 스위치와 현재 출시 상태
-- [V12 배포](docs/DEPLOYMENT_RUNBOOK.md) · [공급자 설정](docs/PROVIDER_SETUP.md) · [파일럿 운영](docs/PILOT_RUNBOOK.md) · [출시 체크리스트](docs/V12_RELEASE_CHECKLIST.md)
+- [V12.1 구현과 검증](docs/V12.1_REPORT.md) · [보안 감사](docs/SECURITY_AUDIT.md) · [관측과 장애 대응](docs/OBSERVABILITY_RUNBOOK.md)
+- [웹·DB 배포](docs/DEPLOYMENT_RUNBOOK.md) · [공급자 설정](docs/PROVIDER_SETUP.md) · [파일럿 운영](docs/PILOT_RUNBOOK.md) · [출시 체크리스트](docs/V12.1_RELEASE_CHECKLIST.md)
 - [V11.3 직접 체험](docs/SCENARIOS.md#v113-직접-체험) · 4인 수락, 후보 교체, 채팅 투표, 개별 모의 예치와 GPS 체크인
 - [V11.3 개발 보고서](docs/V11.3_REPORT.md) · 검증과 성능 비교, 파일럿 실행 방법
 - [V11.2 회귀 체험](docs/SCENARIOS.md#v112-회귀-체험) · 가입과 설정, 채팅 초안, 활동 탐색, 참가와 운영

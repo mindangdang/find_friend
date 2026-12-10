@@ -1,6 +1,7 @@
 import type { z } from 'zod';
 import { supabase } from './client';
 import type { RpcBody } from './contracts';
+import { reportBrowserFailure } from '@/lib/monitoring';
 
 export type JsonRpc = 'app_query' | 'app_command' | 'experience_catalog' | 'experience_catalog_write'
   | 'group_recruitment' | 'meeting_intent' | 'universal_intent' | 'intent_catalog' | 'friend_discovery' | 'lightning_read' | 'lightning_write' | 'transit_consent'
@@ -12,9 +13,13 @@ export type JsonRpc = 'app_query' | 'app_command' | 'experience_catalog' | 'expe
 export async function rpcOutput<Schema extends z.ZodType>(
   rpc: JsonRpc, action: string, body: RpcBody, schema: Schema,
 ): Promise<z.output<Schema>> {
-  const { data, error } = await supabase.rpc(rpc, { action, body });
+  const { data, error, status } = await supabase.rpc(rpc, { action, body });
+  if (error && (status === 0 || status >= 500)) reportBrowserFailure('rpc_transport');
   if (error) throw new Error(error.code === 'P0001' ? error.message : '연결 상태를 확인한 뒤 다시 시도해 주세요.');
   const parsed = schema.safeParse(data);
-  if (!parsed.success) throw new Error('최신 정보를 읽지 못했어요. 잠시 후 다시 시도해 주세요.');
+  if (!parsed.success) {
+    reportBrowserFailure('rpc_contract');
+    throw new Error('최신 정보를 읽지 못했어요. 잠시 후 다시 시도해 주세요.');
+  }
   return parsed.data;
 }

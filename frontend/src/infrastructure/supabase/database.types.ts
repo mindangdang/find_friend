@@ -1157,6 +1157,7 @@ export type Database = {
       friend_activity: { Args: { action: string; body?: Json }; Returns: Json };
       friend_program: { Args: { action: string; body?: Json }; Returns: Json };
       program_exchange: { Args: { action: string; body?: Json }; Returns: Json };
+      pilot_health: { Args: { action?: string; worker?: string }; Returns: Json };
       pilot_operations: { Args: { action: string; body?: Json }; Returns: Json };
       pilot_access: { Args: { action: string; body?: Json }; Returns: Json };
       pilot_face_review: { Args: { action: string; target?: string; photo?: string }; Returns: Json };

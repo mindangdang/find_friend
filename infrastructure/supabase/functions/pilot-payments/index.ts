@@ -1,4 +1,5 @@
-import { signedPaymentId } from './webhook.ts';
+import { observePilotRequest } from '../_shared/pilot-monitoring.ts';
+import { needsPaymentLookup, signedPaymentEvent } from './webhook.ts';
 import { serviceClient } from '../_shared/http.ts';
 import { PortOnePayments, validPaymentId, type PaymentRecord } from './portone.ts';
 
@@ -39,7 +40,7 @@ async function authorizedWorker(candidate: string | null) {
   return new Uint8Array(a).reduce((difference, byte, i) => difference | (byte ^ expected[i]), 0) === 0;
 }
 
-Deno.serve(async (request) => {
+Deno.serve(observePilotRequest('pilot-payments', async (request) => {
   const origin = allowedOrigin();
   const path = new URL(request.url).pathname;
   const action = path.split('/').pop() || '';
@@ -85,17 +86,17 @@ Deno.serve(async (request) => {
     }
     if (action === 'webhook') {
       if (!webhookSecret) return respond({ ok: false }, 503);
-      let id;
+      let event;
       try {
-        id = await signedPaymentId(webhookSecret, await smallBody(request, 16_384), request.headers);
+        event = await signedPaymentEvent(webhookSecret, await smallBody(request, 16_384), request.headers);
       } catch {
         return respond({ ok: false }, 401);
       }
-      if (!id) return respond({ ok: true });
-      const payment = await lookup(id);
-      if (payment) {
+      if (!event) return respond({ ok: true });
+      const payment = await lookup(event.paymentId);
+      if (payment && needsPaymentLookup(payment, event)) {
         const result = await sync(payment);
-        if (result.observed === undefined) return respond({ ok: false }, 503);
+        if (result.observed === undefined || result.observed === 'PENDING') return respond({ ok: false }, 503);
       }
       return respond({ ok: true });
     }
@@ -110,7 +111,7 @@ Deno.serve(async (request) => {
           if (initial.observed === 'PAID' && ['REFUND_PENDING', 'REFUND_PROCESSING'].includes(initial.state)
             && await rpc<boolean>('pilot_payment_cancel_ready', { payment: id, worker_lease: lease })) {
             await provider.cancel(payment);
-            await sync(payment);
+            // A webhook or the next lookup confirms the refund. The cancellation response alone is insufficient.
           }
         } finally {
           await rpc('pilot_payment_finish', { payment: id, worker_lease: lease });
@@ -124,12 +125,19 @@ Deno.serve(async (request) => {
     const auth = await client.auth.getUser(token.slice(7));
     const actor = auth.data.user?.id;
     if (auth.error || !actor || auth.data.user?.is_anonymous) return respond({ ok: false }, 401);
-    const input = JSON.parse(await smallBody(request, 1024));
+    let input;
+    try {
+      input = JSON.parse(await smallBody(request, 1024));
+      if (!input || typeof input !== 'object' || Array.isArray(input)) return respond({ ok: false }, 400);
+    } catch {
+      return respond({ ok: false }, 400);
+    }
     if (action === 'verify') {
       if (!validPaymentId(input.paymentId)) return respond({ ok: false }, 400);
       const payment = await lookup(input.paymentId, actor);
       if (!payment) return respond({ ok: false }, 404);
-      return respond({ status: (await sync(payment)).state, destination: payment.path });
+      const status = payment.state === 'REFUNDED' ? payment.state : (await sync(payment)).state;
+      return respond({ status, destination: payment.path });
     }
     if (!configured || !validPaymentId(input.id) || !Number.isSafeInteger(input.version) || input.agreed !== true) {
       return respond({ ok: false }, configured ? 400 : 503);
@@ -146,4 +154,4 @@ Deno.serve(async (request) => {
   } catch {
     return respond({ ok: false }, 503);
   }
-});
+}));

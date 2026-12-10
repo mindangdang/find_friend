@@ -13,6 +13,7 @@ const integration = 'frontend/tests/integration/';
 const database = {
   'friend-groups': [integration + 'friend-groups.mjs'],
   'pilot-readiness': [integration + 'pilot-readiness.mjs'],
+  'release-security': [integration + 'release-security.mjs'],
   'friend-group-activation': [integration + 'friend-groups.mjs', 'activation'],
   'social-groups': ['--test', '--test-force-exit', integration + 'social-groups.test.mjs'],
   'meeting-proposals': [integration + 'meeting-proposals.mjs'],
@@ -99,7 +100,7 @@ async function verifyUpgrade(label, version, explain) {
         PGUSER: decodeURIComponent(url.username), PGPASSWORD: decodeURIComponent(url.password), PGDATABASE: url.pathname.slice(1) },
     }).trim();
     const friendGroups = label !== 'v10';
-    const exchange = ['v11.1', 'v11.2', 'v11.3'].includes(label);
+    const exchange = ['v11.1', 'v11.2', 'v11.3', 'v12'].includes(label);
     const fixture = readFileSync(join(projectRoot, integration, 'friend-group-upgrade.sql'), 'utf8');
     const [baseFixtures, groupFixtures, exchangeFixtures] = fixture.split(/^-- V11(?:\.1)? fixture follows\.$/m);
     psql(baseFixtures + (friendGroups ? groupFixtures : '') + (exchange ? exchangeFixtures : ''));
@@ -109,7 +110,17 @@ async function verifyUpgrade(label, version, explain) {
       'app_private.friend_group_queue', 'app_private.friend_group_activities',
       'app_private.friend_group_ballots', 'app_private.friend_points');
     if (exchange) tables.push('app_private.program_exchange_plans');
+    if (label === 'v12') {
+      psql(`insert into app_private.v12_payments(proposal,person,version,policy_version,channel_mode,store_id,channel_key,
+        transaction_id,state,pending_until,paid_at,returned_at,provider_at,refund_reason,retry_count,next_attempt)
+        values('60000000-0000-4000-8000-000000000070','10000000-0000-4000-8000-000000000001',1,
+          'old-policy','LIVE','fixture-store','fixture-channel','old-payment','REFUNDED',statement_timestamp(),
+          statement_timestamp()-interval '1 day',statement_timestamp()-interval '1 hour',statement_timestamp()-interval '1 hour',
+          'ATTENDED',3,null)`);
+      tables.push('app_private.v12_payments');
+    }
     const addedColumns = {
+      'app_private.v12_payments': ['lease_expires_at'],
       'app_private.friend_group_matches': ['activation_v113','created_at','replacements'],
       'app_private.friend_group_queue': ['disclosure_at','respond_by','reminder_at', ...(version < '202612090083' ? ['interests'] : [])],
       'app_private.friend_group_activities': ['deposit_required','system_template','closes_at',
@@ -228,7 +239,7 @@ async function main() {
   if (kind === 'upgrade') {
     const explain = selection[0] === '--plans';
     if (selection.length && (!explain || selection.length !== 1)) throw new Error('Use upgrade or upgrade --plans.');
-    for (const [label, version] of [['v10', '202612090078'], ['v11', '202612090081'], ['v11.1', '202612090086'], ['v11.2', '202612100087'], ['v11.3', '202612100091']]) {
+    for (const [label, version] of [['v10', '202612090078'], ['v11', '202612090081'], ['v11.1', '202612090086'], ['v11.2', '202612100087'], ['v11.3', '202612100091'], ['v12', '202612100097']]) {
       await verifyUpgrade(label, version, explain && label === 'v11.2');
     }
     return;

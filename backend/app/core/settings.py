@@ -78,6 +78,8 @@ class Settings:
     requests_per_user_minute: int = 8
     requests_per_minute: int = 32
     remote_requests_per_day: int = 100
+    remote_user_requests_per_day: int = 20
+    ai_budget_secret: str = field(default="", repr=False)
 
     @property
     def ai_enabled(self) -> bool:
@@ -93,6 +95,8 @@ class Settings:
             return
         if self.environment != "staging" or self.provider != "remote":
             raise ValueError("AI_PROVIDER=remote requires APP_ENV=staging.")
+        if not fullmatch(r"[a-zA-Z0-9_-]{32,128}", self.ai_budget_secret):
+            raise ValueError("AI_BUDGET_SECRET is required for the shared staging budget.")
         if (
             https_url("LLM_BASE_URL", self.llm_base_url, "/v1") not in self.remote_allowlist
             or not fullmatch(r"[!-~]+", self.llm_api_key)
@@ -156,6 +160,8 @@ class Settings:
             requests_per_user_minute=number("AI_REQUESTS_PER_USER_MINUTE", "8", 1, 120),
             requests_per_minute=number("AI_REQUESTS_PER_MINUTE", "32", 1, 1200),
             remote_requests_per_day=number("AI_REMOTE_REQUESTS_PER_DAY", "100", 1, 10000),
+            remote_user_requests_per_day=number("AI_REMOTE_USER_REQUESTS_PER_DAY", "20", 1, 1000),
+            ai_budget_secret=environ.get("AI_BUDGET_SECRET", "") if remote else "",
         )
         settings.validate_provider()
         return settings

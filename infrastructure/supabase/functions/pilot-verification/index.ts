@@ -1,3 +1,4 @@
+import { observePilotRequest } from '../_shared/pilot-monitoring.ts';
 import { serviceClient } from '../_shared/http.ts';
 import { maxPhotoBytes, privateJpeg } from '../memory-photos/jpeg.ts';
 import { fetchIdentityVerification, identityId, validAttempt } from './identity.ts';
@@ -29,7 +30,16 @@ async function boundedBody(request: Request, limit: number) {
   }
 }
 
-Deno.serve(async (request) => {
+async function verificationInput(request: Request) {
+  try {
+    const input = JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(await boundedBody(request, 1024)));
+    return input && typeof input === 'object' && !Array.isArray(input) ? input : null;
+  } catch {
+    return null;
+  }
+}
+
+Deno.serve(observePilotRequest('pilot-verification', async (request) => {
   const origin = configuredOrigin();
   const headers = new Headers({
     'Cache-Control': 'private, no-store', 'Vary': 'Origin',
@@ -43,18 +53,25 @@ Deno.serve(async (request) => {
   if (request.method !== 'POST') return json({ error: 'Unsupported request' }, 405);
   const action = new URL(request.url).searchParams.get('action');
   const token = request.headers.get('Authorization') ?? '';
-  const client = serviceClient();
-  const storage = client.storage.from('profile-photos');
 
-  async function cleanPhotos() {
-    const { data, error } = await client.rpc('pilot_profile_photo', { actor: null, operation: 'cleanup' });
-    if (error || !Array.isArray(data)) throw new Error('Cleanup unavailable');
-    for (const path of data) {
-      const { error: removed } = await storage.remove([path]);
-      if (!removed) await client.rpc('pilot_profile_photo', { actor: null, operation: 'cleaned', object_name: path });
-    }
-  }
   try {
+    const client = serviceClient();
+    const storage = client.storage.from('profile-photos');
+    async function cleanPhotos() {
+      const { data, error } = await client.rpc('pilot_profile_photo', { actor: null, operation: 'cleanup' });
+      if (error || !Array.isArray(data)) throw new Error('Cleanup unavailable');
+      let failed = false;
+      for (const path of data) {
+        const removal = await storage.remove([path]);
+        if (removal.error) {
+          failed = true;
+          continue;
+        }
+        const cleaned = await client.rpc('pilot_profile_photo', { actor: null, operation: 'cleaned', object_name: path });
+        if (cleaned.error) failed = true;
+      }
+      if (failed) throw new Error('Cleanup incomplete');
+    }
     if (action === 'photo-cleanup') {
       const worker = Deno.env.get('DONGNE_PHOTO_WORKER_SECRET');
       if (!worker || worker.length < 32 || token !== 'Bearer ' + worker) return json({ error: 'Unauthorized' }, 401);
@@ -85,7 +102,7 @@ Deno.serve(async (request) => {
       return json({ ok: true });
     }
     if (action === 'face-preview') {
-      const { target } = JSON.parse(new TextDecoder().decode(await boundedBody(request, 1024)));
+      const target = (await verificationInput(request))?.target;
       if (!validAttempt(target)) return json({ error: 'Invalid account' }, 400);
       const { data: claims } = await client.auth.getClaims(token.slice(7));
       if (claims?.claims.aal !== 'aal2') return json({ error: 'Reauthentication required' }, 403);
@@ -107,8 +124,10 @@ Deno.serve(async (request) => {
     const storeId = Deno.env.get('PORTONE_STORE_ID');
     const channelKey = Deno.env.get('PORTONE_IDENTITY_CHANNEL_KEY');
     if (!secret || !storeId || !channelKey) return json({ error: '본인인증 공급자 설정을 기다리고 있어요.' }, 503);
-    const body = JSON.parse(new TextDecoder().decode(await boundedBody(request, 1024)));
-    if (body.attempt !== undefined && !validAttempt(body.attempt)) return json({ error: '본인인증 요청을 확인해 주세요.' }, 400);
+    const body = await verificationInput(request);
+    if (!body || (body.attempt !== undefined && !validAttempt(body.attempt))) {
+      return json({ error: '본인인증 요청을 확인해 주세요.' }, 400);
+    }
     async function identity(operation: string, attempt?: string, proof?: object) {
       const { data, error } = await client.rpc('pilot_identity', { actor, operation, attempt, proof });
       if (error) throw new Error('Verification operation denied');
@@ -121,11 +140,17 @@ Deno.serve(async (request) => {
     }
     const pending = await identity('resolve', body.attempt);
     if (pending.verified) return json({ status: 'verified' });
-    const result = await fetchIdentityVerification({ secret, storeId, channelKey, live: pending.environment === 'production' }, pending.attempt);
+    let result;
+    try {
+      result = await fetchIdentityVerification({ secret, storeId, channelKey, live: pending.environment === 'production' }, pending.attempt);
+    } catch {
+      return json({ error: '인증 결과를 확인하지 못했어요. 잠시 후 다시 시도해 주세요.' }, 503);
+    }
     if (result.status === 'verified') await identity('finish', pending.attempt, result);
     if (result.status === 'failed') await identity('failed', pending.attempt);
     return json({ status: result.status });
   } catch {
-    return json({ error: '요청을 완료하지 못했어요. 다시 시도하거나 고객지원에 문의해 주세요.' }, 422);
+    return json({ error: '요청을 완료하지 못했어요. 다시 시도하거나 고객지원에 문의해 주세요.' },
+      action === 'photo-cleanup' ? 503 : 422);
   }
-});
+}));

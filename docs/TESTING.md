@@ -2,6 +2,21 @@
 
 [설치와 실행](../README.md#설치와-실행)을 마친 뒤 프로젝트 루트에서 실행합니다. 직접 눌러 보는 절차는 [동네친구 체험 시나리오](SCENARIOS.md)에 있습니다.
 
+## V12.1 릴리스 검증
+
+Node 24의 클린 설치에서 검증합니다. DB와 브라우저 테스트는 가상 계정과 임시 Supabase를 만들고 자동으로 정리합니다.
+
+| 검사 | 실행 | 결과 확인 |
+| --- | --- | --- |
+| 품질·빌드 | `npm ci`, `npm run lint`, `npm run typecheck`, `npm run test:structure`, `npm test`, `npm run test:design`. `frontend`에서 `npx expo-doctor`, `npx expo export --platform all` | 종료 코드 0, Doctor 성공 수, 웹·iOS·Android 출력 |
+| 권한과 사진 | `DONGNE_SECURITY_INVENTORY=1 npm run test:db -- release-security` | RLS·ACL·발행 인벤토리, MFA 미완료 세션·타 계정·직접 본문 조회 실패, 허용 세션 성공 |
+| 보증금·위치·집계 | `npm run test:db -- pilot-readiness friend-group-activation` | 승인·중단, 공급자 확인, 전액 반환, 워커 재시도, GPS·point, 집계 분모와 공유 AI 예산의 PASS |
+| 업그레이드 | `node scripts/test-suites.mjs upgrade` | 각 기준 버전별 적용 수, 보존 테이블, 두 번째 적용 0과 PASS |
+| 전체 사용자 경로 | `npm run test:db`, `npm run test:e2e` | 각 스위트의 PASS. 채팅·투표·첫 활동·신고·차단·프로그램 결제·공동 참여 포함 |
+| 운영 웹·오류 | `npm run test:e2e:pilot-web` | HTTPS 설정과 화면 복귀, 소스맵 배포 제외, AI 없이 수동 흐름, Sentry 합성 수집·전송 장애 |
+| Edge·AI | [CI 명령](../.github/workflows/checks.yml)의 Deno check/test와 `npm run test:ai-gateway` | 서명 검증과 로그 필터, 타임아웃과 AI OFF 및 테스트 결과 |
+| 실제 공급자·기기 | [게이트 B~D](V12.1_RELEASE_CHECKLIST.md) | 담당자가 SHA와 Sandbox·실거래·실기기·경보·복구 증빙을 승인 |
+
 ## V12 파일럿
 
 | 확인 범위 | 실행 | 결과 확인 |

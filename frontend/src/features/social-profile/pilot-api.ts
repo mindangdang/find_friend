@@ -4,6 +4,7 @@ import { z } from 'zod';
 import { rpcOutput } from '@/infrastructure/supabase/rpc';
 import { queryClient, supabase } from '@/lib/api';
 import { apiKey, apiUrl, pilotOrigin } from '@/lib/config';
+import { reportBrowserFailure } from '@/lib/monitoring';
 
 const policyUrl = z.url().refine((url) => new URL(url).protocol === 'https:').nullable();
 const status = z.object({
@@ -43,7 +44,11 @@ export async function verification<Schema extends z.ZodType>(
       apikey: apiKey, Authorization: 'Bearer ' + data.session.access_token,
       'Content-Type': jpeg ? 'image/jpeg' : 'application/json',
     },
+  }).catch((error: unknown) => {
+    reportBrowserFailure('pass_gateway');
+    throw error;
   });
+  if (response.status >= 500) reportBrowserFailure('pass_gateway');
   if (!response.ok) throw new Error(response.status === 503
     ? '본인인증 공급자 설정을 기다리고 있어요.' : '요청을 완료하지 못했어요. 다시 시도하거나 고객지원에 문의해 주세요.');
   return schema.parse(await response.json());

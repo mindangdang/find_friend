@@ -215,7 +215,7 @@ async def interpret(
 
     if slots.locked():
         raise HTTPException(429, BUSY, headers={"Retry-After": "1"})
-    rate_limit.check(session.user_id)
+    await rate_limit.check(session)
     now = datetime.now(ZoneInfo(request.timezone))
     messages = model_messages(now, text, request.timezone, catalog)
     try:

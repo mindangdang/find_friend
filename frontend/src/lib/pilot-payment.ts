@@ -4,6 +4,7 @@ import { idSchema } from '@/infrastructure/supabase/contracts';
 import { supabase, useApp } from './api';
 import { pilotOrigin } from './config';
 import { loadPortOne } from './portone';
+import { reportBrowserFailure } from './monitoring';
 
 export const paymentState = z.enum(['PAYMENT_PENDING', 'PAYMENT_PROCESSING', 'CANCEL_PENDING', 'PAYMENT_FAILED', 'HELD', 'UNDER_REVIEW',
   'REFUND_PENDING', 'REFUND_PROCESSING', 'REFUNDED', 'REFUND_FAILED', 'PAYMENT_REVIEW']);
@@ -34,7 +35,11 @@ export function pilotPaymentBrowser() {
 async function command(action: string, body: object) {
   if (!pilotPaymentBrowser()) throw new Error('파일럿 웹 주소를 브라우저에서 열어 주세요.');
   const response = await supabase.functions.invoke('pilot-payments/' + action, { body });
-  if (response.error) throw new Error('결제 상태를 확인하지 못했어요. 잠시 후 다시 시도해 주세요.');
+  if (response.error) {
+    const context = response.error.context;
+    if (!(context instanceof Response) || context.status >= 500) reportBrowserFailure('payment_gateway');
+    throw new Error('결제 상태를 확인하지 못했어요. 잠시 후 다시 시도해 주세요.');
+  }
   return response.data as unknown;
 }
 

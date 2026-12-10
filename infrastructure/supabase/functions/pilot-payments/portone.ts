@@ -1,6 +1,7 @@
 export type PaymentRecord = {
   id: string; person: string; path: string | null; amount: number; currency: string;
   storeId: string; channelKey: string; mode: 'TEST' | 'LIVE'; state: string;
+  transactionId?: string | null; paidAt?: string | null;
 };
 
 type Snapshot = {
@@ -17,7 +18,8 @@ function record(value: unknown) {
 }
 
 function date(value: unknown) {
-  return typeof value === 'string' && Number.isFinite(Date.parse(value)) ? value : null;
+  return typeof value === 'string' && /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:Z|[+-]\d{2}:\d{2})$/.test(value)
+    && Number.isFinite(Date.parse(value)) ? value : null;
 }
 
 export function normalizePayment(expected: PaymentRecord, value: unknown): Snapshot {
@@ -26,31 +28,44 @@ export function normalizePayment(expected: PaymentRecord, value: unknown): Snaps
   const amount = record(payment.amount);
   const method = record(payment.method);
   const customer = record(payment.customer);
-  const at = date(payment.updatedAt) ?? date(payment.statusChangedAt);
+  const at = date(payment.statusChangedAt);
   if (!at) throw new Error('Missing status timestamp');
+  const mismatch: Snapshot = { state: 'MISMATCH', transaction: null, at, paid: null };
   const transaction = typeof payment.transactionId === 'string' && /^[\w-]{1,200}$/.test(payment.transactionId)
     ? payment.transactionId : null;
-  const paid = date(payment.paidAt);
-  const scoped = payment.id === expected.id && payment.storeId === expected.storeId
-    && channel.key === expected.channelKey && channel.type === expected.mode
-    && payment.version === 'V2' && payment.currency === expected.currency && amount.total === expected.amount;
-  if (payment.status === 'READY') return { state: 'PENDING', transaction: null, at, paid: null };
-  if (!scoped) return { state: 'MISMATCH', transaction: null, at, paid: null };
-  if (payment.status === 'PAY_PENDING') return { state: 'PROCESSING', transaction: null, at, paid: null };
-  if (payment.status === 'FAILED') return { state: 'FAILED', transaction: null, at, paid: null };
-  if (method.type !== 'PaymentMethodCard' || customer.id !== expected.person || !transaction || !paid ||
-    amount.paid !== expected.amount || Date.parse(paid) > Date.parse(at)) {
-    return { state: 'MISMATCH', transaction: null, at, paid: null };
+  const channelMatches = channel.key === expected.channelKey && channel.type === expected.mode;
+  if (payment.id !== expected.id || payment.storeId !== expected.storeId || payment.version !== 'V2'
+    || payment.currency !== expected.currency || amount.total !== expected.amount
+    || (customer.id != null && customer.id !== expected.person)) return mismatch;
+  if (payment.channel == null || channelMatches) {
+    if (payment.status === 'READY') return { state: 'PENDING', transaction: null, at, paid: null };
+    if (payment.status === 'FAILED') return { state: 'FAILED', transaction: null, at, paid: null };
   }
+  if (!channelMatches) return mismatch;
+  if (payment.status === 'PAY_PENDING') return { state: 'PROCESSING', transaction: null, at, paid: null };
+  const knownCancellation = payment.status === 'CANCELLED' && transaction !== null && transaction === expected.transactionId;
+  const paid = date(payment.paidAt) ?? (knownCancellation && payment.paidAt == null ? date(expected.paidAt) : null);
+  if (!(method.type === 'PaymentMethodCard' || (knownCancellation && payment.method == null))
+    || customer.id !== expected.person || !transaction || !paid
+    || amount.paid !== expected.amount || Date.parse(paid) > Date.parse(at)) return mismatch;
   if (payment.status === 'CANCELLED' && amount.cancelled === expected.amount) {
-    return { state: 'REFUNDED', transaction, at, paid };
+    const cancelled = date(payment.cancelledAt);
+    if (!cancelled || Date.parse(cancelled) < Date.parse(paid) || Date.parse(cancelled) > Date.parse(at)) return mismatch;
+    return { state: 'REFUNDED', transaction, at: cancelled, paid };
   }
   if (payment.status === 'PAID' && amount.cancelled === 0) {
-    const cancellations = Array.isArray(payment.cancellations) ? payment.cancellations : [];
-    const pending = cancellations.some((item) => record(item).status === 'REQUESTED');
-    return { state: pending ? 'REFUNDING' : 'PAID', transaction, at, paid };
+    const cancellations: unknown[] = Array.isArray(payment.cancellations) ? payment.cancellations : [];
+    const pending = cancellations.map(record).filter((item) => item.status === 'REQUESTED');
+    if (pending.length === 0) return { state: 'PAID', transaction, at, paid };
+    let latest = paid;
+    for (const item of pending) {
+      const requested = date(item.requestedAt);
+      if (item.totalAmount !== expected.amount || !requested || Date.parse(requested) < Date.parse(paid)) return mismatch;
+      if (Date.parse(requested) > Date.parse(latest)) latest = requested;
+    }
+    return { state: 'REFUNDING', transaction, at: latest, paid };
   }
-  return { state: 'MISMATCH', transaction: null, at, paid: null };
+  return mismatch;
 }
 
 export class PortOnePayments {
@@ -80,7 +95,9 @@ export class PortOnePayments {
     const result = await this.request(payment, '');
     if (result.status === 404) return null;
     if (!result.ok) throw new Error('Payment lookup unavailable');
-    return normalizePayment(payment, await result.json());
+    const snapshot = normalizePayment(payment, await result.json());
+    if (Date.parse(snapshot.at) > Date.now() + 60_000) throw new Error('Payment status timestamp unavailable');
+    return snapshot;
   }
 
   async prepare(payment: PaymentRecord) {

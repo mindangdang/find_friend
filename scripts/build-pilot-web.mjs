@@ -1,8 +1,9 @@
 import { spawnSync } from 'node:child_process';
-import { existsSync, writeFileSync } from 'node:fs';
+import { copyFileSync, existsSync, mkdirSync, readdirSync, renameSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
-import { join } from 'node:path';
+import { join, relative, resolve, sep } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
+import { publicSentryOrigin } from '../frontend/src/lib/monitoring-event.ts';
 
 const require = createRequire(import.meta.url);
 const frontend = fileURLToPath(new URL('../frontend/', import.meta.url));
@@ -47,8 +48,16 @@ export function readBuildConfig(env) {
   if (providers && providers.split(',').some((provider) => !['kakao', 'google', 'apple'].includes(provider))) {
     throw new Error('EXPO_PUBLIC_OAUTH_PROVIDERS에는 kakao,google,apple 중 설정을 마친 공급자를 쉼표로 입력해 주세요.');
   }
-  const linking = env.EXPO_PUBLIC_OAUTH_LINKING ?? '0';
-  if (!['0', '1'].includes(linking)) throw new Error('EXPO_PUBLIC_OAUTH_LINKING에는 0 또는 1이 필요합니다.');
+  if (env.EXPO_PUBLIC_OAUTH_LINKING && env.EXPO_PUBLIC_OAUTH_LINKING !== '0') {
+    throw new Error('Supabase Auth의 수동 연결을 끄고 EXPO_PUBLIC_OAUTH_LINKING을 제거해 주세요.');
+  }
+  const sentryDsn = env.EXPO_PUBLIC_SENTRY_DSN ?? '';
+  const sentryOrigin = publicSentryOrigin(sentryDsn);
+  const release = env.EXPO_PUBLIC_RELEASE_SHA ?? '';
+  if (sentryDsn && !sentryOrigin) throw new Error('EXPO_PUBLIC_SENTRY_DSN에 공개 Sentry SaaS DSN이 필요합니다.');
+  if ((release || sentryOrigin) && !/^[0-9a-f]{40}$/.test(release)) {
+    throw new Error('EXPO_PUBLIC_RELEASE_SHA에 40자리 Git SHA가 필요합니다.');
+  }
   const support = env.EXPO_PUBLIC_PILOT_SUPPORT_URL ?? '';
   if (support) {
     try {
@@ -57,11 +66,11 @@ export function readBuildConfig(env) {
       if (url.username || url.password) throw new Error();
     } catch { throw new Error('EXPO_PUBLIC_PILOT_SUPPORT_URL에 공개 HTTPS 지원 페이지가 필요합니다.'); }
   }
-  return { mode, pilot, supabase, providers, linking, support };
+  return { mode, pilot, supabase, providers, support, sentryDsn, sentryOrigin, release };
 }
 
 export function pagesHeaders(config) {
-  const { supabase } = config;
+  const { supabase, sentryOrigin } = config;
   const realtime = supabase.replace(/^https:/, 'wss:');
   const portOne = [portOneCheckout, portOneBridge, portOneGateway].join(' ');
   const csp = [
@@ -73,7 +82,7 @@ export function pagesHeaders(config) {
     "style-src 'self' 'unsafe-inline'",
     "font-src 'self' data:",
     `img-src 'self' data: blob: ${supabase}`,
-    `connect-src 'self' blob: data: ${supabase} ${realtime} ${portOne}`,
+    `connect-src 'self' blob: data: ${supabase} ${realtime} ${portOne}${sentryOrigin ? ` ${sentryOrigin}` : ''}`,
     `frame-src ${portOneCheckout} ${portOneBridge}`,
     `form-action 'self' ${portOneCheckout} ${portOneBridge}`,
     'upgrade-insecure-requests',
@@ -92,12 +101,20 @@ export function pagesHeaders(config) {
 
 export function buildPilotWeb(env = process.env, outputDir = join(frontend, 'dist')) {
   const config = readBuildConfig(env);
+  const privateMaps = env.SENTRY_SOURCE_MAP_DIR ? resolve(env.SENTRY_SOURCE_MAP_DIR) : null;
+  if (privateMaps) {
+    const outside = relative(resolve(outputDir), privateMaps);
+    if (!config.sentryOrigin || !outside.startsWith(`..${sep}`) || resolve(privateMaps) === resolve(frontend)) {
+      throw new Error('SENTRY_SOURCE_MAP_DIR에 배포 폴더 밖의 별도 비공개 경로를 설정해 주세요.');
+    }
+  }
   // Pass only release public variables to Metro, even when called from a development shell.
   const buildEnv = Object.fromEntries(
     Object.entries(env).filter(([name]) => !name.startsWith('EXPO_PUBLIC_')),
   );
   const cli = require.resolve('expo/bin/cli');
-  const result = spawnSync(process.execPath, [cli, 'export', '--platform', 'web', '--output-dir', outputDir], {
+  const result = spawnSync(process.execPath, [cli, 'export', '--platform', 'web', '--output-dir', outputDir,
+    ...(privateMaps ? ['--source-maps'] : [])], {
     cwd: frontend,
     env: {
       ...buildEnv,
@@ -108,8 +125,9 @@ export function buildPilotWeb(env = process.env, outputDir = join(frontend, 'dis
       EXPO_PUBLIC_SUPABASE_URL: config.supabase,
       EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY: env.EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY,
       EXPO_PUBLIC_OAUTH_PROVIDERS: config.providers,
-      EXPO_PUBLIC_OAUTH_LINKING: config.linking,
       EXPO_PUBLIC_PILOT_SUPPORT_URL: config.support,
+      EXPO_PUBLIC_SENTRY_DSN: config.sentryDsn,
+      EXPO_PUBLIC_RELEASE_SHA: config.release,
     },
     stdio: 'inherit',
   });
@@ -117,6 +135,20 @@ export function buildPilotWeb(env = process.env, outputDir = join(frontend, 'dis
   if (result.status !== 0) return result.status ?? 1;
   if (!existsSync(join(outputDir, 'index.html')) || existsSync(join(outputDir, '404.html'))) {
     throw new Error('SPA 경로 처리를 위해 index.html과 최상위 404.html 유무를 확인해 주세요.');
+  }
+  if (privateMaps) {
+    const bundle = join(outputDir, '_expo', 'static', 'js', 'web');
+    const names = readdirSync(bundle).filter((name) => name.endsWith('.js.map'));
+    if (!names.length) throw new Error('Sentry에 올릴 웹 소스맵을 찾지 못했습니다.');
+    mkdirSync(privateMaps, { recursive: true, mode: 0o700 });
+    for (const name of names) {
+      const js = name.slice(0, -4);
+      copyFileSync(join(bundle, js), join(privateMaps, js));
+      renameSync(join(bundle, name), join(privateMaps, name));
+    }
+  }
+  if (readdirSync(outputDir, { recursive: true }).some((name) => name.endsWith('.map'))) {
+    throw new Error('배포 결과에 소스맵이 포함되어 있습니다.');
   }
   writeFileSync(join(outputDir, '_headers'), pagesHeaders(config));
   return 0;

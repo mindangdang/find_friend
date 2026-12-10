@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { existsSync, mkdtempSync, readFileSync, realpathSync, rmSync } from 'node:fs';
+import { existsSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
 import { dirname, extname, join, sep } from 'node:path';
@@ -10,6 +10,9 @@ assert.ok(process.env.PLAYWRIGHT_BIN, 'Run npm run test:e2e:pilot-web.');
 const { chromium } = require(dirname(realpathSync(process.env.PLAYWRIGHT_BIN)));
 const app = 'https://app.example.invalid';
 const api = 'https://project.example.invalid';
+const sentry = 'https://o123.ingest.us.sentry.io';
+const sentryDsn = sentry.replace('https://', 'https://' + '1'.repeat(32) + '@') + '/456';
+const release = 'b'.repeat(40);
 const uid = '10000000-0000-4000-8000-000000000012';
 const now = new Date().toISOString();
 const self = {
@@ -34,6 +37,7 @@ async function checkBrowser(output) {
     const context = await browser.newContext();
     const unexpected = [];
     const savedIntents = [];
+    const telemetry = [];
     await context.routeWebSocket('wss://project.example.invalid/**', () => {});
     await context.route('**/*', async (route) => {
       const request = route.request();
@@ -43,6 +47,10 @@ async function checkBrowser(output) {
         const file = asset.startsWith(output + sep) && extname(asset) && existsSync(asset)
           ? asset : join(output, 'index.html');
         return route.fulfill({ path: file, contentType: mime[extname(file)], headers });
+      }
+      if (url.origin === sentry) {
+        telemetry.push(request.postData());
+        return route.abort();
       }
       if (url.origin === api) {
         const cors = { 'access-control-allow-origin': app, 'access-control-allow-headers': '*' };
@@ -120,13 +128,34 @@ async function checkBrowser(output) {
     ]);
     assert.deepEqual(browserErrors, []);
     assert.deepEqual(unexpected, []);
+    const sensitive = 'fixture-private-error-that-must-not-leave-the-browser';
+    await page.evaluate((marker) => {
+      for (let i = 0; i < 2; i++) setTimeout(() => { throw new Error(marker); }, 0);
+    }, sensitive);
+    await page.waitForTimeout(1200);
+    const unhandled = telemetry.filter((envelope) => {
+      const packet = envelope?.split('\n')[2];
+      return packet && JSON.parse(packet).tags?.failure === 'unhandled';
+    });
+    assert.equal(unhandled.length, 1, 'one synthetic error is attempted even when Sentry is unavailable');
+    assert.ok(!unhandled[0].includes(sensitive));
+    assert.doesNotMatch(unhandled[0], /fixture-access-token|fixture-refresh-token|breadcrumbs/);
+    const [, , packet] = unhandled[0].split('\n');
+    const sent = JSON.parse(packet);
+    assert.equal(sent.environment, 'production');
+    assert.equal(sent.release, release);
+    assert.equal(sent.tags.failure, 'unhandled');
+    await page.goto(app + '/experiences');
+    await visible(page.getByRole('heading', { name: '참여할 수 있는 체험' }));
     console.log('Production web: direct routes, public catalog, fixture account rejection, AI off, and manual intent verified.');
   } finally {
     await browser.close();
   }
 }
 
-const output = mkdtempSync(join(tmpdir(), 'find-friend-pilot-web-'));
+const directory = mkdtempSync(join(tmpdir(), 'find-friend-pilot-web-'));
+const output = join(directory, 'web');
+const sourceMaps = join(directory, 'sentry');
 try {
   const result = buildPilotWeb({
     ...process.env,
@@ -135,12 +164,17 @@ try {
     EXPO_PUBLIC_SUPABASE_URL: api,
     EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY: 'sb_publishable_fixture',
     EXPO_PUBLIC_OAUTH_PROVIDERS: '',
+    EXPO_PUBLIC_SENTRY_DSN: sentryDsn,
+    EXPO_PUBLIC_RELEASE_SHA: release,
+    SENTRY_SOURCE_MAP_DIR: sourceMaps,
     EXPO_PUBLIC_PILOT_SUPPORT_URL: 'https://help.example.invalid/find-friend',
     EXPO_PUBLIC_DONGNE_DEV_AI_URL: 'http://127.0.0.1:28186',
     EXPO_PUBLIC_DONGNE_DEV_APP_MODE: 'mock',
   }, output);
   assert.equal(result, 0);
+  assert.ok(readdirSync(sourceMaps).some((name) => name.endsWith('.js.map')));
+  assert.ok(readdirSync(output, { recursive: true }).every((name) => !name.endsWith('.map')));
   await checkBrowser(output);
 } finally {
-  rmSync(output, { recursive: true, force: true });
+  rmSync(directory, { recursive: true, force: true });
 }
