@@ -186,9 +186,9 @@ async function runFriendGroupActivation({ browser, button, heading, visible, ope
   await button(first, 'GPS 체크인').click();
   await visible(first.getByText('약속 장소 근처에서 정확한 위치를 다시 확인해 주세요.', { exact: true }));
   assert.equal(await first.getByText('모의 보증금 전액 반환 · 5,000원', { exact: true }).count(), 0);
-  await firstContext.setGeolocation({ ...coordinates, accuracy: 15 });
   fixture('browser-refund-error');
   try {
+    await firstContext.setGeolocation({ ...coordinates, accuracy: 15 });
     await button(first, 'GPS 체크인').click();
     await visible(first.getByRole('alert').filter({ hasText: '테스트 보증금 반환 실패' }));
     await visible(first.getByText('모의 보증금 예치 완료 · 5,000원', { exact: true }));
@@ -197,6 +197,7 @@ async function runFriendGroupActivation({ browser, button, heading, visible, ope
     fixture('browser-refund-retry');
   }
   await measure('mockGpsThroughRefund', async () => {
+    await firstContext.setGeolocation({ ...coordinates, accuracy: 15 });
     await button(first, 'GPS 체크인').click();
     await visible(first.getByText('GPS 참석 확인 완료', { exact: true }));
     await visible(first.getByText('모의 보증금 전액 반환 · 5,000원', { exact: true }));
@@ -291,11 +292,9 @@ async function runFriendGroupActivation({ browser, button, heading, visible, ope
   await button(missed, '이의제기 제출').click();
   await visible(missed.getByText('이의제기 접수 완료', { exact: true }));
 
-  const historyLink = (page, title) => page.getByRole('link', { name: title, exact: true });
+  const historyLink = (page, title) => page.getByRole('link', { name: new RegExp(title) });
   const verifyHistory = async (page, title, status) => {
-    const row = historyLink(page, title);
-    await visible(row);
-    assert.match(await row.textContent(), status);
+    await visible(historyLink(page, title).filter({ hasText: status }));
   };
   for (const [page, width] of [[first, 360], [second, 390]]) {
     await open(page, '/activity-history', heading(page, '활동 이력'));

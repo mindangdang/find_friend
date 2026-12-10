@@ -105,7 +105,58 @@ async function runJointEnrollment({ browser, apiPort, button, heading, text, vis
   assert.equal(await enrollment.count(), 1);
   assert.match(await enrollment.textContent(), /운영자 승인 대기/);
   await visible(sender.getByRole('link', { name: '연결된 공동 참여 요청' }));
+  await shot(sender, '360-application-status');
 
+  const profileLink = (page) => page.getByRole('link', { name: '프로필 수정', exact: true });
+  const verifyInviteId = async (page, width) => {
+    const ownProfile = page.waitForResponse((response) => response.ok()
+      && new URL(response.url()).pathname === '/rest/v1/rpc/app_query'
+      && response.request().postDataJSON()?.action === 'self');
+    await open(page, '/me', profileLink(page));
+    const expected = (await (await ownProfile).json()).id;
+    await page.context().grantPermissions(['clipboard-read', 'clipboard-write']);
+    await button(page, '프로그램 초대용 ID 복사').click();
+    await visible(page.getByText('프로그램 초대용 ID를 복사했어요.', { exact: true }));
+    const inviteId = await page.evaluate(() => navigator.clipboard.readText());
+    assert.ok(Boolean(expected) && inviteId === expected, 'Clipboard contains the signed-in account ID.');
+    assert.equal(await page.getByText(inviteId, { exact: true }).count(), 0);
+    await shot(page, width + '-profile-copy');
+    return expected;
+  };
+  const senderId = await verifyInviteId(sender, 360);
+  const newcomerId = await verifyInviteId(newcomer, 390);
+  assert.ok(senderId !== newcomerId, 'The two signed-in accounts have distinct IDs.');
+  assert.equal(await newcomer.getByText('개발 도구', { exact: true }).count(), 0);
+  await profileLink(newcomer).click();
+  await visible(heading(newcomer, '프로필 수정'));
+  const intro = newcomer.getByLabel('자기소개');
+  await intro.fill('동네 산책을 좋아해요.');
+  newcomer.once('dialog', (dialog) => dialog.dismiss());
+  await button(newcomer, '뒤로 가기').click();
+  assert.equal(await intro.inputValue(), '동네 산책을 좋아해요.');
+  await button(newcomer, '변경사항 저장').click();
+  await visible(newcomer.getByText('프로필을 저장했어요.', { exact: true }));
+  await shot(newcomer, '390-profile-edit');
+  await newcomer.getByRole('link', { name: '사진 변경', exact: true }).click();
+  await visible(newcomer.getByText('프로필 사진 변경 시 얼굴 재인증이 필요합니다.', { exact: true }));
+  assert.equal(await button(newcomer, '테스트 얼굴 인증 완료').count(), 0);
+  await shot(newcomer, '390-photo-confirmation');
+  await button(newcomer, '취소').click();
+  await visible(heading(newcomer, '프로필 수정'));
+  await newcomer.reload();
+  await visible(intro);
+  assert.equal(await intro.inputValue(), '동네 산책을 좋아해요.');
+  await newcomer.getByRole('link', { name: /활동지역 설정/ }).click();
+  await visible(heading(newcomer, '활동지역 설정'));
+  await button(newcomer, '주소 검색').click();
+  await visible(newcomer.getByText(/주소 검색 서비스는 준비 중이에요/));
+  await button(newcomer, '현재 위치 사용').click();
+  await newcomer.getByLabel('행정구역').fill('서대문구');
+  await button(newcomer, '활동지역 저장').click();
+  await visible(newcomer.getByText('활동지역을 저장했어요.', { exact: true }));
+  await shot(newcomer, '390-profile-region');
+  await newcomer.reload();
+  await visible(newcomer.getByText('서대문구', { exact: true }));
   await open(newcomer, '/me', button(newcomer, '로그아웃'));
   await button(newcomer, '로그아웃').click();
   const guestEntry = newcomer.getByRole('link', { name: '로그인 또는 가입', exact: true });

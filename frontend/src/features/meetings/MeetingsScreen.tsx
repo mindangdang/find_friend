@@ -24,6 +24,7 @@ type Entry = {
 };
 
 const groupHref = (id: string) => ({ pathname: '/group-activity/[id]' as const, params: { id } });
+const proposalHref = (id: string) => ({ pathname: '/meeting-proposal/[id]' as const, params: { id } });
 const jointHref = { pathname: '/social', params: { section: 'requests', request: 'joint' } } as const;
 const jointStatus = {
   PENDING: '공동 참여 응답 대기', ACCEPTED: '개별 참가 조건 확인 중', CONFIRMED: '공동 참여 확정',
@@ -76,18 +77,21 @@ export function MeetingsScreen({ history = false }: { history?: boolean }) {
       payment: item.deposit ? depositLabels[item.deposit] : undefined, href: item.deposit ? '/settings?section=deposits' : undefined });
   }
 
-  for (const item of facts.data?.group ?? []) {
+  for (const item of facts.data?.appointments ?? []) {
     const ended = ['COMPLETED', 'CANCELLED', 'EXPIRED', 'INVALIDATED'].includes(item.status) || item.state === 'WITHDRAWN';
+    const direct = item.kind === 'direct';
+    const actionable = item.canCheckIn || item.canDeposit || (direct && item.status === 'PROPOSED' && item.state === 'INVITED');
     const label = item.state === 'WITHDRAWN' ? '참가 철회' : item.status === 'COMPLETED' ? attendance(item.attended)
       : item.canCheckIn ? 'GPS 체크인 가능' : item.canDeposit ? '보증금 예치 필요' : statusLabels[item.status];
-    entries.push({ key: 'group:' + item.id, title: item.title, category: '그룹 약속', time: item.startsAt, label,
-      section: ended ? 'history' : item.canCheckIn || item.canDeposit ? 'action'
+    entries.push({ key: (direct ? 'proposal:' : 'group:') + item.id,
+      title: item.title, category: direct ? '만남 제안' : '그룹 약속', time: item.startsAt, label,
+      section: ended ? 'history' : actionable ? 'action'
         : item.status === 'CONFIRMED' && item.state === 'JOINED' ? 'upcoming' : 'pending',
-      payment: ownPayment(item.deposit), href: room || item.deposit ? groupHref(item.id) : undefined });
+      payment: ownPayment(item.deposit), href: direct ? proposalHref(item.id) : room || item.deposit ? groupHref(item.id) : undefined });
   }
 
   for (const item of activities.data ?? []) {
-    if (entries.some((entry) => entry.key === 'group:' + item.id) || item.commitmentStarted && facts.isSuccess) continue;
+    if (item.commitmentStarted || entries.some((entry) => entry.key === 'group:' + item.id)) continue;
     const time = item.chosen === null ? item.options[0] : item.options[item.chosen - 1];
     const expired = item.state === 'VOTING' && now && item.options.every((option) => Date.parse(option) <= Date.parse(now));
     const ended = item.state === 'CANCELLED' || expired || item.state === 'CONFIRMED' &&
@@ -100,13 +104,13 @@ export function MeetingsScreen({ history = false }: { history?: boolean }) {
   }
 
   for (const item of proposals.data ?? []) {
-    if (facts.data?.group.some((entry) => entry.proposal === item.id)) continue;
+    if (facts.data?.appointments.some((entry) => entry.proposal === item.id)) continue;
     const ended = ['COMPLETED', 'CANCELLED', 'EXPIRED', 'INVALIDATED'].includes(item.status) || item.myStatus === 'WITHDRAWN';
     entries.push({ key: 'proposal:' + item.id, title: item.activityLabel, category: '만남 제안', time: item.startsAt,
       section: ended ? 'history' : item.canCheckIn || item.myStatus === 'INVITED' || item.status === 'CONSENT_PENDING' && !item.myConsent
         ? 'action' : item.status === 'CONFIRMED' ? 'upcoming' : 'pending',
       label: item.myStatus === 'WITHDRAWN' ? '참가 철회' : item.status === 'COMPLETED' ? attendance(item.checkedIn) : statusLabels[item.status],
-      payment: ownPayment(item.myDeposit), href: { pathname: '/meeting-proposal/[id]', params: { id: item.id } } });
+      payment: ownPayment(item.myDeposit), href: proposalHref(item.id) });
   }
 
   for (const item of lightning.data ?? []) {

@@ -32,7 +32,9 @@ begin
       where q.user_id=who and not app_private.member(who,m.group_id)
       order by m.id,q.version desc
     ) x),
-    'group',(select coalesce(jsonb_agg(jsonb_build_object('id',a.id,'proposal',p.id,'title',a.title,'startsAt',p.starts_at,
+    'appointments',(select coalesce(jsonb_agg(jsonb_build_object('id',coalesce(a.id,p.id),'proposal',p.id,
+        'kind',case when a.id is not null then 'group' else 'direct' end,
+        'title',coalesce(a.title,i.label),'startsAt',p.starts_at,
         'status',app_private.v7_status(p),'state',q.status,
         'attended',receipt.data->>'attendance' is not null,
         'canCheckIn',coalesce((receipt.data->>'canCheckIn')::boolean,false),
@@ -41,7 +43,8 @@ begin
           case when f.refunded_at is not null then 'REFUNDED' when f.held_at is not null then 'HELD' end))), '[]')
       from app_private.v7_participants q
       join app_private.v7_proposals p on p.id=q.proposal_id
-      join app_private.friend_group_activities a on a.id=p.friend_activity
+      join app_private.intent_activities i on i.id=p.activity
+      left join app_private.friend_group_activities a on a.id=p.friend_activity
       cross join lateral (
         select case when app_private.mock() then app_private.friend_commitment_view(who,p)
           else app_private.v12_activity_payment(who,p) end as data
@@ -54,7 +57,7 @@ begin
         select refunded_at,held_at from app_private.v7_mock_deposits
         where (proposal_id,user_id)=(p.id,who) order by version desc limit 1
       ) f on app_private.mock()
-      where q.user_id=who)
+      where q.user_id=who and (a.id is not null or p.pilot_direct_deposit and not app_private.mock()))
   );
 end $$;
 

@@ -11,8 +11,9 @@ const facts = z.object({
   legacy: z.array(entry.extend({
     status: meetingStatusSchema, state: participantSchema.shape.state, ended: z.boolean(), deposit: depositStatusSchema.nullable(),
   })),
-  group: z.array(entry.extend({
-    proposal: idSchema, status: z.enum(['PROPOSED', 'CONSENT_PENDING', 'CONFIRMED', 'COMPLETED', 'CANCELLED', 'EXPIRED', 'INVALIDATED']),
+  appointments: z.array(entry.extend({
+    proposal: idSchema, kind: z.enum(['group', 'direct']),
+    status: z.enum(['PROPOSED', 'CONSENT_PENDING', 'CONFIRMED', 'COMPLETED', 'CANCELLED', 'EXPIRED', 'INVALIDATED']),
     state: z.enum(['INVITED', 'JOINED', 'WITHDRAWN']), attended: z.boolean(),
     canCheckIn: z.boolean(), canDeposit: z.boolean(), deposit: z.string().nullable(),
   })),

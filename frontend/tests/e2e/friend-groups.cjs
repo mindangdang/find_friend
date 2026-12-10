@@ -8,6 +8,7 @@ async function runFriendGroups({ browser, button, heading, text, visible, open, 
   for (const page of [first, peer]) page.on('pageerror', (error) => errors.push(error.message));
   execFileSync(process.execPath, ['frontend/tests/integration/friend-groups.mjs', 'browser-profile'], { stdio: 'inherit' });
   await login(first, '지우로 시작하기');
+  await shot(first, '00-home-idle');
   await button(first, '친구 그룹 매칭 시작').click();
   await visible(heading(first, '어떤 친구를 만나고 싶나요?'));
   await visible(first.getByText('마포구 · 희망 나이 24~30세', { exact: true }));
@@ -36,6 +37,7 @@ async function runFriendGroups({ browser, button, heading, text, visible, open, 
   await button(first, '소개 확인 마치기').click();
   await open(first, '/', heading(first, '우리끼리 소규모 활동'));
   await visible(heading(first, '다른 그룹도 만나는 프로그램'));
+  await shot(first, '03-home-active');
   await button(first, '소규모 활동 제안하기').click();
   await visible(heading(first, '그룹 활동 제안'));
   await button(first, '산책').click();
@@ -106,9 +108,11 @@ async function runFriendGroups({ browser, button, heading, text, visible, open, 
   await visible(first.getByText('호감 메시지를 보냈어요. 응답은 소셜링에서 확인해 주세요.', { exact: true }));
   await open(first, '/friends', first.getByText('아직 1대1 매칭된 친구가 없어요', { exact: true }));
   await open(peer, '/social?section=requests', peer.getByText(interest, { exact: true }));
+  await shot(peer, '05-received-interest');
   await button(peer, '대화 수락').click();
   await visible(peer.getByText('1대1 매칭 완료', { exact: true }));
   await open(first, '/friends', heading(first, '김서윤'));
+  await shot(first, '06-friends');
   await first.getByLabel('친구 검색').fill('다른 이름');
   await visible(first.getByText('검색어와 맞는 친구가 없어요', { exact: true }));
   await first.getByLabel('친구 검색').fill('서윤');
@@ -124,6 +128,29 @@ async function runFriendGroups({ browser, button, heading, text, visible, open, 
   await button(peer, '대화 종료 확인').click();
   await visible(text(peer, '열린 개인 대화가 없어요'));
   await open(first, '/friends', text(first, '개인 대화 종료'));
+  await open(first, '/', heading(first, '그룹 관리'));
+  await button(first, '그룹 설정').click();
+  await button(first, '그룹 다시 매칭받기').click();
+  await visible(first.getByText(/이미 수락된 개인 관계와 내 결제·반환 기록은 보존돼요/));
+  await button(first, '취소').click();
+  await visible(heading(first, '그룹원과 이어가기'));
+  await button(first, '그룹 다시 매칭받기').click();
+  await button(first, '그룹을 나가고 매칭 조건 열기').click();
+  await visible(heading(first, '어떤 친구를 만나고 싶나요?'));
+  await button(first, '다음').click();
+  await visible(heading(first, '함께 무엇을 하고 싶나요?'));
+  if (!(await button(first, '다음').isEnabled())) await button(first, '주말').click();
+  await button(first, '다음').click();
+  await button(first, '직장인').click();
+  await button(first, '그룹이 열리면 같은 그룹원에게 위 다섯 항목을 공개하는 데 동의해요').click();
+  await button(first, '내 생활권과 조건을 그룹 매칭에 사용하는 데 동의해요').click();
+  await button(first, '이 조건으로 매칭 대기').click();
+  await visible(heading(first, '조건이 맞는 친구를 찾고 있어요'));
+  await shot(first, '07-home-waiting-rematch');
+  await button(first, '조건 수정').click();
+  await visible(heading(first, '어떤 친구를 만나고 싶나요?'));
+  await open(first, '/friends', heading(first, '김서윤'));
+  await visible(text(first, '개인 대화 종료'));
   assert.deepEqual(errors, []);
 }
 module.exports = { runFriendGroups };
