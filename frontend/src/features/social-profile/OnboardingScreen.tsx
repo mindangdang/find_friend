@@ -1,7 +1,7 @@
 import { Redirect, router } from 'expo-router';
 import { useState } from 'react';
 import { Image } from 'expo-image';
-import { View } from 'react-native';
+import { Linking, View } from 'react-native';
 import { cafePhoto } from '@/components/photos';
 import { Badge, Brand, Busy, Button, Card, Choice, Empty, ErrorText, Field, Heading, Row, Screen, T, useColors } from '@/components/ui';
 import { experienceReturnHref } from '@/features/experience-programs/contract';
@@ -9,30 +9,41 @@ import { marketReturnHref } from '@/features/market-experiments/contract';
 import { ModeOptions } from '@/features/social-profile/SocialModeControls';
 import { DemoFaceForm, LocationForm, ProfileForm } from '@/features/social-profile/ProfileForms';
 import { useApp, useCommand, useData } from '@/lib/api';
-import { appName, brandCopy, configured, interactiveAccounts, interactiveDemo, mockAccounts, mockMode } from '@/lib/config';
+import { appName, brandCopy, configured, deploymentEnvironment, interactiveAccounts, interactiveDemo, mockAccounts, mockMode } from '@/lib/config';
 import type { SocialMode } from '@/lib/types';
+import { externalBrowserNeeded, oauthAvailable, oauthLabels, oauthProviders, resumeDestination } from './oauth';
+import { usePilotAccess } from './pilot-api';
+import { PilotFaceForm, PilotIdentity, PilotPolicies } from './PilotSignup';
 import { useOnboardingAuth } from './useOnboardingAuth';
 
-export type OnboardingParams = { accounts?: string; market?: string; experience?: string; source?: string; region?: string; activity?: string; slot?: string };
+export type OnboardingParams = { accounts?: string; market?: string; experience?: string; source?: string; region?: string;
+  activity?: string; slot?: string; identityVerificationId?: string; oauthError?: string };
 
 export function OnboardingScreen(params: OnboardingParams) {
   const colors = useColors();
   const { accounts } = params;
-  const experience = experienceReturnHref(params);
-  const market = marketReturnHref(params);
-  const destination = experience ?? market ?? '/';
   const uid = useApp((state) => state.uid);
+  const signupDestination = { ...resumeDestination(uid), ...params };
+  const experience = experienceReturnHref(signupDestination);
+  const market = marketReturnHref(signupDestination);
+  const destination = experience ?? market ?? '/';
   const ready = useApp((state) => state.ready);
   const self = useData('self');
+  const pilot = usePilotAccess(uid);
+  const external = deploymentEnvironment !== 'local';
+  const supportUrl = process.env.EXPO_PUBLIC_PILOT_SUPPORT_URL;
+  const support = external && supportUrl?.startsWith('https://')
+    ? <Button label="가입·신고·개인정보 문의" variant="ghost" onPress={() => void Linking.openURL(supportUrl)} />
+    : null;
   const request = useCommand();
   const [mode, setMode] = useState<SocialMode | null>(null);
-  const [started, setStarted] = useState(Boolean(experience && !mockMode));
+  const [started, setStarted] = useState(Boolean((experience || params.oauthError === '1') && !mockMode));
   const [editMode, setEditMode] = useState(false);
   const [consent, setConsent] = useState(false);
   const [position, setPosition] = useState<{ region: string; lat: number; lon: number }>();
   const auth = useOnboardingAuth(uid, accounts, () => { setConsent(false); setPosition(undefined); });
   const { accountPicker, busy, error, email, setEmail, code, setCode, codeSent, setCodeSent,
-    setDemoMode, connectSeed, openNew, emailCode, signOut } = auth;
+    setDemoMode, connectSeed, openNew, emailCode, oauthLogin, signOut } = auth;
   const publicBrowse = experience ?? market ?? '/experiences';
 
   if (!ready || (uid && self.isPending)) return <Screen header={false}><Busy /></Screen>;
@@ -40,7 +51,7 @@ export function OnboardingScreen(params: OnboardingParams) {
     <T color={colors.textSecondary}>로컬 Supabase와 앱 환경 설정을 확인한 뒤 앱을 다시 실행해 주세요.</T>
   </Empty></Screen>;
   if (self.error && !accountPicker) return <Screen header={false}><ErrorText error={self.error} retry={() => void self.refetch()} /></Screen>;
-  if (self.data?.active && !accountPicker) return <Redirect href={destination} />;
+  if (self.data?.active && !accountPicker && (!external || pilot.data?.consented)) return <Redirect href={destination} />;
   const limited = ['RESTRICTED', 'DELETION_REQUESTED'].includes(self.data?.status ?? '');
 
   if (!uid || accountPicker) return <Screen header={Boolean(uid)} back={Boolean(uid)} tabbed={false} pageWidth={565}
@@ -78,6 +89,14 @@ export function OnboardingScreen(params: OnboardingParams) {
           </Row>
           {!accounts && <Button label="시작 화면으로 돌아가기" variant="ghost" onPress={() => setDemoMode(false)} />}
         </>}
+      </Card> : external ? <Card>
+        <T type="h3">로그인 수단 선택</T>
+        {externalBrowserNeeded() ? <T>Safari 또는 Chrome에서 이 주소를 열어 로그인해 주세요.</T>
+          : oauthAvailable() ? oauthProviders.map((provider) =>
+            <Button key={provider} label={oauthLabels[provider] + '로 계속'} variant="secondary" busy={busy}
+              onPress={() => oauthLogin(provider, params)} />)
+          : <T>이 주소에서는 아직 파일럿 로그인을 시작할 수 없어요.</T>}
+        <T type="small">로그인 후 가입 과정에서 PASS 본인인증을 진행해요.</T>
       </Card> : <Card>
         <T type="h3">이메일로 시작하기</T>
         <Field label="이메일" value={email} autoCapitalize="none" keyboardType="email-address" autoComplete="email" onChangeText={setEmail} />
@@ -90,11 +109,19 @@ export function OnboardingScreen(params: OnboardingParams) {
         ? <Button label="활동 상세로 돌아가기" variant="ghost" onPress={() => router.replace(experience)} />
         : <Button label="시작 화면으로 돌아가기" variant="ghost" onPress={() => setStarted(false)} />)}
       </>}
+      {params.oauthError === '1' ? <T accessibilityLiveRegion="polite">로그인을 완료하지 못했어요. 같은 브라우저에서 다시 시작해 주세요.</T> : null}
+      {support}
     </View>
   </Screen>;
 
   const state = self.data;
   if (!state) return <Screen header={false}><Busy /></Screen>;
+  if (external && !limited && !pilot.data) return <Screen header={false} pageWidth={565}>
+    {pilot.isFetching ? <Busy /> : pilot.error ? <ErrorText error={pilot.error} retry={() => void pilot.refetch()} />
+      : <Empty title="파일럿 접속 주소를 확인해 주세요" icon="lock" />}
+    {support}
+    <Button label="로그아웃" variant="ghost" onPress={signOut} />
+  </Screen>;
   const chooseMode = (!experience && !state.socialMode) || editMode;
   const totalSteps = experience ? 5 : 6;
   const step = chooseMode ? 1 : totalSteps - (!state.terms ? 4 : !state.identity ? 3 : !state.face ? 2 : !state.region ? 1 : 0);
@@ -103,6 +130,7 @@ export function OnboardingScreen(params: OnboardingParams) {
       <Brand />
       <Heading title={limited ? '계정 상태' : `${appName} 가입`} subtitle={limited ? undefined : `가입 단계 ${step} / ${totalSteps}`} />
       {limited ? <Empty title={state.status === 'RESTRICTED' ? '이용이 제한된 계정이에요' : '개인정보 삭제 요청을 접수했어요'} icon="lock" /> :
+        external && pilot.data && !pilot.data.consented ? <PilotPolicies uid={uid} status={pilot.data} /> :
         chooseMode ? <View style={{ gap: 12 }}>
           <Heading title={brandCopy.welcomeTitle} />
           <ModeOptions value={mode} onChange={setMode} />
@@ -117,19 +145,18 @@ export function OnboardingScreen(params: OnboardingParams) {
           <Choice label="이용 조건과 개인정보 안내에 동의" active={consent} icon="check" onPress={() => setConsent(!consent)} />
           <Button label="동의하고 계속" disabled={!consent} busy={request.isPending} onPress={() => request.mutate({ action: 'terms' })} />
           {!experience && <Button label="모드 다시 고르기" variant="ghost" onPress={() => { setMode(state.socialMode); setEditMode(true); }} />}
-        </Card> : !state.identity ? <Card>
+        </Card> : !state.identity ? mockMode ? <Card>
           <T type="h3">PASS 휴대폰 본인인증</T>
           <T color={colors.textSecondary}>인증된 생년월일을 사용하며 직접 수정할 수 없어요.</T>
-          {mockMode ? <Button label="테스트 PASS 인증" icon="shield" busy={request.isPending}
-            onPress={() => request.mutate({ action: 'mock_identity' })} /> : <T>PASS 인증 사업자 연결을 준비하고 있어요.</T>}
-        </Card> : !state.face ? mockMode ? <DemoFaceForm /> : <Card>
-          <T type="h3">얼굴과 프로필 사진 인증</T><T>얼굴 인증 사업자 연결을 준비하고 있어요.</T>
-        </Card> : !state.region ? <>
+          <Button label="테스트 PASS 인증" icon="shield" busy={request.isPending}
+            onPress={() => request.mutate({ action: 'mock_identity' })} />
+        </Card> : <PilotIdentity uid={uid} enabled={Boolean(pilot.data?.identity)} returned={params.identityVerificationId} /> : !state.face ? mockMode ? <DemoFaceForm /> : <PilotFaceForm uid={uid} /> : !state.region ? <>
           <LocationForm onChoose={setPosition} />
           <Button label="거주지 저장" icon="map-pin" disabled={!position} busy={request.isPending}
             onPress={() => { if (position) request.mutate({ action: 'set_location', body: position }); }} />
         </> : <ProfileForm self={state} compactSignup={Boolean(experience)} />}
       <ErrorText error={error ?? request.error} />
+      {support}
       <Button label={mockMode ? '나가기 · 계정 전환' : '로그아웃'} variant="ghost" onPress={signOut} />
     </View>
   </Screen>;

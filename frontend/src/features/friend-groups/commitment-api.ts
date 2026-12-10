@@ -4,23 +4,24 @@ import { z } from 'zod';
 import { idSchema } from '@/infrastructure/supabase/contracts';
 import { rpcOutput } from '@/infrastructure/supabase/rpc';
 import { queryClient, useApp } from '@/lib/api';
+import { paymentState, startDeposit } from '@/lib/pilot-payment';
 import { captureLocation, ensureLocationAccess } from '@/lib/location';
 
 const venue = z.object({ id: z.string(), label: z.string(), area: z.string(), address: z.string() });
 const reviewDecision = z.enum(['REFUND', 'CONFIRMED_ATTENDANCE', 'REJECTED']);
 const commitment = z.object({
   venue: z.string().nullable(), address: z.string().nullable(),
-  status: z.enum(['CONSENT_PENDING', 'CONFIRMED', 'CANCELLED', 'COMPLETED', 'EXPIRED']),
+  status: z.enum(['CONSENT_PENDING', 'CONFIRMED', 'CANCELLED', 'COMPLETED', 'EXPIRED', 'INVALIDATED', 'PROPOSED']),
   startsAt: z.string(), deadline: z.string(), minimum: z.number(), funded: z.number(),
   amount: z.number(), mock: z.boolean(), version: z.number(), eligible: z.boolean(),
   canCancel: z.boolean(), canWithdraw: z.boolean(), canDeposit: z.boolean(), canCheckIn: z.boolean(), canDispute: z.boolean(),
   checkInOpens: z.string(), checkInCloses: z.string(),
-  deposit: z.enum(['HELD', 'UNDER_REVIEW', 'REFUND_PENDING', 'REFUNDED']).nullable(),
+  deposit: paymentState.nullable(), pointsEarned: z.number().nullish(),
   attendance: z.enum(['GPS', 'OPERATOR']).nullable(),
   review: z.union([reviewDecision, z.literal('OPEN')]).nullable(),
 });
 
-type Command = { action: 'deposit'; version: number; amount: number; agreed: boolean }
+type Command = { action: 'deposit'; version: number; amount: number; agreed: boolean; mock: boolean }
   | { action: 'withdraw' | 'cancel' | 'checkin'; version: number }
   | { action: 'dispute'; version: number; reason: string };
 export type FriendCommitment = z.infer<typeof commitment>;
@@ -34,7 +35,8 @@ export function useFriendCommitment(id: string, enabled: boolean) {
     refetchInterval: (query) => {
       const item = query.state.data;
       return focused && item && (item.status === 'CONSENT_PENDING' || item.status === 'CONFIRMED'
-        || item.deposit === 'REFUND_PENDING' || item.review === 'OPEN') ? 10_000 : false;
+        || (item.deposit && ['PAYMENT_PENDING', 'PAYMENT_PROCESSING', 'CANCEL_PENDING', 'REFUND_PENDING', 'REFUND_PROCESSING'].includes(item.deposit))
+        || item.review === 'OPEN') ? 10_000 : false;
     },
     queryFn: () => rpcOutput('friend_commitment', 'status', { id }, commitment.nullable()),
   });
@@ -64,12 +66,21 @@ async function checkIn(id: string, version: number) {
 export function useFriendCommitmentWrite(id: string) {
   const uid = useApp((state) => state.uid);
   return useMutation({
-    mutationFn: ({ action, ...body }: Command) => action === 'checkin' ? checkIn(id, body.version)
-      : rpcOutput('friend_commitment', action, { id, ...body }, commitment.nullable()),
+    mutationFn: async (command: Command) => {
+      if (command.action === 'checkin') return checkIn(id, command.version);
+      if (command.action === 'deposit') {
+        const { action, mock, ...body } = command;
+        if (mock) return rpcOutput('friend_commitment', action, { id, ...body }, commitment.nullable());
+        await startDeposit(id, body.version, body.agreed);
+        return rpcOutput('friend_commitment', 'status', { id }, commitment.nullable());
+      }
+      const { action, ...body } = command;
+      return rpcOutput('friend_commitment', action, { id, ...body }, commitment.nullable());
+    },
     onSuccess: (data) => {
       if (!uid || uid !== useApp.getState().uid) return;
       queryClient.setQueryData([uid, 'friend_commitment', 'status', id], data);
-      return Promise.all(['friend_activity', 'friend_points', 'v7_relationship'].map((key) =>
+      return Promise.all(['friend_activity', 'friend_points', 'v7_relationship', 'v7_proposal'].map((key) =>
         queryClient.invalidateQueries({ queryKey: [uid, key] })));
     },
     onError: () => queryClient.invalidateQueries({ queryKey: [uid, 'friend_commitment', 'status', id] }),
@@ -78,7 +89,7 @@ export function useFriendCommitmentWrite(id: string) {
 
 const reviewRow = z.object({
   activity: idSchema, person: idSchema, reviewReason: z.string().nullable(),
-  requestedAt: z.string().nullable(), startsAt: z.string(), title: z.string(), name: z.string(),
+  requestedAt: z.string().nullable(), startsAt: z.string(), title: z.string(), name: z.string(), mock: z.boolean().default(true),
 });
 
 export function useFriendCommitmentReviews(enabled: boolean) {
@@ -95,5 +106,25 @@ export function useFriendCommitmentReviewWrite() {
     mutationFn: (body: { id: string; person: string; decision: FriendReviewDecision }) =>
       rpcOutput('friend_commitment', 'review', body, z.boolean()),
     onSuccess: () => queryClient.invalidateQueries({ queryKey: [uid, 'friend_commitment', 'review_queue'] }),
+  });
+}
+
+const paymentReviewRow = z.object({
+  id: idSchema, activity: idSchema, state: paymentState, amount: z.number(), startedAt: z.string(),
+  reviewReason: z.string().nullable(),
+});
+
+export function usePaymentReviewQueue(enabled: boolean) {
+  const uid = useApp((state) => state.uid);
+  return useQuery({
+    queryKey: [uid, 'friend_commitment', 'payment_queue'], enabled: Boolean(uid) && enabled,
+    refetchInterval: 30_000,
+    queryFn: () => rpcOutput('friend_commitment', 'payment_queue', {}, z.array(paymentReviewRow)),
+  });
+}
+
+export function usePaymentReconciliation() {
+  return useMutation({
+    mutationFn: (id: string) => rpcOutput('friend_commitment', 'payment_reconcile', { id }, z.boolean()),
   });
 }

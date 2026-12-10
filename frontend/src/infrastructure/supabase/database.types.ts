@@ -1157,6 +1157,9 @@ export type Database = {
       friend_activity: { Args: { action: string; body?: Json }; Returns: Json };
       friend_program: { Args: { action: string; body?: Json }; Returns: Json };
       program_exchange: { Args: { action: string; body?: Json }; Returns: Json };
+      pilot_operations: { Args: { action: string; body?: Json }; Returns: Json };
+      pilot_access: { Args: { action: string; body?: Json }; Returns: Json };
+      pilot_face_review: { Args: { action: string; target?: string; photo?: string }; Returns: Json };
       app_query: { Args: { action: string; body?: Json }; Returns: Json };
       can_read_group_chat: { Args: { gid: string }; Returns: boolean };
       can_read_group_message: { Args: { gid: string; sender: string }; Returns: boolean };

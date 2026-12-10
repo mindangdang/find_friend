@@ -8,6 +8,8 @@ import { observeSession, queryClient, supabase, useApp, useData } from '@/lib/ap
 import { ThemeProvider, useColors } from '@/design/theme';
 import { useDiscoveryRevisions } from '@/features/discovery/api';
 import { getLocalAiOrigin } from '@/features/ai/config';
+import { usePilotVisit } from '@/features/social-profile/pilot-api';
+import { pilotOrigin } from '@/lib/config';
 
 export default function Layout() {
   useEffect(observeSession, []);
@@ -23,6 +25,7 @@ function Routes() {
   const self = useData('self');
   const active = self.data?.active;
   useDiscoveryRevisions(uid, active);
+  usePilotVisit(uid, active);
   useEffect(() => {
     if (!uid || !active) return;
     const channel = supabase.channel(`privacy:${uid}`).on('postgres_changes', {
@@ -43,7 +46,12 @@ function Routes() {
     <Stack.Screen name="experiences/index" />
     <Stack.Screen name="experiences/[id]" />
     <Stack.Screen name="discover-search" />
+    <Stack.Screen name="auth-callback" />
+    <Stack.Screen name="payment-return" />
     <Stack.Screen name="onboarding" options={{ presentation: 'modal' }} />
+    <Stack.Protected guard={Boolean(pilotOrigin) && (checkingSession || Boolean(self.data?.admin))} redirectTo="/onboarding">
+      <Stack.Screen name="pilot-operations" />
+    </Stack.Protected>
     <Stack.Protected guard={checkingSession || Boolean(self.data?.active)} redirectTo="/onboarding">
       <Stack.Screen name="connections" />
       <Stack.Screen name="meetings" />

@@ -1,5 +1,5 @@
 import { useLocalSearchParams } from 'expo-router';
-import { useEffect, useState } from 'react';
+import { useEffect, useState, type ComponentType } from 'react';
 import { Badge, Button, Card, Choice, Empty, ErrorText, Field, Heading, NavRow, Row, Screen, Skeleton, T } from '@/components/ui';
 import { directLabel, directPurpose } from '@/features/people-discovery/api';
 import { purposeLabel } from '@/features/meeting-opportunities/Discovery';
@@ -11,7 +11,9 @@ import { captureLocation, ensureLocationAccess } from '@/lib/location';
 import { checkInToProposal, statusLabels, useProposal, useProposalChat, useProposalOptions, useProposalWrite, type Proposal, type ProposalAction } from './api';
 import { ProposalTerms } from './ProposalTerms';
 
-export default function ProposalDetail() {
+type DepositView = ComponentType<{ id: string; direct: boolean }>;
+
+export default function ProposalDetail({ Deposit }: { Deposit: DepositView }) {
   const { id } = useLocalSearchParams<{ id: string }>();
   const detail = useProposal(id);
   const valid = idSchema.safeParse(id).success;
@@ -22,11 +24,11 @@ export default function ProposalDetail() {
       ? <Empty title="열 수 없는 약속이에요" icon="calendar" /> : null}
     {valid && detail.isPending && <Skeleton count={2} />}
     <ErrorText error={detail.error} retry={() => void detail.refetch()} />
-    {detail.data && <ProposalContent key={detail.data.id + ':' + detail.data.version} item={detail.data} />}
+    {detail.data && <ProposalContent key={detail.data.id + ':' + detail.data.version} item={detail.data} Deposit={Deposit} />}
   </Screen>;
 }
 
-function ProposalContent({ item }: { item: Proposal }) {
+function ProposalContent({ item, Deposit }: { item: Proposal; Deposit: DepositView }) {
   const write = useProposalWrite();
   const [edit, setEdit] = useState(false);
   const [cancel, setCancel] = useState(false);
@@ -50,32 +52,33 @@ function ProposalContent({ item }: { item: Proposal }) {
       <T>{dateLabel(item.startsAt)}~{timeLabel(item.endsAt)}</T>
       <T>{item.venue ?? item.area}</T>
       {item.address ? <T type="small">{item.address}</T> : null}
-      <T>1인 예상 {item.budget.toLocaleString('ko-KR')}원 · {item.depositAmount ? `모의 보증금 ${item.depositAmount.toLocaleString('ko-KR')}원` : '보증금 없음'}</T>
+      <T>1인 예상 {item.budget.toLocaleString('ko-KR')}원 · {item.depositAmount ? `${item.pilotDeposit ? '보증금' : '모의 보증금'} ${item.depositAmount.toLocaleString('ko-KR')}원` : '보증금 없음'}</T>
       {item.myDeposit ? <T accessibilityLiveRegion="polite">모의 보증금 { { HELD: '예치', REFUNDED: '환불', UNDER_REVIEW: '검토 중' }[item.myDeposit]}</T> : null}
       {item.direct ? <T>두 사람의 약속{item.peerName ? ' · ' + item.peerName : ''}</T> : <T>참여 {item.joined}명 · {item.minPeople}~{item.maxPeople}명</T>}
       {item.people.length ? <T>{item.people.map((person) => person.nickname).join(' · ')}</T> : null}
       {['PROPOSED', 'CONSENT_PENDING'].includes(item.status) && <T type="small">응답 기한 · {dateLabel(item.expiresAt)}</T>}
     </Card>
     {item.canJoin && <Button label="이 약속에 참여할래요" icon="user-plus" busy={write.isPending} onPress={() => change('join')} />}
-    {item.myStatus === 'INVITED' && item.status === 'PROPOSED' && <Button label={item.direct ? "조건에 동의하고 약속 확정" : "참여할래요"} icon="user-plus"
+    {item.myStatus === 'INVITED' && item.status === 'PROPOSED' && <Button label={item.pilotDeposit ? '조건 확인 후 제안 수락' : item.direct ? '조건에 동의하고 약속 확정' : '참여할래요'} icon="user-plus"
       busy={write.isPending} onPress={() => change('accept', item.direct ? true : undefined)} />}
     {!item.direct && item.host && item.status === 'PROPOSED' &&
       <Button label="최종 조건 확인 요청" icon="check" disabled={item.joined < item.minPeople}
         busy={write.isPending} onPress={() => change('freeze')} />}
-    {item.myStatus === 'JOINED' && item.status === 'CONSENT_PENDING' && item.depositAmount > 0 && !item.myDeposit &&
+    {!item.pilotDeposit && item.myStatus === 'JOINED' && item.status === 'CONSENT_PENDING' && item.depositAmount > 0 && !item.myDeposit &&
       <Button label="모의 보증금에 동의하고 예치" icon="check-circle" busy={write.isPending} onPress={() => change('mock_deposit', true)} />}
-    {item.myStatus === 'JOINED' && item.status === 'CONSENT_PENDING' && (!item.depositAmount || item.myDeposit === 'HELD') &&
+    {!item.pilotDeposit && item.myStatus === 'JOINED' && item.status === 'CONSENT_PENDING' && (!item.depositAmount || item.myDeposit === 'HELD') &&
       (item.myConsent ? <T accessibilityLiveRegion="polite">동의했어요. 다른 참여자의 확인을 기다리고 있어요.</T> :
         <Button label="이 명단과 약속 조건에 동의" icon="check-circle" busy={write.isPending} onPress={() => change('consent', true)} />)}
-    {item.host && future && (['PROPOSED', 'CONSENT_PENDING'].includes(item.status) || item.direct && item.status === 'CONFIRMED') &&
+    {item.host && future && (!item.pilotDeposit || item.status === 'PROPOSED') && (['PROPOSED', 'CONSENT_PENDING'].includes(item.status) || item.direct && item.status === 'CONFIRMED') &&
       <Button label={edit ? '수정 닫기' : '시간·장소·비용 수정'} icon="edit-2" variant="secondary" onPress={() => setEdit(!edit)} />}
-    {edit && choices.data && item.venueId && <ProposalTerms venues={choices.data.venues} depositAmount={item.depositAmount}
+    {edit && choices.data && item.venueId && <ProposalTerms venues={choices.data.venues} depositAmount={item.depositAmount} pilotDeposit={item.pilotDeposit}
       initial={{ startsAt: item.startsAt, endsAt: item.endsAt, venueId: item.venueId, budget: item.budget }}
       label="변경 저장 · 다시 동의 받기" busy={write.isPending}
       submit={(terms) => write.mutate({ action: 'edit', body: { ...terms, id: item.id, version: item.version, agreed: item.direct ? true : undefined } },
         { onSuccess: () => setEdit(false) })} />}
     {edit && choices.isPending && <Skeleton />}
     {edit && <ErrorText error={choices.error} />}
+    {item.pilotDeposit && item.status !== 'PROPOSED' && <Card><Deposit id={item.id} direct /></Card>}
     {item.canCheckIn && <ProposalCheckin item={item} />}
     {item.checkedIn && <T accessibilityLiveRegion="polite">내 체크인이 기록됐어요.</T>}
     {item.verified && item.status === 'COMPLETED' && (item.direct

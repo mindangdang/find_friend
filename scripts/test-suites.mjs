@@ -12,6 +12,7 @@ import browser from '../frontend/tests/e2e/run.cjs';
 const integration = 'frontend/tests/integration/';
 const database = {
   'friend-groups': [integration + 'friend-groups.mjs'],
+  'pilot-readiness': [integration + 'pilot-readiness.mjs'],
   'friend-group-activation': [integration + 'friend-groups.mjs', 'activation'],
   'social-groups': ['--test', '--test-force-exit', integration + 'social-groups.test.mjs'],
   'meeting-proposals': [integration + 'meeting-proposals.mjs'],
@@ -47,7 +48,7 @@ function stackFiles() {
   const options = { cwd: projectRoot, encoding: 'utf8' };
   const tracked = execFileSync('git', ['ls-files', '-z', '--', 'infrastructure/supabase'], options);
   const newFixturesAndMigrations = execFileSync('git', ['ls-files', '-z', '--other', '--exclude-standard',
-    '--', 'infrastructure/supabase/migrations/*.sql', 'infrastructure/supabase/fixtures/'], options);
+    '--', 'infrastructure/supabase/migrations/*.sql', 'infrastructure/supabase/fixtures/', 'infrastructure/supabase/functions/'], options);
   return (tracked + newFixturesAndMigrations).split('\0').filter((file) =>
     /^infrastructure\/supabase\/(?:config\.toml$|seed\.sql$|supabase\.lock$|(?:fixtures|functions|migrations)\/)/.test(file)
     && !file.split('/').some((part) => part.startsWith('.env')));
@@ -98,7 +99,7 @@ async function verifyUpgrade(label, version, explain) {
         PGUSER: decodeURIComponent(url.username), PGPASSWORD: decodeURIComponent(url.password), PGDATABASE: url.pathname.slice(1) },
     }).trim();
     const friendGroups = label !== 'v10';
-    const exchange = ['v11.1', 'v11.2'].includes(label);
+    const exchange = ['v11.1', 'v11.2', 'v11.3'].includes(label);
     const fixture = readFileSync(join(projectRoot, integration, 'friend-group-upgrade.sql'), 'utf8');
     const [baseFixtures, groupFixtures, exchangeFixtures] = fixture.split(/^-- V11(?:\.1)? fixture follows\.$/m);
     psql(baseFixtures + (friendGroups ? groupFixtures : '') + (exchange ? exchangeFixtures : ''));
@@ -227,7 +228,7 @@ async function main() {
   if (kind === 'upgrade') {
     const explain = selection[0] === '--plans';
     if (selection.length && (!explain || selection.length !== 1)) throw new Error('Use upgrade or upgrade --plans.');
-    for (const [label, version] of [['v10', '202612090078'], ['v11', '202612090081'], ['v11.1', '202612090086'], ['v11.2', '202612100087']]) {
+    for (const [label, version] of [['v10', '202612090078'], ['v11', '202612090081'], ['v11.1', '202612090086'], ['v11.2', '202612100087'], ['v11.3', '202612100091']]) {
       await verifyUpgrade(label, version, explain && label === 'v11.2');
     }
     return;

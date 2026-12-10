@@ -10,9 +10,10 @@
     "android": "npm run android --workspace @dongne-friend/frontend --",
     "ios": "npm run ios --workspace @dongne-friend/frontend --",
     "web": "node scripts/dev.mjs web",
+    "build:pilot:web": "node scripts/build-pilot-web.mjs",
     "lint": "npm run lint --workspace @dongne-friend/frontend --",
     "typecheck": "npm run typecheck --workspace @dongne-friend/frontend --",
-    "test": "npm run test:unit && node --test scripts/demo-lock.test.mjs frontend/tests/integration/webhook.test.mjs frontend/tests/integration/native-text.test.mjs frontend/tests/integration/kakao-transit.test.mjs && node scripts/check-native-text.mjs",
+    "test": "npm run test:unit && node --test scripts/demo-lock.test.mjs scripts/build-pilot-web.test.mjs frontend/tests/integration/webhook.test.mjs frontend/tests/integration/portone-payment.test.mjs frontend/tests/integration/pilot-providers.test.mjs frontend/tests/integration/native-text.test.mjs frontend/tests/integration/kakao-transit.test.mjs && node scripts/check-native-text.mjs",
     "test:unit": "npm run test:unit --workspace @dongne-friend/frontend --",
     "test:e2e": "npm exec --yes --package=playwright@1.65.2 -- sh -c 'PLAYWRIGHT_BIN=$(command -v playwright) node scripts/test-suites.mjs e2e \"$@\"' --",
     "test:db": "node scripts/test-suites.mjs database",
@@ -37,6 +38,7 @@
     "ai:bench": "node backend/scripts/benchmark.mjs",
     "test:e2e:ai": "npm exec --yes --package=playwright@1.65.2 -- sh -c 'PLAYWRIGHT_BIN=$(command -v playwright) node frontend/tests/e2e/ai.cjs'",
     "test:benchmark": "node scripts/test-suites.mjs benchmark",
-    "test:ai-gateway": "uv run --locked --project backend pytest backend/tests"
+    "test:ai-gateway": "uv run --locked --project backend pytest backend/tests",
+    "test:e2e:pilot-web": "npm exec --yes --package=playwright@1.65.2 -- sh -c 'PLAYWRIGHT_BIN=$(command -v playwright) node frontend/tests/e2e/pilot-web.mjs'"
   }
 }

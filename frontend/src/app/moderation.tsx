@@ -1,13 +1,15 @@
 import { useState } from 'react';
 import { useActivityReportEvidence } from '@/features/activity-connections/api';
-import { CommitmentModeration } from '@/features/friend-groups/CommitmentModeration';
-import { useFriendCommitmentReviews } from '@/features/friend-groups/commitment-api';
+import { CommitmentModeration, PaymentReconciliation } from '@/features/friend-groups/CommitmentModeration';
+import { useFriendCommitmentReviews, usePaymentReviewQueue } from '@/features/friend-groups/commitment-api';
 import { Badge, Busy, Button, Card, Empty, ErrorText, Heading, Row, Screen, T } from '@/components/ui';
+import { mockMode } from '@/lib/config';
 import { useCommand, useData } from '@/lib/api';
 
 export default function Moderation() {
   const result = useData('moderation');
   const groupReviews = useFriendCommitmentReviews(Boolean(result.data));
+  const payments = usePaymentReviewQueue(!mockMode && Boolean(result.data));
   const update = useCommand();
   const review = (action: 'review_report' | 'review_dispute' | 'review_no_show', id: string, decision?: string) =>
     update.mutate({ action, body: { id, decision } });
@@ -17,7 +19,8 @@ export default function Moderation() {
     {result.isPending ? <Busy /> : result.error ? <ErrorText error={result.error} retry={() => void result.refetch()} /> :
       result.data && <>
         <CommitmentModeration queue={groupReviews} />
-        {groupReviews.isSuccess && !groupReviews.data.length && !result.data.reports.length &&
+        {!mockMode && <PaymentReconciliation queue={payments} />}
+        {groupReviews.isSuccess && !groupReviews.data.length && (mockMode || (payments.isSuccess && !payments.data.length)) && !result.data.reports.length &&
           !result.data.disputes.length && !result.data.noShows?.length && <Empty title="검토할 요청이 없어요" />}
         {result.data.reports.map((item) => <Card key={item.id}><Badge icon="flag">신고</Badge><T>{item.reason}</T>
           {item.storyEvidence ? <T type="small">{item.storyEvidence}</T> : null}

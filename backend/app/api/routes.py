@@ -1,5 +1,6 @@
 import asyncio
-from typing import Annotated
+from collections.abc import Coroutine
+from typing import Annotated, Any
 
 from fastapi import APIRouter, Depends, HTTPException, Request
 from pydantic import BaseModel, ValidationError
@@ -17,7 +18,7 @@ from app.intents.recall import RecallDraft, RecallRequest, interpret_recall
 from app.intents.schemas import MAX_INTENT_BODY_BYTES, InterpretRequest, InterpretResponse
 from app.intents.service import interpret
 from app.llm.schemas import MAX_BODY_BYTES, ChatRequest
-from app.llm.service import TOO_LONG, ChatResponse, wait_for_disconnect
+from app.llm.service import BUSY, TOO_LONG, ChatResponse, wait_for_disconnect
 
 router = APIRouter()
 protected = APIRouter(prefix="/api/v1/ai", dependencies=[Depends(require_session)])
@@ -26,8 +27,10 @@ protected = APIRouter(prefix="/api/v1/ai", dependencies=[Depends(require_session
 @router.get("/health")
 async def health(request: Request, response: Response) -> dict[str, str]:
     response.headers["Cache-Control"] = "no-store"
-    if not request.app.state.settings.enabled:
+    if not request.app.state.settings.ai_enabled:
         return {"status": "ok", "model": "disabled"}
+    if request.app.state.settings.provider == "remote":
+        return {"status": "ok", "model": "configured"}
     ready = await request.app.state.llm.ready()
     return {"status": "ok", "model": "ready" if ready else "unavailable"}
 
@@ -62,8 +65,22 @@ async def read_model[T: BaseModel](
     return model.model_validate_json(await read_json(request, limit, too_long, format_error))
 
 
+async def until_disconnect[T](request: Request, operation: Coroutine[Any, Any, T]) -> T | Response:
+    work = asyncio.create_task(operation)
+    disconnected = asyncio.create_task(wait_for_disconnect(request.receive))
+    try:
+        done, _ = await asyncio.wait((work, disconnected), return_when=asyncio.FIRST_COMPLETED)
+        if disconnected in done:
+            return Response(status_code=499)
+        return work.result()
+    finally:
+        for task in (work, disconnected):
+            task.cancel()
+        await asyncio.gather(work, disconnected, return_exceptions=True)
+
+
 @protected.post("/chat")
-async def chat(request: Request) -> Response:
+async def chat(request: Request, session: Annotated[Session, Depends(require_session)]) -> Response:
     try:
         conversation = await read_model(
             ChatRequest,
@@ -81,7 +98,11 @@ async def chat(request: Request) -> Response:
         ):
             raise HTTPException(413, TOO_LONG) from None
         raise HTTPException(422, "대화 메시지 형식을 확인해 주세요.") from None
-    return ChatResponse(request.app.state.llm, request.app.state.slots, conversation)
+    state = request.app.state
+    if state.slots.locked():
+        raise HTTPException(429, BUSY, headers={"Retry-After": "1"})
+    state.inference_rate_limit.check(session.user_id)
+    return ChatResponse(state.llm, state.slots, conversation)
 
 
 @protected.post("/intents/interpret", response_model=InterpretResponse)
@@ -108,20 +129,11 @@ async def interpret_intent(
         raise HTTPException(422, "만남 문장과 시간대의 형식을 확인해 주세요.") from None
 
     state = request.app.state
-    work = asyncio.create_task(
-        interpret(payload, state.llm, state.slots, state.intent_rate_limit, session)
+    response.headers["Cache-Control"] = "no-store"
+    return await until_disconnect(
+        request,
+        interpret(payload, state.llm, state.slots, state.inference_rate_limit, state.http, session),
     )
-    disconnected = asyncio.create_task(wait_for_disconnect(request.receive))
-    try:
-        done, _ = await asyncio.wait((work, disconnected), return_when=asyncio.FIRST_COMPLETED)
-        if disconnected in done:
-            return Response(status_code=499)
-        response.headers["Cache-Control"] = "no-store"
-        return work.result()
-    finally:
-        for task in (work, disconnected):
-            task.cancel()
-        await asyncio.gather(work, disconnected, return_exceptions=True)
 
 
 @protected.post(
@@ -143,9 +155,9 @@ async def interpret_participant(
     except ValidationError:
         raise HTTPException(422, "검색 문장을 확인해 주세요.") from None
     state = request.app.state
-    state.intent_rate_limit.check(session.user_id)
+    state.inference_rate_limit.check(session.user_id)
     response.headers["Cache-Control"] = "no-store"
-    return await interpret_recall(payload, state.llm, state.slots)
+    return await until_disconnect(request, interpret_recall(payload, state.llm, state.slots))
 
 
 @protected.post("/programs/draft", response_model=ProgramCopyDraft)
@@ -165,10 +177,10 @@ async def draft_program_copy(
     except ValidationError:
         raise HTTPException(422, "운영 사실을 2줄 이상 8줄 이하로 입력해 주세요.") from None
     state = request.app.state
-    state.intent_rate_limit.check(session.user_id)
+    state.inference_rate_limit.check(session.user_id)
     await require_draft_permission(state.http, state.settings, session)
     response.headers["Cache-Control"] = "no-store"
-    return await suggest_program_copy(payload, state.llm, state.slots)
+    return await until_disconnect(request, suggest_program_copy(payload, state.llm, state.slots))
 
 
 router.include_router(protected)

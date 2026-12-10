@@ -11,7 +11,7 @@ from app.core.auth import Session
 from app.core.settings import Settings
 from app.intents.privacy import redact
 from app.intents.schemas import StrictModel
-from app.llm.client import ContextTooLong, LlmClient, ModelUnavailable
+from app.llm.client import ContextTooLong, InferenceProvider, ModelUnavailable
 
 Fact = Annotated[str, Field(min_length=2, max_length=240)]
 Index = Annotated[int, Field(ge=0, le=7)]
@@ -72,7 +72,7 @@ def draft_from_facts(facts: list[str], order: FactOrder) -> ProgramCopyDraft:
 
 
 async def suggest_program_copy(
-    request: ProgramCopyRequest, llm: LlmClient, slots: asyncio.Semaphore
+    request: ProgramCopyRequest, llm: InferenceProvider, slots: asyncio.Semaphore
 ) -> ProgramCopyDraft:
     facts = [redact(fact) if not _UNSAFE.search(fact) else "" for fact in request.facts]
     if slots.locked() or sum(bool(fact) for fact in facts) < 2:
@@ -92,8 +92,9 @@ async def suggest_program_copy(
     ]
     try:
         async with slots, asyncio.timeout(min(15, llm.settings.request_timeout_seconds)):
-            await llm.check_context(messages)
-            raw = await llm.structured(messages, FactOrder.model_json_schema())
+            schema = FactOrder.model_json_schema()
+            await llm.check_context(messages, schema=schema)
+            raw = await llm.structured(messages, schema)
             order = FactOrder.model_validate_json(raw)
     except (ContextTooLong, ModelUnavailable, TimeoutError, httpx.RequestError, ValidationError):
         return ProgramCopyDraft()

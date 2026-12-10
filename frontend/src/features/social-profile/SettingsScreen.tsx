@@ -2,6 +2,10 @@ import { ContactPrivacy } from '@/features/contact-privacy/ContactPrivacy';
 import { LifestyleSettings } from '@/features/social-profile/ProfileDetails';
 import { PreferenceSettings } from '@/features/discovery/PreferenceSettings';
 import { TransitConsent } from '@/features/discovery/TransitConsent';
+import { OAuthAccountSettings } from './OAuthAccountSettings';
+import { PilotEmailPreference } from './PilotEmailPreference';
+import { PilotFaceForm, PilotIdentity, PolicyLinks } from './PilotSignup';
+import { usePilotAccess } from './pilot-api';
 import { PushSettings } from './PushSettings';
 import { router } from 'expo-router';
 import { useState } from 'react';
@@ -9,15 +13,16 @@ import { Badge, Busy, Button, Card, useColors, Empty, ErrorText, Heading, NavRow
 import { InviteToggle, ModeOptions } from '@/features/social-profile/SocialModeControls';
 import { DemoFaceForm, LocationForm, ProfileForm } from '@/features/social-profile/ProfileForms';
 import { useCommand, useData } from '@/lib/api';
-import { mockMode } from '@/lib/config';
+import { mockMode, pilotOrigin } from '@/lib/config';
 import { dateLabel, depositLabels, won } from '@/lib/format';
 import type { SocialMode } from '@/lib/types';
 
-export type SettingsParams = { section: string };
+export type SettingsParams = { section: string; identityVerificationId?: string; oauthError?: string };
 
-export function SettingsScreen({ section }: SettingsParams) {
+export function SettingsScreen({ section, identityVerificationId, oauthError }: SettingsParams) {
   const colors = useColors();
   const self = useData('self');
+  const pilot = usePilotAccess(section === 'privacy' ? self.data?.id ?? null : null);
   const update = useCommand();
   const deposits = useData('deposits', {}, section === 'deposits');
   const blocks = useData('blocks', {}, section === 'blocks');
@@ -40,13 +45,19 @@ export function SettingsScreen({ section }: SettingsParams) {
     </> : section === 'profile' ? <><Heading title="프로필과 관심사 수정" /><ProfileForm self={data} /></> :
       section === 'privacy' ? <><Heading title="개인정보 및 안전" /><Card>
         <NavRow href="/settings?section=contacts" title="지인 차단" icon="shield" subtitle="전화번호로 서로의 친구 탐색을 제한해요." />
+        {pilotOrigin ? <NavRow href="/settings?section=phone" title="인증된 전화번호 변경" icon="shield" /> : null}
         <NavRow href="/settings?section=blocks" title="차단한 사용자" icon="slash" />
-      </Card></> :
+        {pilot.data && <PolicyLinks status={pilot.data} />}
+      </Card>
+        {oauthError === '1' ? <T accessibilityLiveRegion="polite">로그인 수단 확인을 완료하지 못했어요. 다시 시도해 주세요.</T> : null}
+        <OAuthAccountSettings uid={data.id} /></> :
+      section === 'phone' && pilotOrigin ? <><Heading title="인증된 전화번호 변경" />
+        <PilotIdentity uid={data.id} enabled returned={identityVerificationId} phoneChange /></> :
       section === 'contacts' ? <ContactPrivacy /> :
       section === 'lifestyle' ? <><Heading title="생활 패턴과 만남 기록" subtitle="원하는 항목만 입력하고 각각 공개 범위를 골라요." /><LifestyleSettings /></> :
       section === 'recommendation' ? <PreferenceSettings /> :
       section === 'face' ? <><Heading title="사진 변경과 얼굴 재인증" subtitle="사진을 교체할 때마다 새 사진으로 얼굴 대조를 진행해요." />
-        {mockMode ? <DemoFaceForm current={data.photo} /> : <Empty title="얼굴 인증 사업자 연결 대기 중" icon="user-check" />}</> :
+        {mockMode ? <DemoFaceForm current={data.photo} /> : <PilotFaceForm uid={data.id} />}</> :
       section === 'location' ? <><Heading title="거주 지역 변경" /><LocationForm initialRegion={data.region ?? ''}
         onChoose={(position) => { if (!update.isPending) update.mutate({ action: 'set_location', body: position }); }} />
         {update.isSuccess && <T color={colors.textPrimary}>거주 지역을 저장했어요.</T>}
@@ -66,7 +77,8 @@ export function SettingsScreen({ section }: SettingsParams) {
             {blocks.data.map((item) => <Row key={item.id} style={{ justifyContent: 'space-between' }}><T>{item.name}</T>
               <Button label="차단 해제" variant="ghost" compact disabled={update.isPending} onPress={() => update.mutate({ action: 'unblock', body: { userId: item.id } })} /></Row>)}
           </Card>}</> :
-      section === 'push' ? <PushSettings enabled={data.notificationsEnabled} refreshSelf={self.refetch} /> :
+      section === 'push' ? <><PushSettings enabled={data.notificationsEnabled} refreshSelf={self.refetch} />
+      {!mockMode && <PilotEmailPreference uid={data.id} />}</> :
       section === 'clock' && mockMode ? <><Heading title="테스트 서버 시간" subtitle="변경한 시간은 로컬 테스트 계정 전체에 적용돼요." />
         <Card>
           <T type="h3">{dateLabel(data.now)}</T>

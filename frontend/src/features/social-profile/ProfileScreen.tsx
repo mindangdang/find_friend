@@ -4,7 +4,7 @@ import { View } from 'react-native';
 import { Avatar } from '@/components/photos';
 import { Badge, Busy, Button, Card, useColors, ErrorText, Heading, NavRow, Row, Screen, T } from '@/components/ui';
 import { supabase, useApp, useData } from '@/lib/api';
-import { interests, mockMode } from '@/lib/config';
+import { interests, mockMode, pilotOrigin } from '@/lib/config';
 import { PointLink } from '@/features/friend-groups/PointWallet';
 import { detachPush } from '@/lib/push';
 
@@ -35,7 +35,7 @@ export default function ProfileScreen() {
       <Row style={{ gap: 13 }}><Avatar path={self.photo} name={self.nickname ?? '내'} size={72} />
         <View style={{ flex: 1, gap: 5 }}><T type="h2">{self.nickname}</T><T type="small" color={colors.textSecondary}>{self.age}세 · {self.region}</T></View>
       </Row>
-      <Row style={{ flexWrap: 'wrap' }}><Badge icon="shield">본인 인증 완료</Badge><Badge icon="user-check">얼굴 인증 완료</Badge></Row>
+      <Row style={{ flexWrap: 'wrap' }}><Badge icon="shield">본인 인증 완료</Badge><Badge icon="user-check">얼굴 확인 완료</Badge></Row>
       <Row style={{ flexWrap: 'wrap', gap: 5 }}>
         {interests.filter((interest) => self.interests.includes(interest.id)).map((interest) => <Badge key={interest.id}>{interest.label}</Badge>)}
       </Row>
@@ -78,6 +78,7 @@ export default function ProfileScreen() {
       </>}
       {self.admin && <NavRow href="/experience-operations" title="프로그램 운영" icon="settings" />}
       {self.admin && <NavRow href="/market-admin" title="동네 수요와 운영 대기열" icon="settings" />}
+      {self.admin && Boolean(pilotOrigin) && <NavRow href="/pilot-operations" title="파일럿 운영" icon="settings" />}
       {self.admin && <NavRow href="/moderation" title="신고·이의제기 검토" icon="shield" />}
     </Card>
     {mockMode && <Card>

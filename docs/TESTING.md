@@ -2,6 +2,17 @@
 
 [설치와 실행](../README.md#설치와-실행)을 마친 뒤 프로젝트 루트에서 실행합니다. 직접 눌러 보는 절차는 [동네친구 체험 시나리오](SCENARIOS.md)에 있습니다.
 
+## V12 파일럿
+
+| 확인 범위 | 실행 | 결과 확인 |
+| --- | --- | --- |
+| 인증·가입·사진 | `npm run test:db -- pilot-readiness`, `node --test frontend/tests/integration/pilot-providers.test.mjs` | 격리 DB에서 약관 버전, 운영자 MFA, 인증 시도 소유자, 성인·중복 번호·번호 변경, 사진 승인과 접근, 매칭 상태 조회, Apple 이메일 수신 철회를 검사합니다. Node 검사는 공급자 응답과 서명 클레임 형식을 확인합니다. |
+| 4인 활성화와 결제·참석 | `npm run test:db -- friend-group-activation`, `node --test frontend/tests/integration/portone-payment.test.mjs` | 이동 범위를 벗어나거나 비활성인 장소, 그룹·2인 약속의 예치 원장, 중복·지연 웹훅, 미납 안내 중복 방지, 취소, GPS·참석 포인트 및 반환을 확인합니다. 공급자 응답은 합성 입력을 사용합니다. |
+| 기존 데이터 | `node scripts/test-suites.mjs upgrade` | V10~V11.3의 신청·수납·참석·채팅·포인트를 비교합니다. 같은 마이그레이션의 재적용이 0건인지 확인합니다. |
+| 공개 HTTPS와 AI OFF | `npm run test:e2e:pilot-web` | 운영용 빌드를 합성 HTTPS에서 엽니다. Chromium에서 공개 탐색, OAuth 취소 후 복귀와 URL 정리, 개발 로그인 비노출, AI 경로 제한과 수동 활동 의향 저장을 확인합니다. CSP 위반, 콘솔 오류, 예상하지 않은 외부 요청이 있으면 실패합니다. |
+| 원격 추론 및 로컬 Gemma | `npm run test:ai-gateway`, 로컬 모델 기동 후 `npm run test:ai:live` | 합성 공급자로 승인된 스테이징 Origin·사용자 권한, 문맥 한도, 요청 예산, 구조화 출력과 스트리밍을 검사합니다. 실제 Gemma 검사는 로컬 모델을 사용합니다. |
+| 공급자와 실기기 | [공급자 설정](PROVIDER_SETUP.md), [4인 알파](PILOT_RUNBOOK.md#4인-알파-진행) | Sandbox에서 결제·취소·전액 반환을 확인하고 iOS Safari와 Android Chrome에서 OAuth·PASS·PG 복귀, 카메라, GPS, 브라우저 종료 뒤 알림 및 재접속을 확인합니다. 결과는 [출시 체크리스트](V12_RELEASE_CHECKLIST.md)에 기록합니다. |
+
 ## V11.3 그룹 활성화와 첫 만남
 
 | 할 일 | 실행 | 결과 확인 |
@@ -38,7 +49,7 @@ npm run test:db
 npm run test:e2e
 ```
 
-각 명령은 홈 디렉터리 아래 별도의 임시 Supabase를 띄웁니다. 같은 명령 안에서 기능 검사 사이에 마이그레이션과 seed를 다시 적용하고, 검사 종료 시 임시 스택을 폐기합니다. DB는 61631~61633, 브라우저용 DB는 61641~61643, 업그레이드는 61651~61653을 사용합니다. 브라우저용 Expo는 18081에서 한 번 실행됩니다. Supabase 설정은 Git 추적 파일과 무시 목록에 없는 새 SQL 마이그레이션·Fixture를 복사합니다. 새 Edge Function 파일을 검사하려면 Git 인덱스에 추가합니다. 한 로컬 환경에서 같은 포트를 쓰는 명령은 순서대로 실행합니다.
+각 명령은 홈 디렉터리 아래 별도의 임시 Supabase를 띄웁니다. 같은 명령 안에서 기능 검사 사이에 마이그레이션과 seed를 다시 적용하고, 검사 종료 시 임시 스택을 폐기합니다. DB는 61631~61633, 브라우저용 DB는 61641~61643, 업그레이드는 61651~61653을 사용합니다. 브라우저용 Expo는 18081에서 한 번 실행됩니다. Supabase 설정은 Git 추적 파일과 무시 목록에 없는 새 SQL·Fixture·Edge Function 소스를 복사합니다. 같은 포트를 쓰는 명령은 순서대로 실행합니다.
 
 검사명을 생략하면 전체를 실행합니다. `--list`로 목록을 보거나 여러 이름을 지정할 수 있습니다.
 

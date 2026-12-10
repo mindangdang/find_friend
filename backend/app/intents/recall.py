@@ -9,7 +9,7 @@ from pydantic import Field, ValidationError
 
 from app.intents.privacy import grounded, redact
 from app.intents.schemas import StrictModel
-from app.llm.client import ContextTooLong, LlmClient, ModelUnavailable
+from app.llm.client import ContextTooLong, InferenceProvider, ModelUnavailable
 
 _PRIVATE = re.compile(
     r"얼굴|생김새|외모|몸무게|전화번호|연락처|카톡|주소|실시간\s*위치|주민등록|"
@@ -28,7 +28,7 @@ class RecallDraft(StrictModel):
 
 
 async def interpret_recall(
-    request: RecallRequest, llm: LlmClient, slots: asyncio.Semaphore
+    request: RecallRequest, llm: InferenceProvider, slots: asyncio.Semaphore
 ) -> RecallDraft:
     if _PRIVATE.search(request.text):
         raise HTTPException(422, "공개된 프로필과 활동 조건만 입력해 주세요.")
@@ -49,8 +49,9 @@ async def interpret_recall(
     ]
     try:
         async with slots, asyncio.timeout(min(10, llm.settings.request_timeout_seconds)):
-            await llm.check_context(messages)
-            raw = await llm.structured(messages, RecallDraft.model_json_schema())
+            schema = RecallDraft.model_json_schema()
+            await llm.check_context(messages, schema=schema)
+            raw = await llm.structured(messages, schema)
             draft = RecallDraft.model_validate_json(raw)
     except (ContextTooLong, ModelUnavailable, TimeoutError, httpx.RequestError, ValidationError):
         return RecallDraft()

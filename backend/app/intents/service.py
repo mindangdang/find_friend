@@ -1,11 +1,8 @@
 import asyncio
 import json
 import re
-from collections import Counter, deque
 from datetime import datetime, timedelta
 from functools import lru_cache
-from math import ceil
-from time import monotonic
 from zoneinfo import ZoneInfo
 
 import httpx
@@ -27,7 +24,8 @@ from app.intents.schemas import (
     ModelDraft,
     Window,
 )
-from app.llm.client import ContextTooLong, LlmClient, ModelUnavailable
+from app.llm.client import ContextTooLong, InferenceProvider, ModelUnavailable
+from app.llm.rate_limit import InferenceRateLimit
 
 MAX_MODEL_SECONDS = 25
 CATALOG_UNAVAILABLE = "활동 목록을 불러오지 못했습니다. 잠시 후 다시 시도하거나 직접 작성해 주세요."
@@ -61,31 +59,6 @@ scheduleText에는 문장에서 시간이나 요일을 나타내는 표현을 �
 기간이나 시간대를 명확하게 해석할 수 없으면 availability를 비우고 schedule로 확인 요청하세요.
 durationMinutes에는 명시된 예상 소요 시간만 넣으세요. 누락된 조건은 null로 두세요.
 """.strip()
-
-
-class IntentRateLimit:
-    def __init__(self) -> None:
-        self.requests: deque[tuple[float, str]] = deque()
-        self.counts: Counter[str] = Counter()
-
-    def check(self, user_id: str) -> None:
-        now = monotonic()
-        period = 60
-        while self.requests and self.requests[0][0] <= now - period:
-            _, expired_user = self.requests.popleft()
-            self.counts[expired_user] -= 1
-            if not self.counts[expired_user]:
-                del self.counts[expired_user]
-
-        if self.counts[user_id] >= 8:
-            oldest = next(timestamp for timestamp, user in self.requests if user == user_id)
-            raise HTTPException(
-                429,
-                "요청이 많습니다. 잠시 후 다시 시도하거나 직접 작성해 주세요.",
-                headers={"Retry-After": str(ceil(oldest + period - now))},
-            )
-        self.requests.append((now, user_id))
-        self.counts[user_id] += 1
 
 
 async def load_catalog(
@@ -227,12 +200,13 @@ def validate_schedule(raw: ModelDraft, text: str, now: datetime) -> list[Window]
 
 async def interpret(
     request: InterpretRequest,
-    llm: LlmClient,
+    llm: InferenceProvider,
     slots: asyncio.Semaphore,
-    rate_limit: IntentRateLimit,
+    rate_limit: InferenceRateLimit,
+    http: httpx.AsyncClient,
     session: Session,
 ) -> InterpretResponse:
-    catalog = await load_catalog(llm.http, llm.settings, session)
+    catalog = await load_catalog(http, llm.settings, session)
     text = redact(request.text)
     draft = IntentDraft(timezone=request.timezone)
     if not any(char.isalnum() for char in text):
@@ -249,8 +223,9 @@ async def interpret(
             slots,
             asyncio.timeout(min(MAX_MODEL_SECONDS, llm.settings.request_timeout_seconds)),
         ):
-            await llm.check_context(messages)
-            content = await llm.structured(messages, ModelDraft.model_json_schema())
+            schema = ModelDraft.model_json_schema()
+            await llm.check_context(messages, schema=schema)
+            content = await llm.structured(messages, schema)
             raw = ModelDraft.model_validate_json(content)
     except (ContextTooLong, ModelUnavailable, TimeoutError, httpx.RequestError, ValidationError):
         draft.activities = exact_catalog_matches(text, catalog)

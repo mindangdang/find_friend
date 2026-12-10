@@ -8,14 +8,16 @@ from starlette.middleware.cors import CORSMiddleware
 
 from app.api.routes import router
 from app.core.settings import Settings
-from app.intents.service import IntentRateLimit
-from app.llm.client import LlmClient
+from app.llm.client import LocalLlamaProvider
+from app.llm.rate_limit import InferenceRateLimit
+from app.llm.remote import RemoteInferenceProvider
 
 
 def create_app(
     settings: Settings | None = None, *, transport: httpx.AsyncBaseTransport | None = None
 ) -> FastAPI:
     settings = settings or Settings.from_env()
+    settings.validate_provider()
 
     @asynccontextmanager
     async def lifespan(app: FastAPI) -> AsyncIterator[None]:
@@ -26,9 +28,14 @@ def create_app(
             timeout=httpx.Timeout(15.0, read=None, connect=2.0),
         ) as client:
             app.state.http = client
-            app.state.llm = LlmClient(client, settings)
+            app.state.llm = None
+            if settings.ai_enabled:
+                provider = (
+                    RemoteInferenceProvider if settings.provider == "remote" else LocalLlamaProvider
+                )
+                app.state.llm = provider(client, settings)
             app.state.slots = asyncio.Semaphore(settings.max_concurrent_requests)
-            app.state.intent_rate_limit = IntentRateLimit()
+            app.state.inference_rate_limit = InferenceRateLimit(settings)
             yield
 
     app = FastAPI(lifespan=lifespan, docs_url=None, redoc_url=None, openapi_url=None)

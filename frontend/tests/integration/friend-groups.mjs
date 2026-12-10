@@ -217,6 +217,8 @@ if (mode === 'benchmark') {
   assert.equal(status(first).room, room);
   console.log('PASS exact four, retained acceptance, per-user deadline, server-sequenced intro and consent withdrawal');
   console.log('PASS pilot aggregates exclude mock identities and deny authenticated access');
+  run(readFileSync(new URL('pilot-payments.sql', import.meta.url), 'utf8'));
+  console.log('PASS pilot checkout isolation, min roster, GPS reward, refund retry, stale observations and MFA reconciliation');
 } else if (!mode) {
   run(readFileSync(new URL('friend-group-first-activity.sql', import.meta.url), 'utf8'));
   run(readFileSync(new URL('friend-group-commitment.sql', import.meta.url), 'utf8'));

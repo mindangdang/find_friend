@@ -1,6 +1,7 @@
 import { useRef, useState } from 'react';
 import { createMockAccount, signInSeedAccount, supabase } from '@/lib/api';
 import { mockMode } from '@/lib/config';
+import { startOAuth } from './oauth';
 
 export function useOnboardingAuth(uid: string | null, accounts: string | undefined, resetRegistration: () => void) {
   const [busy, setBusy] = useState(false);
@@ -50,5 +51,5 @@ export function useOnboardingAuth(uid: string | null, accounts: string | undefin
   }
 
   return { accountPicker, busy, error, email, setEmail, code, setCode, codeSent, setCodeSent,
-    setDemoMode, connectSeed, openNew, emailCode, signOut: () => void run(signOut) };
+    setDemoMode, connectSeed, openNew, emailCode, oauthLogin: (...args: Parameters<typeof startOAuth>) => void run(() => startOAuth(...args)), signOut: () => void run(signOut) };
 }

@@ -20,11 +20,11 @@ class Session:
 
 async def require_session(request: Request) -> Session:
     settings: Settings = request.app.state.settings
-    if not settings.enabled:
-        raise HTTPException(503, "로컬 AI 채팅이 꺼져 있습니다.")
+    if not settings.ai_enabled:
+        raise HTTPException(503, "AI 기능이 꺼져 있습니다.")
     origins = request.headers.getlist("origin")
     if len(origins) != 1 or origins[0] not in settings.allowed_origins:
-        raise HTTPException(403, "허용된 개발 웹 앱에서 다시 시도해 주세요.")
+        raise HTTPException(403, "허용된 웹 앱에서 다시 시도해 주세요.")
 
     authorization = request.headers.getlist("authorization")
     if len(authorization) == 1:

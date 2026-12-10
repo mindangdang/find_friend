@@ -5,7 +5,7 @@ import httpx
 from starlette.responses import JSONResponse, Response
 from starlette.types import Receive, Scope, Send
 
-from app.llm.client import SYSTEM_PROMPT, ContextTooLong, LlmClient, ModelUnavailable
+from app.llm.client import SYSTEM_PROMPT, ContextTooLong, InferenceProvider, ModelUnavailable
 from app.llm.schemas import ChatRequest
 
 BUSY = "다른 응답을 생성 중입니다. 잠시 후 다시 시도해 주세요."
@@ -24,7 +24,9 @@ async def wait_for_disconnect(receive: Receive) -> None:
 
 
 class ChatResponse(Response):
-    def __init__(self, llm: LlmClient, slots: asyncio.Semaphore, conversation: ChatRequest) -> None:
+    def __init__(
+        self, llm: InferenceProvider, slots: asyncio.Semaphore, conversation: ChatRequest
+    ) -> None:
         super().__init__(
             media_type="text/event-stream",
             headers={"Cache-Control": "no-store", "X-Accel-Buffering": "no"},
@@ -86,7 +88,12 @@ class ChatResponse(Response):
         except (TimeoutError, httpx.TimeoutException):
             status, error = 504, TIMEOUT
         except (ModelUnavailable, httpx.RequestError):
-            status, error = 503, UNAVAILABLE
+            status, error = (
+                503,
+                "AI에 연결할 수 없습니다. 잠시 후 다시 시도해 주세요."
+                if self.llm.settings.provider == "remote"
+                else UNAVAILABLE,
+            )
         else:
             await send({"type": "http.response.body", "body": sse({"type": "done"})})
             return

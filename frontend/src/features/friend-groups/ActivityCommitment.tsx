@@ -1,19 +1,14 @@
+import { useQuery } from '@tanstack/react-query';
 import { useState } from 'react';
 import { Badge, Busy, Button, Card, Choice, ErrorText, Field, Row, T } from '@/components/ui';
 import { money, sessionTime } from '@/features/experience-programs/contract';
+import { paymentAvailable, paymentStateLabel, pilotPaymentBrowser } from '@/lib/pilot-payment';
 import { useFriendAction, type FriendActivity } from './api';
 import { useFriendCommitment, useFriendCommitmentWrite, useFriendVenues, type FriendCommitment } from './commitment-api';
 
-const depositLabels = {
-  HELD: '모의 보증금 예치 완료',
-  REFUND_PENDING: '모의 보증금 반환 대기',
-  REFUNDED: '모의 보증금 전액 반환',
-  UNDER_REVIEW: '모의 보증금 심사 중',
-};
-
 const statusLabels = {
   CONSENT_PENDING: '개인 참가 확정 대기', CONFIRMED: '약속 확정', CANCELLED: '약속 취소',
-  COMPLETED: '활동 종료', EXPIRED: '참가 확정 마감',
+  COMPLETED: '활동 종료', EXPIRED: '참가 확정 마감', INVALIDATED: '약속 참가 조건 변경', PROPOSED: '제안 응답 대기',
 };
 
 export function ActivityVenueSelection({ activity, room, time }: { activity: FriendActivity; room: string; time: number }) {
@@ -57,36 +52,48 @@ export function ActivityVenueSelection({ activity, room, time }: { activity: Fri
   </>;
 }
 
-export function ActivityCommitment({ id, receiptOnly = false }: { id: string; receiptOnly?: boolean }) {
+export function ActivityCommitment({ id, receiptOnly = false, direct = false }: { id: string; receiptOnly?: boolean; direct?: boolean }) {
   const info = useFriendCommitment(id, true);
   if (info.isPending) return <Busy />;
   if (info.error) return <ErrorText error={info.error} retry={() => void info.refetch()} />;
   if (!info.data || (receiptOnly && !info.data.deposit)) return null;
 
-  const detail = <CommitmentDetail id={id} item={info.data} receiptOnly={receiptOnly} />;
+  const detail = <CommitmentDetail id={id} item={info.data} receiptOnly={receiptOnly} direct={direct} />;
   return receiptOnly ? <Card><T type="h3" accessibilityRole="header">내 참가 기록</T>{detail}</Card> : detail;
 }
 
-function CommitmentDetail({ id, item, receiptOnly }: { id: string; item: FriendCommitment; receiptOnly: boolean }) {
+function CommitmentDetail({ id, item, receiptOnly, direct }: { id: string; item: FriendCommitment; receiptOnly: boolean; direct: boolean }) {
   const write = useFriendCommitmentWrite(id);
   const [agreed, setAgreed] = useState(false);
   const [verify, setVerify] = useState<'cancel' | 'withdraw'>();
   const [dispute, setDispute] = useState(false);
   const [reason, setReason] = useState('');
   const version = item.version;
+  const paymentEnabled = useQuery({ queryKey: ['pilot-payment-available'],
+    enabled: !receiptOnly && !item.mock && item.canDeposit && pilotPaymentBrowser(),
+    staleTime: 60_000, queryFn: paymentAvailable });
+  const canPay = item.canDeposit && (item.mock || paymentEnabled.data === true);
+  const depositName = item.mock ? '모의 보증금' : '보증금';
   return <>
-    <Badge tone={item.status === 'CONFIRMED' ? 'success' : 'neutral'}>{statusLabels[item.status]}</Badge>
-    <T>{sessionTime(item.startsAt)}{!receiptOnly && item.venue ? ' · ' + item.venue : ''}</T>
-    {!receiptOnly && item.address && <T type="small">{item.address}</T>}
-    {!receiptOnly && item.status !== 'CANCELLED' && <T type="small">예치 완료 {item.funded}명 · 최소 {item.minimum}명</T>}
-    {!receiptOnly && item.canDeposit && <>
-      <T type="small">{sessionTime(item.deadline)}까지 개인 참가를 확정해 주세요. 체크인하면 모의 보증금 전액이 반환돼요.</T>
-      <Choice label={money(item.amount) + ' 모의 예치에 동의'} active={agreed} onPress={() => setAgreed(!agreed)} />
-      <Button label="내 참가 확정 및 모의 예치" busy={write.isPending} disabled={!agreed}
-        onPress={() => write.mutate({ action: 'deposit', version, agreed, amount: item.amount })} />
+    {!direct && <>
+      <Badge tone={item.status === 'CONFIRMED' ? 'success' : 'neutral'}>{statusLabels[item.status]}</Badge>
+      <T>{sessionTime(item.startsAt)}{!receiptOnly && item.venue ? ' · ' + item.venue : ''}</T>
+      {!receiptOnly && item.address && <T type="small">{item.address}</T>}
     </>}
-    {!receiptOnly && item.eligible && !item.mock && <T type="small">이 환경에서는 보증금 결제를 이용할 수 없어요.</T>}
-    {item.deposit && <T type="small">{depositLabels[item.deposit]} · {money(item.amount)}</T>}
+    {!receiptOnly && item.status !== 'CANCELLED' && <T type="small">예치 완료 {item.funded}명 · 최소 {item.minimum}명</T>}
+    {!receiptOnly && canPay && <>
+      <T type="small">{sessionTime(item.deadline)}까지 보증금을 예치하면 내 참가가 확정돼요. 체크인하면 {depositName} 전액이 반환돼요.</T>
+      {!item.mock && <T type="small">활동이 취소되거나 시작 전에 참가를 철회하면 전액 반환돼요. 체크인하지 못한 경우 검토를 요청할 수 있어요.</T>}
+      <Choice label={money(item.amount) + (item.mock ? ' 모의 예치에 동의' : ' 카드 예치 및 반환 조건에 동의')} active={agreed} onPress={() => setAgreed(!agreed)} />
+      <Button label={item.mock ? '내 참가 확정 및 모의 예치' : '카드로 보증금 예치'} busy={write.isPending} disabled={!agreed}
+        onPress={() => write.mutate({ action: 'deposit', version, agreed, amount: item.amount, mock: item.mock })} />
+    </>}
+    {!receiptOnly && item.canDeposit && !item.mock && paymentEnabled.isFetching && <Busy />}
+    {!receiptOnly && item.canDeposit && !item.mock && !canPay && !paymentEnabled.isFetching &&
+      <T type="small">현재 보증금 결제를 이용할 수 없어요. 파일럿 웹 주소를 브라우저에서 열고 다시 확인해 주세요.</T>}
+    {item.deposit && <T type="small">{item.mock && !['PAYMENT_FAILED', 'PAYMENT_PENDING', 'UNDER_REVIEW'].includes(item.deposit) ? '모의 ' : ''}
+      {paymentStateLabel[item.deposit]} · {money(item.amount)}</T>}
+    {typeof item.pointsEarned === 'number' && <T type="small">참석 포인트 +{item.pointsEarned}P</T>}
     {item.attendance && <T type="small">{item.attendance === 'GPS' ? 'GPS 참석 확인 완료' : '운영자 참석 확인 완료'}</T>}
     {!receiptOnly && item.status === 'CONFIRMED' && item.deposit === 'HELD' && <T type="small">
       체크인 가능 시간 · {sessionTime(item.checkInOpens)}부터 {sessionTime(item.checkInCloses)}까지
@@ -97,7 +104,7 @@ function CommitmentDetail({ id, item, receiptOnly }: { id: string; item: FriendC
         onPress={() => write.mutate({ action: 'checkin', version })} />
     </>}
     {item.review === 'OPEN' && <T type="small">이의제기 접수 완료</T>}
-    {item.review === 'REFUND' && <T type="small">운영자 검토 후 모의 보증금 반환 완료</T>}
+    {item.review === 'REFUND' && <T type="small">운영자가 {depositName} 반환을 승인했어요.</T>}
     {item.review === 'REJECTED' && <T type="small">운영자 검토 결과 · 반환 사유를 확인하지 못했어요.</T>}
     {item.canDispute && <>
       <Button label={dispute ? '이의제기 닫기' : '체크인 또는 반환 이의제기'} variant="ghost" compact
@@ -108,10 +115,10 @@ function CommitmentDetail({ id, item, receiptOnly }: { id: string; item: FriendC
           onPress={() => write.mutate({ action: 'dispute', version, reason: reason.trim() }, { onSuccess: () => setDispute(false) })} />
       </>}
     </>}
-    {!receiptOnly && item.canWithdraw && <Button label={verify === 'withdraw' ? '내 참여 철회 확인' : '내 참여 철회'}
+    {!receiptOnly && !direct && item.canWithdraw && <Button label={verify === 'withdraw' ? '내 참여 철회 확인' : '내 참여 철회'}
       variant="secondary" busy={write.isPending} onPress={() => verify === 'withdraw'
         ? write.mutate({ action: 'withdraw', version }) : setVerify('withdraw')} />}
-    {!receiptOnly && item.canCancel && <Button label={verify === 'cancel' ? '약속 취소 확인' : '약속 취소'}
+    {!receiptOnly && !direct && item.canCancel && <Button label={verify === 'cancel' ? '약속 취소 확인' : '약속 취소'}
       variant={verify === 'cancel' ? 'danger' : 'ghost'} busy={write.isPending} onPress={() => verify === 'cancel'
         ? write.mutate({ action: 'cancel', version }) : setVerify('cancel')} />}
     <ErrorText error={write.error} />

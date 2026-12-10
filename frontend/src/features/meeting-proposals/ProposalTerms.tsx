@@ -9,9 +9,9 @@ function koreaTime(value: string) {
   return { date: offset.slice(0, 10), time: offset.slice(11, 16) };
 }
 
-export function ProposalTerms({ venues, initial, submit, label, busy, blocked, depositAmount }: {
+export function ProposalTerms({ venues, initial, submit, label, busy, blocked, depositAmount, pilotDeposit }: {
   venues: Venue[]; initial?: Partial<Terms>; submit: (terms: Terms) => void;
-  label: string; busy: boolean; blocked?: boolean; depositAmount: number;
+  label: string; busy: boolean; blocked?: boolean; depositAmount: number; pilotDeposit?: boolean;
 }) {
   const [defaultTime] = useState(() => koreaTime(initial?.startsAt ?? new Date(Math.ceil((Date.now() + 90 * 60000) / (30 * 60000)) * 30 * 60000).toISOString()));
   const [date, setDate] = useState(defaultTime.date);
@@ -36,7 +36,7 @@ export function ProposalTerms({ venues, initial, submit, label, busy, blocked, d
       active={place.id === venue} onPress={() => setVenue(place.id)} />)}</Row>
     {selected && <T type="small">{selected.address}</T>}
     <Field label="1인 예상 비용 (원)" value={budget} onChangeText={setBudget} keyboardType="number-pad" maxLength={8} />
-    <T type="small">{depositAmount ? `모의 보증금 ${depositAmount.toLocaleString('ko-KR')}원 · 최종 동의 전에 확인해요.` : '참여비와 별도로 내는 보증금은 없어요.'}</T>
+    <T type="small">{depositAmount ? `${pilotDeposit ? '보증금' : '모의 보증금'} ${depositAmount.toLocaleString('ko-KR')}원 · 최종 동의 전에 확인해요.` : '참여비와 별도로 내는 보증금은 없어요.'}</T>
     <Button label={label} icon="calendar" disabled={blocked || !valid} busy={busy} onPress={() => {
       if (valid) submit({ startsAt: new Date(start).toISOString(), endsAt: new Date(start + minutes * 60000).toISOString(),
         venueId: venue, budget: Number(budget) });

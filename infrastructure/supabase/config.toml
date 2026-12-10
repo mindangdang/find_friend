@@ -53,3 +53,12 @@ verify_jwt = false
 
 [functions.memory-photos]
 verify_jwt = false
+
+[functions.pilot-verification]
+verify_jwt = false
+
+[functions.pilot-payments]
+verify_jwt = false
+
+[functions.pilot-apple-events]
+verify_jwt = false

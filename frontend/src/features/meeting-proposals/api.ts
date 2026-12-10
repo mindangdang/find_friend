@@ -17,7 +17,7 @@ const proposal = z.object({
   myStatus: z.enum(['INVITED', 'JOINED', 'WITHDRAWN']).nullable(), host: z.boolean(), version: z.int(),
   now: timeSchema, startsAt: timeSchema, endsAt: timeSchema, expiresAt: timeSchema, area: z.string(),
   venueId: z.string().nullable(), venue: z.string().nullable(), address: z.string().nullable(), budget: z.int().nonnegative(),
-  depositAmount: z.int().nonnegative().default(0), myDeposit: z.enum(['HELD', 'REFUNDED', 'UNDER_REVIEW']).nullable().default(null),
+  pilotDeposit: z.boolean().default(false), depositAmount: z.int().nonnegative().default(0), myDeposit: z.enum(['HELD', 'REFUNDED', 'UNDER_REVIEW']).nullable().default(null),
   minPeople: z.int(), maxPeople: z.int(), joined: z.int(),
   people: z.array(z.object({ id: idSchema, nickname: z.string() })),
   canJoin: z.boolean(), myConsent: z.boolean(), checkedIn: z.boolean(), verified: z.boolean(), canCheckIn: z.boolean(), canChat: z.boolean(),
@@ -25,7 +25,7 @@ const proposal = z.object({
 const venue = z.object({ id: z.string(), label: z.string(), area: z.string(), address: z.string() });
 const combination = z.object({ ids: z.array(idSchema), names: z.array(z.string()), venueId: z.string(), venue: z.string(),
   area: z.string(), startsAt: timeSchema, endsAt: timeSchema, minutes: z.int() });
-const options = z.object({ venues: z.array(venue), open: z.array(proposal), combinations: z.array(combination), depositAmount: z.int().nonnegative().default(0) });
+const options = z.object({ venues: z.array(venue), open: z.array(proposal), combinations: z.array(combination), directDeposit: z.number().nullish(), depositAmount: z.int().nonnegative().default(0) });
 const chat = z.array(z.object({ id: idSchema, name: z.string(), text: z.string(), sentAt: timeSchema }));
 
 export type Proposal = z.infer<typeof proposal>;

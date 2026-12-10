@@ -165,7 +165,7 @@ async function runMeetingIntents({ browser, apiPort, button, heading, text, visi
       const title = text(candidate, revisedTitle);
       await visible(title);
       await visible(text(candidate, '같은 활동을 찾고 있어요.'));
-      await title.scrollIntoViewIfNeeded();
+      if (process.env.DONGNE_E2E_SCREENSHOTS === '1') await title.scrollIntoViewIfNeeded();
       assert.equal(await text(page, secondTitle).isVisible(), false);
     }
     await findPublished(viewer);

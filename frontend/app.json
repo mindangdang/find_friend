@@ -44,7 +44,7 @@
         "expo-image-picker",
         {
           "photosPermission": "인증된 만남의 추억 사진을 직접 선택할 때만 사진을 사용합니다.",
-          "cameraPermission": false,
+          "cameraPermission": "프로필 사진을 촬영할 때 카메라를 사용합니다.",
           "microphonePermission": false
         }
       ],
