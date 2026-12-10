@@ -8,7 +8,7 @@ declare
   now_at timestamptz:=statement_timestamp();
   starts timestamptz:=statement_timestamp()+interval '19 minutes';
   group_id uuid; activity_id uuid; next_id uuid; pa uuid; pb uuid; late_payment uuid;
-  challenge jsonb; data jsonb; packet jsonb; retry_lease uuid;
+  challenge jsonb; data jsonb; packet jsonb; retry_lease uuid; expired_lease uuid; bad_location jsonb;
 begin
   assert app_private.mock() and exists(select 1 from app_private.local_fixture_authorization),
     'Disposable fixtures required';
@@ -69,6 +69,7 @@ begin
   pb:=public.pilot_payment_begin(b,activity_id,1,'TEST','fixture-store','fixture-channel');
   assert public.pilot_payment_lookup(pb,a) is null, 'Receipt belongs to authenticated payer';
   assert public.pilot_payment_observe(pa,'PROCESSING',null,now_at,null)='PAYMENT_PROCESSING';
+  assert public.pilot_payment_observe(pa,'PAID','test-pa',now_at+interval '2 minutes',now_at)='PAYMENT_PROCESSING';
   assert public.pilot_payment_observe(pa,'PAID','test-pa',now_at+interval '4 seconds',now_at)='HELD';
   assert public.pilot_payment_observe(pa,'FAILED',null,now_at+interval '2 seconds',null)='HELD';
   packet:=jsonb_build_object('id',activity_id,'version',1);
@@ -90,21 +91,58 @@ begin
   assert (select count(*)=0 from app_private.v7_mock_deposits where proposal_id=activity_id);
 
   update app_private.v12_settings set payment=false;
+  data:=packet||jsonb_build_object('lat',37.5539,'lon',126.8959,'accuracy',15,'measuredAt',clock_timestamp(),'mocked',false);
   challenge:=public.friend_commitment('challenge',packet);
-  data:=packet||challenge||jsonb_build_object('lat',37.5539,'lon',126.8959,'accuracy',15,'measuredAt',clock_timestamp(),'mocked',false);
+  perform set_config('request.jwt.claim.sub',a::text,true);
+  assert public.friend_commitment('checkin',data||challenge)->>'status'='RETRY', 'Challenge is bound to its participant';
+  perform set_config('request.jwt.claim.sub',b::text,true);
+  assert public.friend_commitment('checkin',data||challenge||jsonb_build_object('measuredAt',clock_timestamp()-interval '1 minute'))->>'status'='RETRY';
+  assert public.friend_commitment('checkin',data||challenge)->>'status'='RETRY', 'Rejected location consumes the challenge';
+  foreach bad_location in array array[
+    '{"lon":127.4}'::jsonb, '{"accuracy":51}'::jsonb, '{"mocked":true}'::jsonb, '{"lat":"invalid"}'::jsonb
+  ] loop
+    challenge:=public.friend_commitment('challenge',packet);
+    assert public.friend_commitment('checkin',data||challenge||bad_location)->>'status'='RETRY';
+  end loop;
+  challenge:=public.friend_commitment('challenge',packet);
+  update app_private.v7_checkin_challenges set issued_at=clock_timestamp()-interval '3 minutes'
+    where (proposal_id,user_id)=(activity_id,b);
+  assert public.friend_commitment('checkin',data||challenge)->>'status'='RETRY', 'Expired challenges cannot verify attendance';
+  assert not exists(select 1 from app_private.friend_points where owner=b and dedupe='attended:'||activity_id);
+  assert public.pilot_payment_lookup(pb,b)->>'state'='HELD';
+  update app_private.rate_limits set bucket=date_trunc('minute',clock_timestamp())-interval '1 minute'
+    where (user_id,action)=(b,'pilot_commitment_checkin');
+  challenge:=public.friend_commitment('challenge',packet);
+  data:=data||challenge||jsonb_build_object('measuredAt',clock_timestamp());
   assert public.friend_commitment('checkin',data)->>'status'='CHECKED_IN';
   assert public.friend_commitment('checkin',data)->>'status'='CHECKED_IN';
   assert public.friend_commitment('status',packet)->>'deposit'='REFUND_PENDING';
   assert (select count(*)=1 from app_private.friend_points where owner=b and dedupe='attended:'||activity_id);
+  assert (select verified_at is null from app_private.v7_proposals where id=activity_id),
+    'A funded individual gets attendance credit before a shared meeting reaches quorum';
   select (row->>'lease')::uuid into retry_lease from jsonb_array_elements(public.pilot_payment_claim()) row where row->>'id'=pb::text;
   assert retry_lease is not null, 'Existing obligations survive payment kill switch';
   assert not public.pilot_payment_cancel_ready(pb,gen_random_uuid());
   assert public.pilot_payment_cancel_ready(pb,retry_lease);
   assert public.friend_commitment('status',packet)->>'deposit'='REFUND_PROCESSING';
+  assert public.pilot_payment_observe(pb,'REFUNDING','test-pb',now_at+interval '7 seconds',now_at)='REFUND_PROCESSING';
+  update app_private.v12_payments set next_attempt=now_at-interval '1 second' where id=pb;
+  assert not exists(select 1 from jsonb_array_elements(public.pilot_payment_claim()) row where row->>'id'=pb::text),
+    'A due provider observation must not permit a second claim while the first lease is valid';
+  expired_lease:=retry_lease;
+  update app_private.v12_payments set lease_expires_at=now_at-interval '1 second' where id=pb;
+  assert not public.pilot_payment_cancel_ready(pb,expired_lease);
+  select (row->>'lease')::uuid into retry_lease from jsonb_array_elements(public.pilot_payment_claim()) row where row->>'id'=pb::text;
+  assert retry_lease is not null and retry_lease<>expired_lease;
+  perform public.pilot_payment_finish(pb,expired_lease);
+  assert public.pilot_payment_cancel_ready(pb,retry_lease), 'An expired worker cannot finish a newly claimed refund';
+  assert (select returned_at is null from app_private.v12_payments where id=pb);
   assert public.pilot_payment_observe(pb,'REFUNDED','test-pb',now_at+interval '9 seconds',now_at)='REFUNDED';
   perform public.pilot_payment_finish(pb,retry_lease);
   assert public.friend_commitment('status',packet)->>'deposit'='REFUNDED';
+  assert public.pilot_payment_observe(pb,'REFUNDED','test-pb',now_at+interval '9 seconds',now_at)='REFUNDED';
   assert public.pilot_payment_observe(pb,'PAID','test-pb',now_at+interval '4 seconds',now_at)='REFUNDED';
+  assert (select count(*)=1 from public.audit_logs where entity=activity_id and event='pilot_deposit_returned');
 
   starts:=now_at+interval '2 days';
   update app_private.v12_settings set payment=true;

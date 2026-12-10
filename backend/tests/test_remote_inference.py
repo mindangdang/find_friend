@@ -23,6 +23,7 @@ INFERENCE_URL = "https://inference.example.invalid/v1"
 PROJECT_URL = "https://project.example.invalid"
 APP_ORIGIN = "https://app.example.invalid"
 MODEL = "approved-model"
+BUDGET_SECRET = "unit_budget_value".ljust(32, "_")
 HEADERS = {"Origin": APP_ORIGIN, "Authorization": "Bearer fixture-session"}
 SETTINGS = Settings(
     environment="staging",
@@ -35,6 +36,7 @@ SETTINGS = Settings(
     llm_api_key="fixture-provider",
     remote_model=MODEL,
     remote_allowlist=(INFERENCE_URL,),
+    ai_budget_secret=BUDGET_SECRET,
 )
 CAPABILITIES = {
     "ready": True,
@@ -55,6 +57,8 @@ class RemoteStub:
         self.generation: list[dict] = []
         self.token_checks: list[dict] = []
         self.input_tokens = 32
+        self.budget_counts: dict[str, int] = {}
+        self.budget_status = 200
         self.redirect = False
         self.paused: PausedGeneration | None = None
 
@@ -66,6 +70,18 @@ class RemoteStub:
             assert request.headers["apikey"] == "fixture-publishable"
             if path == "/auth/v1/user":
                 return httpx.Response(200, json={"id": request.headers["Authorization"][-2:]})
+            if path == "/rest/v1/rpc/pilot_ai_reserve":
+                assert request.headers["x-dongne-ai-budget"] == BUDGET_SECRET
+                limits = json.loads(request.content)
+                actor = request.headers["Authorization"]
+                if self.budget_status != 200:
+                    return httpx.Response(self.budget_status)
+                if self.budget_counts.get(actor, 0) >= limits["user_minute"]:
+                    return httpx.Response(200, json=60)
+                if sum(self.budget_counts.values()) >= limits["all_day"]:
+                    return httpx.Response(200, json=3600)
+                self.budget_counts[actor] = self.budget_counts.get(actor, 0) + 1
+                return httpx.Response(200, json=0)
             assert path == "/rest/v1/rpc/can_draft_experience"
             return httpx.Response(200, json=True)
         assert request.url.host == "inference.example.invalid"
@@ -182,6 +198,17 @@ async def test_remote_rate_budget_spans_accounts_and_features() -> None:
     assert len(provider.generation) == 2
 
 
+async def test_shared_budget_unavailable_prevents_generation() -> None:
+    provider = RemoteStub()
+    provider.budget_status = 503
+    async with gateway_client(
+        create_app(SETTINGS, transport=httpx.MockTransport(provider.respond))
+    ) as client:
+        response = await client.post(CHAT_PATH, headers=HEADERS, json=CHAT)
+        assert response.status_code == 503
+    assert not provider.generation
+
+
 async def test_production_disables_all_calls_even_when_ai_enabled() -> None:
     provider = RemoteStub()
     app = create_app(
@@ -223,6 +250,7 @@ async def test_remote_environment_loading_and_fail_closed_production(
         "APP_ENV": "staging",
         "AI_ENABLED": "1",
         "AI_PROVIDER": "remote",
+        "AI_BUDGET_SECRET": BUDGET_SECRET,
         "AI_ALLOWED_ORIGINS": APP_ORIGIN,
         "SUPABASE_URL": PROJECT_URL,
         "SUPABASE_PUBLISHABLE_KEY": "fixture-publishable",

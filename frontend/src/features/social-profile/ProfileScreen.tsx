@@ -76,10 +76,13 @@ export default function ProfileScreen() {
           <T selectable>{uid}</T>
         </>}
       </>}
-      {self.admin && <NavRow href="/experience-operations" title="프로그램 운영" icon="settings" />}
-      {self.admin && <NavRow href="/market-admin" title="동네 수요와 운영 대기열" icon="settings" />}
-      {self.admin && Boolean(pilotOrigin) && <NavRow href="/pilot-operations" title="파일럿 운영" icon="settings" />}
-      {self.admin && <NavRow href="/moderation" title="신고·이의제기 검토" icon="shield" />}
+      {(self.admin || self.contentOperator || self.supplierOperator) && Boolean(pilotOrigin) &&
+        <NavRow href="/pilot-operations" title="운영자 인증 및 도구" icon="settings" />}
+      {self.admin && !pilotOrigin && <>
+        <NavRow href="/experience-operations" title="프로그램 운영" icon="settings" />
+        <NavRow href="/market-admin" title="동네 수요와 운영 대기열" icon="settings" />
+        <NavRow href="/moderation" title="신고·이의제기 검토" icon="shield" />
+      </>}
     </Card>
     {mockMode && <Card>
       <Badge tone="attention" icon="tool">개발 도구</Badge>

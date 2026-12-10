@@ -8,10 +8,9 @@ export function OAuthCallback() {
   useEffect(() => {
     if (started.current) return;
     started.current = true;
-    void finishOAuth().then(({ params, settings, failed }) => {
+    void finishOAuth().then(({ params, failed }) => {
       const retry = failed ? { oauthError: '1' } : {};
-      router.replace(settings ? { pathname: '/settings', params: { section: 'privacy', ...retry } }
-        : { pathname: '/onboarding', params: { ...params, ...retry } });
+      router.replace({ pathname: '/onboarding', params: { ...params, ...retry } });
     }, () => router.replace('/onboarding?oauthError=1'));
   }, []);
   return <Screen header={false} pageWidth={565}>

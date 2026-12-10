@@ -35,7 +35,7 @@ def create_app(
                 )
                 app.state.llm = provider(client, settings)
             app.state.slots = asyncio.Semaphore(settings.max_concurrent_requests)
-            app.state.inference_rate_limit = InferenceRateLimit(settings)
+            app.state.inference_rate_limit = InferenceRateLimit(settings, client)
             yield
 
     app = FastAPI(lifespan=lifespan, docs_url=None, redoc_url=None, openapi_url=None)

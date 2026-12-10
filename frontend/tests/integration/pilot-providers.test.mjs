@@ -23,9 +23,19 @@ test('PortOne identity result is bound to the server-selected attempt, store and
   }), { status: 'verified', confirmedAt: verifiedAt, birthday: '2000-08-15', phone: '01000001234' });
 
   await assert.rejects(fetchIdentityVerification({ ...testConfig, live: true }, attempt, responds(record)), /channel mismatch/);
-  await assert.rejects(fetchIdentityVerification(testConfig, attempt, responds({ ...record, id: 'another-attempt' })), /channel mismatch/);
+  await assert.rejects(fetchIdentityVerification(testConfig, attempt, responds({ ...record, id: 'another-attempt' })), /scope mismatch/);
   await assert.rejects(fetchIdentityVerification(testConfig, attempt, responds({ ...record, verifiedCustomer: {} })), /proof unavailable/);
+  await assert.rejects(fetchIdentityVerification(testConfig, attempt, responds({ ...record, channel: undefined })), /channel mismatch/);
+  const customer = { ...record.verifiedCustomer, phoneNumber: '821000001234' };
+  assert.deepEqual(await fetchIdentityVerification(testConfig, attempt, responds({ ...record, verifiedCustomer: customer })),
+    { status: 'verified', confirmedAt: verifiedAt, birthday: '2000-08-15', phone: '+821000001234' });
+  await assert.rejects(fetchIdentityVerification(testConfig, attempt, responds({
+    ...record, verifiedCustomer: { ...customer, birthDate: '2000-02-30' },
+  })), /proof unavailable/);
+  assert.deepEqual(await fetchIdentityVerification(testConfig, attempt, responds({ ...record, status: 'READY', channel: undefined })), { status: 'pending' });
+  assert.deepEqual(await fetchIdentityVerification(testConfig, attempt, responds({ ...record, status: 'FAILED', channel: undefined })), { status: 'failed' });
   assert.deepEqual(await fetchIdentityVerification(testConfig, attempt, async () => new Response(null, { status: 404 })), { status: 'pending' });
+  await assert.rejects(fetchIdentityVerification(testConfig, attempt, async () => new Response(null, { status: 503 })), /lookup unavailable/);
 });
 
 test('Apple claims retain only an event ID, subject, event type and time', () => {

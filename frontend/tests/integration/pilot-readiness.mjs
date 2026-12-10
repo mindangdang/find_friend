@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
-import { execFileSync } from 'node:child_process';
+import { execFileSync, spawn } from 'node:child_process';
+import { once } from 'node:events';
 import { realpathSync } from 'node:fs';
 import { relative } from 'node:path';
 import { projectRoot } from '../../../scripts/local-db.mjs';
@@ -29,6 +30,8 @@ do $$begin
   assert not (public.pilot_access('status')->>'matching')::boolean;
   assert not (public.pilot_access('status')->>'payment')::boolean;
   assert not has_function_privilege(current_user,'public.pilot_identity(uuid,text,uuid,jsonb)','EXECUTE');
+  begin perform public.pilot_health('status');
+    raise exception 'AAL1 saw operations health' using errcode='ZX000'; exception when insufficient_privilege then null; end;
   assert not has_function_privilege(current_user,'public.pilot_apple_event(text,text,text,timestamp with time zone)','EXECUTE');
   begin perform public.pilot_access('switch','{"capability":"matching","enabled":true}');
     raise exception 'AAL1 was allowed' using errcode='ZX000'; exception when raise_exception then null; end;
@@ -125,6 +128,9 @@ set local role authenticated;
 set local request.jwt.claims='{"sub":"${uid[0]}","aal":"aal2"}';
 select public.pilot_operations('phone_change','{"uid":"${uid[1]}","enabled":true}');
 do $$begin
+  assert public.pilot_health('status') @> '{"database":true,"policyConfigured":true,"environment":"production"}';
+  begin perform public.pilot_health('heartbeat','payments');
+    raise exception 'Interactive operator recorded a worker heartbeat' using errcode='ZX000'; exception when insufficient_privilege then null; end;
   assert public.pilot_operations('status') @> '{"waiting":1,"groups":0,"scheduled":0}';
   assert public.pilot_operations('participant','{"uid":"${uid[1]}"}')
     @> '{"matchState":"WAITING","lastMatchFailure":"응답 기한 만료"}';
@@ -136,8 +142,11 @@ reset role;
 do $$
 declare metrics jsonb; attempt uuid; proof jsonb; original_digest bytea;
 begin
-  insert into auth.identities(user_id,provider,provider_id,identity_data)
-    values('${uid[1]}','apple','synthetic-apple-subject','{"sub":"synthetic-apple-subject"}');
+  insert into auth.identities(user_id,provider,provider_id,identity_data,created_at) values
+    ('${uid[0]}','google','synthetic-dropout','{"sub":"synthetic-dropout"}',statement_timestamp()-interval '40 minutes'),
+    ('${uid[1]}','apple','synthetic-apple-subject','{"sub":"synthetic-apple-subject"}',statement_timestamp()-interval '25 minutes');
+  perform app_private.event('${uid[1]}','signup_completed');
+  perform app_private.event('${uid[1]}','friend_group_queued');
   perform public.pilot_apple_event('synthetic-relay-off','synthetic-apple-subject','email-disabled',statement_timestamp());
   assert not exists(select 1 from app_private.v12_email_preferences where uid='${uid[1]}');
   assert (public.pilot_identity('${uid[1]}','change_status')->>'available')::boolean;
@@ -164,6 +173,7 @@ begin
   assert (metrics#>>'{signup,signedInVisitUsers}')::int=1;
   assert (metrics#>>'{matching,participants}')::int=1;
   assert (metrics#>>'{activation,livePayments}')::int=0;
+  assert metrics->'kpi' @> '{"signup":{"numerator":1,"denominator":2},"offer":{"numerator":0,"denominator":1},"meeting14":{"numerator":0,"denominator":0}}';
   assert (select count(*)=1 from public.audit_logs where actor='${uid[1]}' and event='pilot_member_visited');
 end$$;
 set local role authenticated;
@@ -175,9 +185,50 @@ do $$begin
 end$$;
 set local request.jwt.claims='{"sub":"${uid[1]}","aal":"aal1"}';
 do $$begin
+  begin perform public.pilot_ai_reserve(2,2,3,3);
+    raise exception 'Production reserved AI budget' using errcode='ZX000'; exception when insufficient_privilege then null; end;
   begin perform public.pilot_operations('email_consent','{"enabled":true}');
     raise exception 'Disabled Apple relay enabled email consent' using errcode='ZX000'; exception when raise_exception then null; end;
+end$$;
+reset role;
+set local role service_role;
+set local request.jwt.claims='{"role":"service_role"}';
+do $$begin
+  assert public.pilot_health('heartbeat','photos') @> '{"workers":{"photos":{"healthy":true}}}';
+  assert public.pilot_health('status') @> '{"workers":{"photos":{"healthy":true}}}';
 end$$;
 rollback;`;
 execFileSync('psql', ['-X', '-qAt', '-v', 'ON_ERROR_STOP=1'], { input: sql, env, stdio: ['pipe', 'ignore', 'inherit'] });
 console.log('PASS pilot defaults, consent, PASS and phone change, photo and storage isolation, Apple relay and metrics');
+
+// Exercise committed reservations over independent sessions on the disposable staging stack.
+const fixtureKey = 'synthetic-ai-budget-key'.padEnd(40, '_');
+const psqlArgs = ['-X', '-qAt', '-v', 'ON_ERROR_STOP=1'];
+execFileSync('psql', psqlArgs, { env, stdio: ['pipe', 'ignore', 'inherit'], input: `
+  update app_private.runtime set mock=false,test_now=null,environment='staging';
+  insert into auth.users(id,aud,role) values ('${uid[0]}','authenticated','authenticated'),('${uid[1]}','authenticated','authenticated');
+  select vault.create_secret('${fixtureKey}','dongne_ai_budget_secret');
+` });
+async function reserve(actor) {
+  const db = spawn('psql', psqlArgs, { env, stdio: ['pipe', 'pipe', 'inherit'] });
+  let output = '';
+  db.stdout.setEncoding('utf8').on('data', (part) => { output += part; });
+  db.stdin.end(`
+    begin;
+    set local role authenticated;
+    set local request.jwt.claims='{"role":"authenticated","sub":"${actor}"}';
+    set local request.headers='{"x-dongne-ai-budget":"${fixtureKey}"}';
+    select public.pilot_ai_reserve(120,2,1200,3);
+    commit;
+  `);
+  const [status] = await once(db, 'close');
+  assert.equal(status, 0);
+  assert.match(output.trim(), /^\d+$/);
+  return Number(output.trim());
+}
+const firstAccount = await Promise.all(Array.from({ length: 5 }, () => reserve(uid[0])));
+assert.equal(firstAccount.filter((wait) => wait === 0).length, 2);
+const secondAccount = await Promise.all(Array.from({ length: 5 }, () => reserve(uid[1])));
+assert.equal(secondAccount.filter((wait) => wait === 0).length, 1);
+assert.ok(await reserve(uid[1]) > 0, 'new DB sessions preserve the shared limit');
+console.log('PASS concurrent shared staging AI budget, user and overall limits, production denied');

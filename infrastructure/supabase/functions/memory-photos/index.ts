@@ -1,3 +1,4 @@
+import { observePilotRequest } from '../_shared/pilot-monitoring.ts';
 import { cors, json, serviceClient } from '../_shared/http.ts';
 import { maxPhotoBytes, privateJpeg } from './jpeg.ts';
 
@@ -22,7 +23,7 @@ async function limitedBytes(stream: ReadableStream<Uint8Array> | null) {
   }
 }
 
-Deno.serve(async (request) => {
+Deno.serve(observePilotRequest('memory-photos', async (request) => {
   if (request.method === 'OPTIONS') return new Response(null, { status: 204, headers });
   if (request.method !== 'POST') return json({ error: 'Unsupported request' }, 405);
   const args = new URL(request.url).searchParams;
@@ -88,4 +89,4 @@ Deno.serve(async (request) => {
   } catch {
     return json({ error: 'Photo service unavailable' }, 503);
   }
-});
+}));

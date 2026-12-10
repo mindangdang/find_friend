@@ -375,12 +375,13 @@ test('로컬 Supabase 정책과 가입부터 환불까지의 흐름', { timeout:
       assert.equal((await group(a, groupId)).memberCount, 3);
       const channel = b.channel('test-chat:' + groupId);
       let deliver;
+      let expectedMessageId;
       const event = new Promise((resolve) => { deliver = resolve; });
       const text = '첫 만남 전에 인사합니다! ' + randomUUID();
       const observed = [];
       channel.on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'messages', filter: 'group_id=eq.' + groupId }, (payload) => {
-        observed.push({ kind: payload.new.kind, matchingBody: payload.new.body === text });
-        if (payload.new.body === text) deliver(payload);
+        observed.push(payload.new);
+        if (payload.new.id === expectedMessageId) deliver(payload.new);
       });
       let timeout;
       try {
@@ -397,12 +398,16 @@ test('로컬 Supabase 정책과 가입부터 환불까지의 흐름', { timeout:
         });
         clearTimeout(timeout);
         const { id } = await command(a, 'send_message', { groupId, text });
-        const visible = await data(b.from('messages').select('id,body').eq('id', id).single());
-        assert.equal(visible.body, text);
-        const payload = await Promise.race([event, new Promise((_, reject) => {
+        expectedMessageId = id;
+        const matchingEvent = observed.find((row) => row.id === id);
+        const payload = matchingEvent ?? await Promise.race([event, new Promise((_, reject) => {
           timeout = setTimeout(() => reject(new Error('Realtime INSERT timeout; observed ' + JSON.stringify(observed))), 12_000);
         })]);
-        assert.equal(payload.new.id, id);
+        assert.deepEqual(payload, { id, group_id: groupId });
+        assert.deepEqual(await data(b.from('messages').select('id,group_id').eq('id', id).single()), payload);
+        await denied(b.from('messages').select('body').eq('id', id), '42501');
+        const visible = (await query(b, 'chat', { id: groupId })).find((message) => message.id === id);
+        assert.equal(visible?.text, text);
         await command(b, 'send_message', { groupId, replyId: id, text: '반가워요!' });
         assert.deepEqual(await data(outsider.from('messages').select('id').eq('group_id', groupId)), []);
         await denied(rpc(outsider, 'app_query', 'chat', { id: groupId }));
@@ -679,7 +684,7 @@ test('로컬 Supabase 정책과 가입부터 환불까지의 흐름', { timeout:
       assert.ok(before.unread > 0);
       try {
         await command(b, 'block', { userId: aId });
-        assert.deepEqual(await data(b.from('messages').select('id,body').eq('id', hidden)), []);
+        assert.deepEqual(await data(b.from('messages').select('id').eq('id', hidden)), []);
         assert.equal((await query(b, 'chat', { id: groupId })).some((message) => message.id === hidden), false);
         const visibleReply = (await query(b, 'chat', { id: groupId })).find((message) => message.id === reply);
         assert.equal(visibleReply.replyId, null);

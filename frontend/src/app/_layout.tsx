@@ -1,6 +1,6 @@
 import '../design/global.css';
 import { QueryClientProvider } from '@tanstack/react-query';
-import { Stack } from 'expo-router';
+import { Stack, type ErrorBoundaryProps } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { useEffect } from 'react';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
@@ -10,6 +10,16 @@ import { useDiscoveryRevisions } from '@/features/discovery/api';
 import { getLocalAiOrigin } from '@/features/ai/config';
 import { usePilotVisit } from '@/features/social-profile/pilot-api';
 import { pilotOrigin } from '@/lib/config';
+import { reportBrowserFailure } from '@/lib/monitoring';
+import { Button, Heading, Screen } from '@/components/ui';
+
+export function ErrorBoundary({ error, retry }: ErrorBoundaryProps) {
+  useEffect(() => reportBrowserFailure('route', error), [error]);
+  return <SafeAreaProvider><ThemeProvider><Screen header={false}>
+    <Heading title="화면을 열지 못했어요" subtitle="잠시 후 다시 시도해 주세요." />
+    <Button label="다시 시도" onPress={() => void retry()} />
+  </Screen></ThemeProvider></SafeAreaProvider>;
+}
 
 export default function Layout() {
   useEffect(observeSession, []);
@@ -49,7 +59,8 @@ function Routes() {
     <Stack.Screen name="auth-callback" />
     <Stack.Screen name="payment-return" />
     <Stack.Screen name="onboarding" options={{ presentation: 'modal' }} />
-    <Stack.Protected guard={Boolean(pilotOrigin) && (checkingSession || Boolean(self.data?.admin))} redirectTo="/onboarding">
+    <Stack.Protected guard={Boolean(pilotOrigin) && (checkingSession ||
+      Boolean(self.data?.admin || self.data?.contentOperator || self.data?.supplierOperator))} redirectTo="/onboarding">
       <Stack.Screen name="pilot-operations" />
     </Stack.Protected>
     <Stack.Protected guard={checkingSession || Boolean(self.data?.active)} redirectTo="/onboarding">

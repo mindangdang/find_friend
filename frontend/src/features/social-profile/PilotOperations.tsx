@@ -4,7 +4,7 @@ import { useState } from 'react';
 import { z } from 'zod';
 import { Busy, Button, Card, ErrorText, Field, Heading, NavRow, Row, Screen, T } from '@/components/ui';
 import { rpcOutput } from '@/infrastructure/supabase/rpc';
-import { supabase, useApp } from '@/lib/api';
+import { supabase, useApp, useData } from '@/lib/api';
 import { confirmed, verification } from './pilot-api';
 
 const switches = { matching: '신규 자동 매칭', payment: '신규 보증금', recruitment: '신규 공개 모집' } as const;
@@ -12,6 +12,18 @@ const capabilities = ['matching', 'payment', 'recruitment'] as const;
 const overview = z.object({ matching: z.boolean(), payment: z.boolean(), recruitment: z.boolean(),
   waiting: z.number(), offers: z.number(), groups: z.number(), scheduled: z.number(),
   paid: z.number(), returned: z.number(), review: z.number() });
+const jobHealth = z.object({ healthy: z.boolean(), succeededAt: z.string().nullable() });
+const healthResult = z.object({
+  database: z.literal(true), policyConfigured: z.boolean(), photoCleanupPending: z.number(),
+  cron: z.record(z.string(), jobHealth), workers: z.record(z.string(), jobHealth),
+  finance: z.object({ paymentReview: z.number(), refundFailed: z.number(), refundDelayed: z.number(), paymentRecheckDue: z.number() }),
+});
+const maintenanceNames: Record<string, string> = {
+  'dongne-friend-group-match': '자동 매칭', 'dongne-friend-group-commitments': '그룹 약속 만료',
+  'dongne-pilot-reminders': '파일럿 알림', 'dongne-pilot-payments': '결제 예약 작업',
+  'dongne-pilot-photo-cleanup': '사진 정리 예약 작업', 'dongne-maintenance': '약속 만료',
+  payments: '결제 처리', photos: '사진 정리',
+};
 const pendingPhotos = z.array(z.object({ uid: z.uuid(), consented_at: z.string() }));
 const pendingEmails = z.array(z.object({ id: z.uuid(), title: z.string(), created_at: z.string() }));
 const individual = z.object({ status: z.string(), identity: z.boolean(), face: z.string().nullable(), approved: z.boolean(),
@@ -21,6 +33,7 @@ const matchStates = { WAITING: '대기 중', PROPOSED: '응답 대기', ACCEPTED
 
 export function PilotOperations() {
   const uid = useApp((state) => state.uid);
+  const self = useData('self');
   const level = useQuery({
     queryKey: [uid, 'pilot_mfa'], gcTime: 0,
     queryFn: async () => {
@@ -30,9 +43,19 @@ export function PilotOperations() {
     },
   });
   return <Screen back>
-    <Heading title="파일럿 운영" />
-    {level.isPending ? <Busy /> : level.error ? <ErrorText error={level.error} retry={() => void level.refetch()} />
-      : level.data ? <OperatorTools uid={uid} /> : <OperatorMfa authenticated={level.refetch} />}
+    <Heading title="운영자 인증 및 도구" />
+    {self.isPending || level.isPending ? <Busy /> :
+      self.error || level.error ? <ErrorText error={self.error ?? level.error}
+        retry={() => void Promise.all([self.refetch(), level.refetch()])} /> :
+        !level.data ? <OperatorMfa authenticated={level.refetch} /> : <>
+          {(self.data?.admin || self.data?.contentOperator) && <>
+            <NavRow href="/content-admin" title="콘텐츠 운영" icon="settings" />
+            <NavRow href="/market-admin" title="동네 수요와 운영 대기열" icon="settings" />
+          </>}
+          {self.data?.supplierOperator && !self.data.admin &&
+            <NavRow href="/experience-operations" title="프로그램 운영" icon="settings" />}
+          {self.data?.admin && <OperatorTools uid={uid} />}
+        </>}
   </Screen>;
 }
 
@@ -78,6 +101,14 @@ function OperatorTools({ uid }: { uid: string | null }) {
   const base = [uid, 'pilot_operations'];
   const status = useQuery({ queryKey: [...base, 'status'], gcTime: 0,
     queryFn: () => rpcOutput('pilot_operations', 'status', {}, overview) });
+  const health = useQuery({
+    queryKey: [...base, 'health'], gcTime: 0,
+    queryFn: async () => {
+      const { data, error } = await supabase.rpc('pilot_health', { action: 'status' });
+      if (error) throw new Error('운영 상태를 확인할 수 없어요.');
+      return healthResult.parse(data);
+    },
+  });
   const participant = useQuery({ queryKey: [...base, 'participant', searched], enabled: Boolean(searched), gcTime: 0,
     queryFn: () => rpcOutput('pilot_operations', 'participant', { uid: searched }, individual) });
   const change = useMutation({
@@ -124,6 +155,20 @@ function OperatorTools({ uid }: { uid: string | null }) {
             change.mutate({ action: 'phone_change', uid: searched, enabled: !participant.data.phoneChange }))} /> : null}
       </>}
       <ErrorText error={participant.error} />
+    </Card>
+    <Card>
+      <T type="h3">운영 상태</T>
+      {health.data && <>
+        <T>DB 연결 정상 · 정책 {health.data.policyConfigured ? '설정됨' : '확인 필요'}</T>
+        <T>결제 검토 {health.data.finance.paymentReview}건 · 재확인 지연 {health.data.finance.paymentRecheckDue}건</T>
+        <T>반환 실패 {health.data.finance.refundFailed}건 · 반환 지연 {health.data.finance.refundDelayed}건</T>
+        <T>사진 정리 대기 {health.data.photoCleanupPending}건</T>
+        {Object.entries({ ...health.data.cron, ...health.data.workers }).map(([job, entry]) =>
+          <T key={job} type="small">{maintenanceNames[job] ?? job} · {entry.healthy ? '정상' : '확인 필요'}
+            {entry.succeededAt ? ' · ' + new Date(entry.succeededAt).toLocaleString('ko-KR', { timeZone: 'Asia/Seoul' }) : ''}</T>)}
+      </>}
+      <Button label="운영 상태 새로고침" variant="secondary" busy={health.isFetching} onPress={() => void health.refetch()} />
+      <ErrorText error={health.error} />
     </Card>
     <FaceReview uid={uid} />
     <ManualEmail uid={uid} />

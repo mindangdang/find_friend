@@ -1,3 +1,4 @@
+import { observePilotRequest } from '../_shared/pilot-monitoring.ts';
 import { createRemoteJWKSet, jwtVerify } from 'npm:jose@6.2.3';
 import { serviceClient } from '../_shared/http.ts';
 import { appleEvent } from './claims.ts';
@@ -5,7 +6,7 @@ import { appleEvent } from './claims.ts';
 const issuer = 'https://appleid.apple.com';
 const keys = createRemoteJWKSet(new URL(issuer + '/auth/keys'));
 
-Deno.serve(async (request) => {
+Deno.serve(observePilotRequest('pilot-apple-events', async (request) => {
   const reply = (status: number) => new Response(null, { status, headers: { 'Cache-Control': 'no-store' } });
   if (request.method !== 'POST') return reply(405);
   const audience = Deno.env.get('APPLE_NOTIFICATION_AUDIENCE');
@@ -37,4 +38,4 @@ Deno.serve(async (request) => {
     const { error } = await serviceClient().rpc('pilot_apple_event', command);
     return reply(error ? 503 : 204);
   } catch { return reply(503); }
-});
+}));
