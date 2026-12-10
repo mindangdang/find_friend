@@ -1,5 +1,4 @@
-import type { IconName } from '@/components/ui';
-import { readActivityPlan } from '@/features/experience-programs/availability';
+import { matchesActivitySlot, readActivityPlan, type ActivitySlot } from '@/features/experience-programs/availability';
 import type { Program } from '@/features/experience-programs/contract';
 import { activitySearchKey, type IntentCatalog } from '@/features/meeting-intents/contract';
 
@@ -10,7 +9,7 @@ export const situations = [
   { label: '퇴근 후 운동', q: '퇴근 후 운동', icon: 'activity' },
   { label: '카페에서 공부', q: '카공', icon: 'book-open' },
   { label: '공강에 무료 활동', q: '공강에 무료 활동', icon: 'compass' },
-] satisfies { label: string; q: string; icon: IconName }[];
+] as const;
 
 export type When = 'any' | 'today' | 'evening' | 'weekend' | 'todayEvening';
 const localTime = new Intl.DateTimeFormat('en-CA', {
@@ -45,10 +44,15 @@ const activityInterests: Record<string, string> = {
 };
 
 export function rankLocalPrograms(programs: Program[], region: string, interests: string[] = [], now = Date.now()) {
-  const matchesInterest = (program: Program) => Number(interests.includes(activityInterests[program.activity]));
-  return programs.filter((program) => program.available && Date.parse(program.nextStartsAt ?? program.startsAt ?? '') >= now)
-    .sort((a, b) => Number(b.region === region) - Number(a.region === region) || matchesInterest(b) - matchesInterest(a) ||
-      Date.parse(a.nextStartsAt ?? a.startsAt ?? '') - Date.parse(b.nextStartsAt ?? b.startsAt ?? ''));
+  const ranked = programs.flatMap((program) => {
+    if (!program.available) return [];
+    const startsAt = Date.parse(program.nextStartsAt ?? program.startsAt ?? '');
+    if (!(startsAt >= now)) return [];
+    return [{ program, startsAt, local: Number(program.region === region),
+      interest: Number(interests.includes(activityInterests[program.activity])) }];
+  });
+  ranked.sort((a, b) => b.local - a.local || b.interest - a.interest || a.startsAt - b.startsAt);
+  return ranked.map(({ program }) => program);
 }
 
 export function searchIntent(input: string, catalog?: IntentCatalog) {
@@ -66,6 +70,19 @@ export function searchIntent(input: string, catalog?: IntentCatalog) {
     }) || activity.tags.some((tag) => activitySearchKey(tag) === key)
   )) ?? [];
   return { ...plan, when, peerAge, key, topic, activityIds: new Set(activities.map((activity) => activity.id)) };
+}
+
+export function matchingActivityPrograms(eligible: Program[], facts: ReadonlyMap<string, { upcoming: string[] }>,
+  intent: Pick<ReturnType<typeof searchIntent>, 'activityIds' | 'key'>,
+  { when, slot, short, region }: { when: When; slot: ActivitySlot; short: boolean; region: string }) {
+  const matching = eligible.filter((program) =>
+    (intent.activityIds.has(program.activity) || !intent.key ||
+      [program.title, program.partnerName ?? ''].some((value) => activitySearchKey(value).includes(intent.key)))
+    && [program.nextStartsAt ?? program.startsAt, ...(short ? [] : facts.get(program.id)?.upcoming ?? [])]
+      .some((date) => matchesTime(date, when) && matchesActivitySlot(date, slot)));
+  const openFirst = rankLocalPrograms(matching, region);
+  const ranked = new Set(openFirst);
+  return [...openFirst, ...matching.filter((program) => !ranked.has(program))];
 }
 
 type ActivitySignals = { upcoming: string[]; repeat: number; peerMatch?: boolean; commonMatch?: boolean;

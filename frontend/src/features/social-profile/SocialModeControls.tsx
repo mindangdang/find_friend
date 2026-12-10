@@ -1,7 +1,7 @@
 import { Pressable, StyleSheet, View } from 'react-native';
 import { feedback } from '@/design/theme';
 import type { SocialMode } from '@/lib/types';
-import { Icon, T, useColors } from './ui';
+import { Icon, T, useColors } from '@/components/ui';
 
 const modes = [
   { id: 'E', title: '먼저 다가가고 싶어요.', subtitle: '친구를 초대해서 그룹을 만들어요.' },

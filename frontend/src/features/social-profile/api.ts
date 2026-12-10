@@ -4,11 +4,8 @@ import { idSchema } from '@/infrastructure/supabase/contracts';
 import { rpcOutput } from '@/infrastructure/supabase/rpc';
 import { useApp } from '@/lib/api';
 
-export const trustSchema = z.object({
-  identity: z.boolean(), face: z.boolean(), meetings: z.int().nonnegative(), repeats: z.int().nonnegative(),
-  recent: z.boolean(), rate: z.int().min(0).max(100).nullable(),
-});
-export type Trust = z.infer<typeof trustSchema>;
+import { trustSchema } from './contract';
+
 const fieldSchema = z.object({ key: z.string(), value: z.string() });
 const ownSchema = z.object({ lifestyle: z.array(fieldSchema.extend({ public: z.boolean() })), trust: trustSchema });
 const profileSchema = z.object({ lifestyle: z.array(fieldSchema.extend({ common: z.boolean() })), trust: trustSchema });

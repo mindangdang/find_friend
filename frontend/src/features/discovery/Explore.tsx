@@ -3,7 +3,7 @@ import { useCallback, useState } from 'react';
 import { FlatList, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Avatar } from '@/components/photos';
-import { PersonCard } from '@/components/person-card';
+import { PersonCard } from '@/features/discovery/MapPersonCard';
 import { Button, Choice, Empty, ErrorText, Heading, Icon, IconButton, NavRow, Row, Screen, Skeleton, T, useColors } from '@/components/ui';
 import { useActivity, useExperienceFlags } from '@/features/activities/api';
 import { feedback } from '@/design/theme';

@@ -24,7 +24,7 @@ npm run test:db
 npm run test:e2e
 ```
 
-각 명령은 홈 디렉터리 아래 별도의 임시 Supabase를 띄웁니다. 같은 명령 안에서 기능 검사 사이에 마이그레이션과 seed를 다시 적용하고, 검사 종료 시 임시 스택을 폐기합니다. DB는 61631~61633, 브라우저용 DB는 61641~61643을 사용합니다. 브라우저용 Expo는 18081에서 한 번 실행됩니다. 테스트는 작업 트리의 Git 추적 Supabase 파일, 무시 목록에 없는 새 SQL 마이그레이션과 모의 계정을 사용합니다. 새 Edge Function 파일을 검사하려면 Git 인덱스에 추가합니다. 한 로컬 환경에서 같은 포트를 쓰는 명령은 순서대로 실행합니다.
+각 명령은 홈 디렉터리 아래 별도의 임시 Supabase를 띄웁니다. 같은 명령 안에서 기능 검사 사이에 마이그레이션과 seed를 다시 적용하고, 검사 종료 시 임시 스택을 폐기합니다. DB는 61631~61633, 브라우저용 DB는 61641~61643, 업그레이드는 61651~61653을 사용합니다. 브라우저용 Expo는 18081에서 한 번 실행됩니다. Supabase 설정은 Git 추적 파일과 무시 목록에 없는 새 SQL 마이그레이션·Fixture를 복사합니다. 새 Edge Function 파일을 검사하려면 Git 인덱스에 추가합니다. 한 로컬 환경에서 같은 포트를 쓰는 명령은 순서대로 실행합니다.
 
 검사명을 생략하면 전체를 실행합니다. `--list`로 목록을 보거나 여러 이름을 지정할 수 있습니다.
 
@@ -171,8 +171,19 @@ npm run test:benchmark -- people-search --density
 
 | 할 일 | 명령 | 통과 확인 |
 | --- | --- | --- |
-| V10·V11에서 현재 DB로 올리기 | `node scripts/test-suites.mjs upgrade` | 별도 스택에서 신규 SQL이 한 번만 적용되고, 기존 채팅·신청·결제·참석 및 V11 대기·일정·포인트 값이 일치합니다. |
+| V10·V11·V11.1에서 현재 DB로 올리기 | `node scripts/test-suites.mjs upgrade` | 별도 스택에서 신규 SQL이 한 번만 적용되고, 기존 채팅·신청·결제·참석·대기·일정·포인트와 V11.1 교류 안내 값이 일치합니다. |
 | 그룹·포인트·교류 안내 검사 | `npm run test:db -- friend-groups social-groups program-enrollment` | 양방향 조건, 비회원 접근, 중복 지출, 신고 조정, 일정 투표·철회·상호 참석, 운영자 격리의 각 묶음이 `PASS`로 끝납니다. |
 | 그룹 흐름과 브라우저 촬영 | `DONGNE_E2E_SCREENSHOTS=1 npm run test:e2e -- friend-groups` | 두 계정이 소개, 첫 대화, 짧은 답장 보상과 반복 보상 제한, 제안, 투표, 수동 확정, 철회를 확인합니다. 캡처는 `screenshots/local/friend-groups/`에 생성됩니다. 기존 흐름까지 함께 확인할 때는 `npm run test:e2e`로 11개 스위트의 `PASS`를 봅니다. |
 | 동일 입력의 매칭 비교 | `DONGNE_MATCH_BASE_REF=1bb6abc npm run test:benchmark -- friend-groups` | 10·30·100·500·1,000명과 거리·시간 제약이 강한 30명 풀을 비교합니다. `violations`, `blockedPairs`는 각각 0이어야 합니다. |
 | 실제 AI 검증 | 한 터미널에서 `npm run demo -- --ai`를 실행한 뒤 다른 터미널에서 `npm run test:ai:live`와 `DONGNE_E2E_URL=http://localhost:8185 DONGNE_E2E_AI_API_URL=http://127.0.0.1:8186 npm run test:e2e:ai` 실행 | 연결·권한·한국어 스트리밍, 중지, 문맥, 동시 요청 제한, 모델 재시작 후 복구와 계정 격리가 통과합니다. |
+
+## V11.2 구조와 성능
+
+| 할 일 | 명령 | 결과 확인 |
+| --- | --- | --- |
+| 가져오기 경계 검사 | `npm run test:structure` | 검사 파일 수와 기능 간 런타임 참조 수를 출력합니다. 실패하면 관련 파일 두 개 또는 순환 경로를 표시합니다. |
+| 채팅 초안과 계정 전환 확인 | `npm run test:e2e -- friend-groups home-navigation joint-enrollment` | 그룹 설정에서 돌아와 같은 초안을 보내고 보낸 뒤 입력칸이 비는지 확인합니다. 화면 이동·가입·계정 전환은 별도 흐름에서 확인합니다. |
+| 프로그램 검색 순서와 비용 비교 | `node scripts/benchmark-discovery.mjs 4293b75` | 동일 결과를 검증하고 프로그램 100·1,000·10,000개의 p50·p95를 ms로 출력합니다. |
+| DB 업그레이드와 실행 계획 확인 | `node scripts/test-suites.mjs upgrade --plans` | 버전별 `PASS` 뒤 데이터 보존 표 수를 확인합니다. V11.1 적용 전후의 대기열·포인트·채팅·등록·참석은 `Buffers`, 스캔 방식, 실행 시간을 확인합니다. |
+
+검사는 격리 DB나 합성 입력을 사용합니다. 결과와 측정 조건은 [V11.2 보고서](V11.2_REPORT.md#f-정량적-성능-비교)에 정리했습니다.

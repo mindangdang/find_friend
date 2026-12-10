@@ -6,10 +6,11 @@ import { dateLabel } from '@/lib/format';
 import { useApp } from '@/lib/api';
 import { usePeerStory } from '@/features/social-stories/api';
 import { StoryPreview } from '@/features/social-stories/StoryPreview';
-import { type Trust, useOwnSocialProfile, useSocialProfile, useWishlist } from './api';
+import type { Trust } from './contract';
+import { useOwnSocialProfile, useSocialProfile, useWishlist } from './api';
 import { lifestyleFields, lifestyleLabel } from './lifestyle';
 
-export function TrustCard({ trust }: { trust: Trust }) {
+function TrustCard({ trust }: { trust: Trust }) {
   const [expanded, setExpanded] = useState(false);
   const colors = useColors();
   return <Card>

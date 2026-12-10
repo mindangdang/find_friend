@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { frequencyLabels, publicIntent, searchSchema } from '@/features/meeting-intents/contract';
-import { trustSchema } from '@/features/social-profile/api';
+import { trustSchema } from '@/features/social-profile/contract';
 import { idSchema, timeSchema } from '@/infrastructure/supabase/contracts';
 import { personCard } from '@/lib/app-contract';
 

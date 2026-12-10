@@ -92,17 +92,17 @@ function setDemoTime(stack, choice) {
 
 function seed(stack) {
   const runFixture = (filename) => {
-    const fixture = readFileSync(new URL('../infrastructure/supabase/' + filename, import.meta.url), 'utf8');
+    const fixture = readFileSync(new URL('../infrastructure/supabase/fixtures/demo/' + filename, import.meta.url), 'utf8');
     query(stack, "begin; set local dongne.demo_stack_id='" + stack.identity.id + "'; " + fixture + ' commit;');
   };
   if (!marker(stack)) {
-    runFixture('demo.sql');
+    runFixture('base.sql');
     console.log('가상 사용자와 활동 데이터를 준비했습니다.');
   }
   if (checksum(stack) !== stack.identity.id) throw new Error('데모 데이터의 스택 식별자가 일치하지 않습니다.');
-  runFixture('demo-activity-connections.sql');
-  runFixture('demo-community-quality.sql');
-  runFixture('demo-friend-groups.sql');
+  runFixture('activity-connections.sql');
+  runFixture('community-quality.sql');
+  runFixture('friend-groups.sql');
 }
 
 async function main() {

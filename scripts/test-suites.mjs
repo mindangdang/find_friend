@@ -45,9 +45,9 @@ async function command(executable, args, options = {}) {
 function stackFiles() {
   const options = { cwd: projectRoot, encoding: 'utf8' };
   const tracked = execFileSync('git', ['ls-files', '-z', '--', 'infrastructure/supabase'], options);
-  const newMigrations = execFileSync('git', ['ls-files', '-z', '--other', '--exclude-standard',
-    '--', 'infrastructure/supabase/migrations/*.sql'], options);
-  return (tracked + newMigrations).split('\0').filter((file) =>
+  const newFixturesAndMigrations = execFileSync('git', ['ls-files', '-z', '--other', '--exclude-standard',
+    '--', 'infrastructure/supabase/migrations/*.sql', 'infrastructure/supabase/fixtures/'], options);
+  return (tracked + newFixturesAndMigrations).split('\0').filter((file) =>
     /^infrastructure\/supabase\/(?:config\.toml$|seed\.sql$|supabase\.lock$|(?:fixtures|functions|migrations)\/)/.test(file)
     && !file.split('/').some((part) => part.startsWith('.env')));
 }
@@ -79,7 +79,7 @@ function prepareStack(root, ports, version = '999999999999') {
   writeFileSync(config, contents);
 }
 
-async function verifyUpgrade(label, version) {
+async function verifyUpgrade(label, version, explain) {
   const ports = ['61651', '61652', '61653'];
   const [apiPort, dbPort] = ports;
   const root = mkdtempSync(join(homedir(), '.find-friend-upgrade-'));
@@ -96,22 +96,28 @@ async function verifyUpgrade(label, version) {
       input, encoding: 'utf8', env: { ...env, PGHOST: url.hostname, PGPORT: url.port,
         PGUSER: decodeURIComponent(url.username), PGPASSWORD: decodeURIComponent(url.password), PGDATABASE: url.pathname.slice(1) },
     }).trim();
-    const friendGroups = label === 'v11';
+    const friendGroups = label !== 'v10';
+    const exchange = label === 'v11.1';
     const fixture = readFileSync(join(projectRoot, integration, 'friend-group-upgrade.sql'), 'utf8');
-    psql(fixture.split('-- V11 fixture follows.')[0] + (friendGroups ? fixture.split('-- V11 fixture follows.')[1] : ''));
+    const [baseFixtures, groupFixtures, exchangeFixtures] = fixture.split(/^-- V11(?:\.1)? fixture follows\.$/m);
+    psql(baseFixtures + (friendGroups ? groupFixtures : '') + (exchange ? exchangeFixtures : ''));
     const tables = ['public.profiles', 'public.groups', 'public.group_members', 'public.messages',
       'app_private.experience_members', 'app_private.experience_finance', 'app_private.experience_attendance'];
     if (friendGroups) tables.push('app_private.friend_group_queue', 'app_private.friend_group_activities',
       'app_private.friend_group_ballots', 'app_private.friend_points');
+    if (exchange) tables.push('app_private.program_exchange_plans');
     const snapshot = () => tables.map((table) => psql(`select count(*)||':'||md5(string_agg(row,row order by row)) from
       (select (to_jsonb(t)-array['interests','cost_note','quorum_notified','absent','peers','moderation_report','adjustment_note'])::text row from ${table} t) s;`));
     const before = snapshot();
     assert.ok(before.every(Boolean), 'Historical tables must contain fixture data');
+    const plans = explain && readFileSync(join(projectRoot, integration, 'friend-group-plans.sql'), 'utf8');
+    if (plans) console.log('V11.1 execution plans\n' + psql(plans));
     const pending = stackFiles().filter((file) => versionOf(file) > version);
     copyStackFiles(root, (file) => pending.includes(file));
     assert.equal(applyLocalMigrations({ workdir }), pending.length);
     assert.equal(applyLocalMigrations({ workdir }), 0);
     assert.deepEqual(snapshot(), before);
+    if (plans) console.log('Current execution plans\n' + psql(plans));
     process.stdout.write(`PASS ${label.toUpperCase()} → current, ${pending.length} migrations, ${tables.length} preserved tables, no second application\n`);
   } finally {
     if (installed) await supabase(workdir, ['stack', 'destroy', '--yes']);
@@ -208,7 +214,11 @@ async function run(kind, names, extra) {
 async function main() {
   const [kind, ...selection] = process.argv.slice(2);
   if (kind === 'upgrade') {
-    for (const [label, version] of [['v10', '202612090078'], ['v11', '202612090081']]) await verifyUpgrade(label, version);
+    const explain = selection[0] === '--plans';
+    if (selection.length && (!explain || selection.length !== 1)) throw new Error('Use upgrade or upgrade --plans.');
+    for (const [label, version] of [['v10', '202612090078'], ['v11', '202612090081'], ['v11.1', '202612090086']]) {
+      await verifyUpgrade(label, version, explain && label === 'v11.1');
+    }
     return;
   }
   if (!Object.hasOwn(configurations, kind)) throw new Error('Choose database, e2e, benchmark, or upgrade.');

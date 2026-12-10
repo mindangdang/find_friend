@@ -3,13 +3,11 @@ import type { Story } from '@/features/social-stories/contract';
 import type { IntentCard } from '@/features/meeting-intents/api';
 
 import type { z } from 'zod';
-import type { candidateSchema, participantSchema, meetingSchema, meetingStatusSchema, depositStatusSchema } from '@/features/meetings/contract';
+import type { candidateSchema, participantSchema, meetingSchema, depositStatusSchema } from '@/features/meetings/contract';
 
 export type SocialMode = 'E' | 'I';
 export type Status = 'FORMING' | 'ACTIVE' | 'MEETING_SCHEDULED' | 'VERIFIED' | 'EXPIRED' | 'DISBANDED';
-export type MeetingStatus = z.infer<typeof meetingStatusSchema>;
 export type DepositStatus = z.infer<typeof depositStatusSchema>;
-export type Interest = { id: string; label: string };
 
 export type Person = { id: string; nickname: string; age: number; region: string; photo: string; bio: string; verified: boolean; minutes: number | null; interests: string[]; commonInterests: string[]; commonActivities?: string[]; intent?: IntentCard | null; intents?: PublicIntent[]; story?: Story | null };
 export type Profile = Person & { inviteEligible: boolean };

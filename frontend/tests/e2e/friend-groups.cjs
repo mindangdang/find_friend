@@ -57,6 +57,9 @@ async function runFriendGroups({ browser, button, heading, visible, open, login,
   await visible(composer);
   await button(first, '주말 일정 묻기').click();
   assert.equal(await composer.inputValue(), '이번 주말에 시간 괜찮은 분 있나요?');
+  await button(first, '그룹 설정').click();
+  await button(first, '채팅 보기').click();
+  assert.equal(await composer.inputValue(), '이번 주말에 시간 괜찮은 분 있나요?');
   await button(first, '보내기').click();
   await first.waitForFunction(() => document.querySelector('[aria-label="그룹 메시지"]')?.value === '');
   await visible(first.getByText('이번 주말에 시간 괜찮은 분 있나요?', { exact: true }));

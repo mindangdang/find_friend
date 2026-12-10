@@ -1,8 +1,8 @@
 import { expect, test } from '@jest/globals';
 import { clusterFaces, filterPeople, hasMapCoverage, markersFor, placeIntentBubbles } from '@/features/discovery/model';
-import { searchIntent } from '@/features/discovery/search';
+import { matchingActivityPrograms, rankLocalPrograms, searchIntent } from '@/features/discovery/search';
 import { matchesActivityRegion, matchesActivitySlot, matchesFrequency, matchesShortSession, readBudget } from '@/features/experience-programs/availability';
-import { programCard } from '@/features/experience-programs/contract';
+import { programCard, type Program } from '@/features/experience-programs/contract';
 import type { Person } from '@/lib/types';
 
 function person(id: string, region: string, minutes: number): Person {
@@ -100,4 +100,24 @@ test('공개 생활권과 검증된 회차 정보만 조건 탐색에 사용한�
   expect(matchesFrequency(previous, 'ONCE')).toBe(false);
   expect(matchesFrequency({ ...previous, sessionCount: 1 }, 'ONCE')).toBe(true);
   expect(matchesFrequency({ ...previous, sessionCount: 2 }, 'RECURRING')).toBe(true);
+});
+
+
+test('활동 순위는 동점 순서를 보존하고 전체 검색에서 지난 활동을 뒤에 둔다', () => {
+  const now = Date.parse('2026-12-07T06:00:00Z');
+  const program = programCard.parse({ id: '10000000-0000-4000-8000-000000000001', title: '산책', activity: 'walk', kind: 'TRIAL',
+    status: 'RECRUITING', format: 'DROP_IN', admission: 'IMMEDIATE', partnerName: null, partnerId: null, region: '마포구',
+    price: 0, fixture: false, opensAt: '2026-12-06T00:00:00Z', closesAt: '2026-12-07T05:00:00Z',
+    startsAt: new Date(now).toISOString(), available: true });
+  const tied = { ...program, title: '두 번째 산책' };
+  const otherDistrict = { ...program, region: '용산구' };
+  const noInterest = { ...program, activity: 'exhibition' };
+  const past = { ...program, nextStartsAt: new Date(now - 1).toISOString() };
+  const invalid = { ...program, nextStartsAt: 'invalid' };
+  const unavailable = { ...program, available: false };
+  const rows: Program[] = [otherDistrict, past, invalid, unavailable, noInterest, program, tied];
+  expect(rankLocalPrograms(rows, '마포구', ['walk'], now)).toEqual([program, tied, noInterest, otherDistrict]);
+  const future = { ...program, startsAt: '2099-01-01T00:00:00Z' };
+  expect(matchingActivityPrograms([past, program, future, unavailable], new Map(), { key: '', activityIds: new Set() },
+    { when: 'any', slot: 'ANY', short: false, region: '마포구' })).toEqual([future, past, program, unavailable]);
 });

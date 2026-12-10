@@ -1,11 +1,10 @@
-import AsyncStorage from '@react-native-async-storage/async-storage';
-import { router, useLocalSearchParams } from 'expo-router';
-import { useEffect, useState } from 'react';
-import { Keyboard, StyleSheet, TextInput, View } from 'react-native';
-import { Button, Choice, Empty, ErrorText, Icon, IconButton, NavRow, Row, Screen, Skeleton, T, useColors } from '@/components/ui';
+import { useLocalSearchParams } from 'expo-router';
+import { useState } from 'react';
+import { StyleSheet, View } from 'react-native';
+import { Button, Choice, Empty, ErrorText, NavRow, Row, Screen, Skeleton, T } from '@/components/ui';
 import { useActivityFacts } from '@/features/activity-connections/api';
 import { useProgramCatalog } from '@/features/experience-programs/api';
-import { budgetLabel, frequencyLabels, matchesActivityRegion, matchesActivitySlot, matchesFrequency, matchesShortSession,
+import { budgetLabel, frequencyLabels, matchesActivityRegion, matchesFrequency, matchesShortSession,
   slotLabels, type ActivityFrequency, type ActivitySlot } from '@/features/experience-programs/availability';
 import { experienceHref } from '@/features/experience-programs/contract';
 import { ActivityList } from '@/features/experience-programs/ActivityList';
@@ -16,8 +15,9 @@ import { peopleHref, usePeople } from '@/features/people-discovery/api';
 import { PersonCard } from '@/features/people-discovery/People';
 import { useRecruitmentList } from '@/features/recruitment/api';
 import { useApp, useData } from '@/lib/api';
-import { observeDiscoverySearch } from '@/lib/product-observation';
-import { matchesTime, rankLocalPrograms, searchIntent, situations, type When } from './search';
+import { matchingActivityPrograms, searchIntent, situations, type When } from './search';
+import { SearchBar } from './SearchBar';
+import { useSearchInput } from './useSearchInput';
 
 import { budgetValue, PlanningFilters } from './PlanningFilters';
 
@@ -35,10 +35,7 @@ export default function DiscoverSearch() {
 
 function SearchResults({ initial, initialBudget, uid }: { initial: string; initialBudget?: string; uid: string }) {
   const self = useData('self');
-  const colors = useColors();
-  const historyKey = 'discovery-recent:' + uid;
-  const [draft, setDraft] = useState(initial);
-  const [query, setQuery] = useState(initial);
+  const { draft, setDraft, query, recent, clearRecent, clearDraft, submit } = useSearchInput(uid, initial, initialBudget);
   const [filtersOpen, setFiltersOpen] = useState(false);
   const [area, setArea] = useState('');
   const [budgetInput, setBudgetInput] = useState(initialBudget);
@@ -47,42 +44,8 @@ function SearchResults({ initial, initialBudget, uid }: { initial: string; initi
   const [shortChoice, setShort] = useState<boolean>();
   const [chosenTime, setChosenTime] = useState<When>();
   const [section, setSection] = useState<Section>('all');
-  const [recent, setRecent] = useState<string[]>([]);
   const searched = Boolean(query || area.trim() || budgetValue(budgetInput ?? '') !== undefined || chosenTime && chosenTime !== 'any'
     || slotChoice && slotChoice !== 'ANY' || frequency !== 'ANY' || shortChoice);
-  useEffect(() => {
-    if (uid && (initial || initialBudget !== undefined)) observeDiscoverySearch();
-  }, [uid, initial, initialBudget]);
-  useEffect(() => {
-    if (!uid) return;
-    let current = true;
-    void AsyncStorage.getItem(historyKey).then((raw) => {
-      const values: unknown = JSON.parse(raw ?? '[]');
-      if (current && Array.isArray(values)) setRecent(values.filter((item) => typeof item === 'string').slice(0, 5));
-    }).catch(() => undefined);
-    return () => { current = false; };
-  }, [historyKey, uid]);
-
-  useEffect(() => {
-    if (draft.trim() === query) return;
-    const timer = setTimeout(() => {
-      setQuery(draft.trim());
-    }, draft.trim() ? 300 : 0);
-    return () => clearTimeout(timer);
-  }, [draft, query]);
-
-  function submit(next: string) {
-    const value = next.trim();
-    setDraft(value);
-    setQuery(value);
-    Keyboard.dismiss();
-    if (!uid || !value) return;
-    observeDiscoverySearch();
-    const values = [value, ...recent.filter((item) => item !== value)].slice(0, 5);
-    setRecent(values);
-    void AsyncStorage.setItem(historyKey, JSON.stringify(values)).catch(() => undefined);
-  }
-
   const active = self.data?.active === true;
   const taxonomy = useIntentCatalog(active ? uid : undefined);
   const intent = searchIntent(query, taxonomy.data);
@@ -106,12 +69,7 @@ function SearchResults({ initial, initialBudget, uid }: { initial: string; initi
   const facts = useActivityFacts(eligible.map(({ id }) => id));
   const byId = new Map(facts.data?.map((item) => [item.id, item]));
   const matches = (values: string[]) => !intent.key || values.some((value) => activitySearchKey(value).includes(intent.key));
-  const matchingPrograms = eligible.filter((program) =>
-    (intent.activityIds.has(program.activity) || matches([program.title, program.partnerName ?? '']))
-    && [program.nextStartsAt ?? program.startsAt, ...(short ? [] : byId.get(program.id)?.upcoming ?? [])]
-      .some((date) => matchesTime(date, when) && matchesActivitySlot(date, slot)));
-  const openFirst = rankLocalPrograms(matchingPrograms, self.data?.region ?? '');
-  const ordered = [...openFirst, ...matchingPrograms.filter((program) => !openFirst.includes(program))];
+  const ordered = matchingActivityPrograms(eligible, byId, intent, { when, slot, short, region: self.data?.region ?? '' });
   const activities = ordered.filter((program) => program.format === 'DROP_IN');
   const programs = ordered.filter((program) => program.format !== 'DROP_IN');
   const facilities = [...new Map(ordered.filter((event) => event.partnerKind === 'FACILITY' && event.partnerId)
@@ -126,26 +84,13 @@ function SearchResults({ initial, initialBudget, uid }: { initial: string; initi
   const noMatches = searched && !pending && !errors && !(all ? Object.values(total).some(Boolean) : total[section]);
 
   return <Screen header={false} tabbed={false} pageWidth={860}>
-    <Row style={styles.searchBar}>
-      <IconButton name="arrow-left" label="뒤로 가기" onPress={() => router.canGoBack() ? router.back() : router.replace(active ? '/' : '/experiences')} />
-      <View style={[styles.inputFrame, { backgroundColor: colors.surface, borderColor: colors.borderStrong }]}>
-        <Icon name="search" size={17} color={colors.textSecondary} />
-        <TextInput accessibilityLabel="무엇을 찾고 있나요?" placeholder="활동, 모임, 사람 검색"
-          value={draft} maxLength={120} autoFocus={!initial && initialBudget === undefined} autoCorrect={false} returnKeyType="search"
-          placeholderTextColor={colors.textMuted} style={[styles.input, { color: colors.textPrimary }]}
-          onChangeText={setDraft} onSubmitEditing={() => submit(draft)} />
-        {draft.length > 0 && <IconButton name="x" label="검색어 지우기" onPress={() => { setDraft(''); setQuery(''); }} />}
-      </View>
-      {Boolean(draft.trim()) && <IconButton name="arrow-right" label="검색" onPress={() => submit(draft)} />}
-    </Row>
+    <SearchBar draft={draft} setDraft={setDraft} submit={submit} clear={clearDraft}
+      active={active} autoFocus={!initial && initialBudget === undefined} />
     {!searched && <>
       {recent.length > 0 && <View style={styles.section}>
         <Row style={styles.between}>
           <T type="h3" accessibilityRole="header">최근 검색</T>
-          <Button label="최근 검색 지우기" variant="ghost" compact onPress={() => {
-            setRecent([]);
-            void AsyncStorage.removeItem(historyKey).catch(() => undefined);
-          }} />
+          <Button label="최근 검색 지우기" variant="ghost" compact onPress={clearRecent} />
         </Row>
         <Row style={wrap}>{recent.map((entry) => <Choice compact key={entry} label={entry} active={false} onPress={() => submit(entry)} />)}</Row>
       </View>}
@@ -222,10 +167,6 @@ function SearchResults({ initial, initialBudget, uid }: { initial: string; initi
 }
 
 const styles = StyleSheet.create({
-  searchBar: { alignItems: 'center', gap: 5 },
-  inputFrame: { flex: 1, minWidth: 0, minHeight: 48, borderWidth: 1, borderRadius: 14, paddingLeft: 11,
-    flexDirection: 'row', alignItems: 'center', gap: 8 },
-  input: { flex: 1, minWidth: 0, minHeight: 46, paddingVertical: 8, paddingRight: 6, fontSize: 16 },
   section: { gap: 9 },
   between: { justifyContent: 'space-between', flexWrap: 'wrap' },
 });

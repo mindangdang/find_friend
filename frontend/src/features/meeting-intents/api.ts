@@ -10,7 +10,7 @@ export const activityLabels = {
   pc: 'PC방', walk: '산책', movie: '영화', study: '스터디', popup: '전시·팝업', other: '기타 활동',
 } as const;
 
-export const intentScope = z.enum(['new', 'met', 'all']);
+const intentScope = z.enum(['new', 'met', 'all']);
 export const intentCard = z.object({
   storyId: idSchema.optional(), intensity: z.union([z.literal(1), z.literal(2), z.literal(3)]),
   activity: z.enum(['meet', 'food', 'coffee', 'fitness', 'run', 'pc', 'walk', 'movie', 'study', 'popup', 'other']), title: z.string().optional(), startsAt: timeSchema, endsAt: timeSchema,

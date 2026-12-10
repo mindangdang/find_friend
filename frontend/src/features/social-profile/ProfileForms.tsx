@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { View } from 'react-native';
-import { Avatar } from './photos';
-import { Button, Card, Choice, useColors, ErrorText, Field, Row, T } from './ui';
+import { Avatar } from '@/components/photos';
+import { Button, Card, Choice, useColors, ErrorText, Field, Row, T } from '@/components/ui';
 import { useCommand } from '@/lib/api';
 import { interests, mockMode, mockRegions } from '@/lib/config';
 import { profileSchema } from '@/lib/format';

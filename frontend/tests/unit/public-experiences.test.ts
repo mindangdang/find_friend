@@ -1,5 +1,5 @@
 import { expect, test } from '@jest/globals';
-import { marketFilters, marketPublicCatalog, marketReturnHref, marketSharePath, type MarketFilters } from '@/features/v7-market/contract';
+import { marketFilters, marketPublicCatalog, marketReturnHref, marketSharePath, type MarketFilters } from '@/features/market-experiments/contract';
 
 test('공유와 가입 복귀는 초기 탐색 조건만 전달한다', () => {
   const incoming = { market: '1', region: 'seoul-northwest', activity: 'coffee', slot: 'weekend',

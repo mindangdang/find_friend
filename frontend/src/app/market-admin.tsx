@@ -1,1 +1,1 @@
-export { default } from '@/features/v7-market/MarketAdmin';
+export { default } from '@/features/market-experiments/MarketAdmin';

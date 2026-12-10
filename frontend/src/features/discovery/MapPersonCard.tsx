@@ -1,8 +1,8 @@
 import { router } from 'expo-router';
 import { memo } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
-import { Avatar } from './photos';
-import { Badge, Button, Icon, Row, T, useColors } from './ui';
+import { Avatar } from '@/components/photos';
+import { Badge, Button, Icon, Row, T, useColors } from '@/components/ui';
 import { activityLabels } from '@/features/meeting-intents/api';
 import { reasonLabels } from '@/features/meeting-intents/contract';
 import type { Person } from '@/lib/types';

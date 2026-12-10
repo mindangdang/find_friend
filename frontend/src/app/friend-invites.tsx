@@ -1,5 +1,5 @@
 import { useLocalSearchParams } from 'expo-router';
-import { InviteCard } from '@/components/invite-card';
+import { InviteCard } from '@/features/groups/InviteCard';
 import { Empty, ErrorText, Heading, NavRow, Screen, Skeleton } from '@/components/ui';
 import { LightningRow, pendingLightning } from '@/features/lightning-meetings/LightningList';
 import { useLightningList } from '@/features/lightning-meetings/api';

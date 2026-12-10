@@ -1,1 +1,1 @@
-export { default } from '@/features/v7-market/TryTogether';
+export { default } from '@/features/market-experiments/TryTogether';

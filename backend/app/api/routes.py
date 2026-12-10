@@ -2,7 +2,7 @@ import asyncio
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, HTTPException, Request
-from pydantic import ValidationError
+from pydantic import BaseModel, ValidationError
 from starlette.requests import ClientDisconnect
 from starlette.responses import Response
 
@@ -56,17 +56,24 @@ async def read_json(request: Request, limit: int, too_long: str, format_error: s
     return body
 
 
+async def read_model[T: BaseModel](
+    model: type[T], request: Request, limit: int, too_long: str, format_error: str
+) -> T:
+    return model.model_validate_json(await read_json(request, limit, too_long, format_error))
+
+
 @protected.post("/chat")
 async def chat(request: Request) -> Response:
     try:
-        body = await read_json(
-            request, MAX_BODY_BYTES, TOO_LONG, "JSON 형식으로 챗봇 메시지를 보내 주세요."
+        conversation = await read_model(
+            ChatRequest,
+            request,
+            MAX_BODY_BYTES,
+            TOO_LONG,
+            "JSON 형식으로 챗봇 메시지를 보내 주세요.",
         )
     except ClientDisconnect:
         return Response(status_code=400)
-
-    try:
-        conversation = ChatRequest.model_validate_json(body)
     except ValidationError as exc:
         if any(
             error["type"] in ("string_too_long", "too_long")
@@ -83,10 +90,13 @@ async def interpret_intent(
 ) -> InterpretResponse | Response:
     too_long = "문장이 너무 깁니다. 500자 이내로 입력해 주세요."
     try:
-        body = await read_json(
-            request, MAX_INTENT_BODY_BYTES, too_long, "JSON 형식으로 만남 문장을 보내 주세요."
+        payload = await read_model(
+            InterpretRequest,
+            request,
+            MAX_INTENT_BODY_BYTES,
+            too_long,
+            "JSON 형식으로 만남 문장을 보내 주세요.",
         )
-        payload = InterpretRequest.model_validate_json(body)
     except ClientDisconnect:
         return Response(status_code=400)
     except ValidationError as exc:
@@ -121,10 +131,13 @@ async def interpret_participant(
     request: Request, response: Response, session: Annotated[Session, Depends(require_session)]
 ) -> RecallDraft | Response:
     try:
-        body = await read_json(
-            request, 1600, "검색 문장은 160자까지 입력해 주세요.", "검색 문장을 확인해 주세요."
+        payload = await read_model(
+            RecallRequest,
+            request,
+            1600,
+            "검색 문장은 160자까지 입력해 주세요.",
+            "검색 문장을 확인해 주세요.",
         )
-        payload = RecallRequest.model_validate_json(body)
     except ClientDisconnect:
         return Response(status_code=400)
     except ValidationError:
@@ -140,13 +153,13 @@ async def draft_program_copy(
     request: Request, response: Response, session: Annotated[Session, Depends(require_session)]
 ) -> ProgramCopyDraft | Response:
     try:
-        body = await read_json(
+        payload = await read_model(
+            ProgramCopyRequest,
             request,
             8000,
             "운영 사실을 줄마다 240자 이내로 입력해 주세요.",
             "운영 사실을 확인해 주세요.",
         )
-        payload = ProgramCopyRequest.model_validate_json(body)
     except ClientDisconnect:
         return Response(status_code=400)
     except ValidationError:

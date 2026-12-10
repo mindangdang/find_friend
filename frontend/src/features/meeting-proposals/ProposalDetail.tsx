@@ -4,7 +4,7 @@ import { Badge, Button, Card, Choice, Empty, ErrorText, Field, Heading, NavRow, 
 import { directLabel, directPurpose } from '@/features/people-discovery/api';
 import { purposeLabel } from '@/features/meeting-opportunities/Discovery';
 import { MeetingGroup } from '@/features/relationships/MeetingGroup';
-import { trackMarketEvent } from '@/features/v7-market/api';
+import { trackMarketEvent } from '@/features/market-experiments/api';
 import { idSchema } from '@/infrastructure/supabase/contracts';
 import { dateLabel, timeLabel } from '@/lib/format';
 import { captureLocation, ensureLocationAccess } from '@/lib/location';

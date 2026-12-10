@@ -13,6 +13,21 @@
 
 앱은 공개 키로 Supabase에 접속합니다. JWT와 RLS로 데이터를 제한하고, 서버 함수가 상태 변경과 결제를 처리합니다. TanStack Query는 읽기 결과를 계정별로 캐시하고 Zustand는 세션과 화면 선택을 관리합니다. 계정이 바뀌면 기존 캐시와 선택을 비웁니다.
 
+## 기능 경계
+
+라우트는 주소, 파라미터와 기능 화면을 연결합니다. 기능 화면은 같은 폴더의 상태와 데이터를 조합하고, 기능을 넘는 참조는 `api.ts`, `contract.ts` 또는 구조 검사에 등록한 화면 진입점을 사용합니다. `contract.ts`와 순수 검색·상태 규칙은 UI 및 요청 훅과 분리합니다. 공통 UI와 인프라의 참조 방향은 `npm run test:structure`에서 검사합니다.
+
+| 책임 | 대표 기능 |
+| --- | --- |
+| 계정과 신뢰 | `social-profile`, `contact-privacy`, `notifications` |
+| 친구 그룹과 지갑 | `friend-groups`의 조건·편성·소개·포인트·시간 투표, `groups`의 기존 그룹·초대·설정, `chat`의 대화 |
+| 탐색 | `discovery`, `people-discovery`, `meeting-intents`, `situations`, `maps` |
+| 약속과 모집 | `meetings`, `meeting-proposals`, `lightning-meetings`, `deposits`, `recruitment` |
+| 프로그램과 후속 교류 | `experience-programs`, `joint-experiences`, `activity-connections`, `experiences` |
+| 운영·실험 | `content-operations`, `market-experiments`, 관리자 신고 심사 라우트 |
+
+편성된 친구 그룹은 기존 그룹·구성원·채팅에 연결됩니다. 매칭 상태와 제안은 별도 기록으로 관리하고, 공개 프로그램과 친구 그룹 활동은 각각의 참여·권한 계약을 사용합니다. [폴더와 RPC 대응](V11.2_REPORT.md#b-아키텍처-변경)
+
 ## 서버 규칙
 
 | 영역 | 기준 |
@@ -40,7 +55,7 @@
 | `meeting-proposals` · `v7_proposal` | 그룹에 속하지 않는 첫 약속을 제공합니다. 조건·인원 변경은 버전을 올리고 전원 동의를 다시 받습니다. 조율 메시지는 현재 참여자와 버전에 한정합니다. |
 | `relationships` · `v7_relationship` | 함께 체크인한 계정의 재만남 의사와 실제 만남을 조회합니다. 전원이 원한 종료 약속은 기존 그룹·번개약속으로 이어집니다. |
 | `social-stories` · `social_story` | 일상·만남 의사·심심해요·활동을 게시합니다. 게시 원본의 공개 범위, 활성 기간과 사진 동의는 조회할 때 다시 검사합니다. |
-| `v7-market` · `v7_market` | 가입 전 체험, 운영 캠페인과 실험을 제공합니다. 공개 집계와 서비스용 분석은 최소 표본 기준을 적용합니다. |
+| `market-experiments` · `v7_market` | 가입 전 체험, 운영 캠페인과 실험을 제공합니다. 공개 집계와 서비스용 분석은 최소 표본 기준을 적용합니다. |
 
 041~046는 기존 그룹·약속·금융 원장을 유지하면서 V7 비공개 테이블과 RPC를 추가합니다. V7 무료와 모의 보증금은 별도 서버 정책을 사용합니다. 세부 테이블·전이와 권한은 [V7 도메인 모델](V7_DOMAIN_MODEL.md)에서 확인합니다.
 

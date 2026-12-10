@@ -9,7 +9,7 @@ import { ProposalRow } from '@/features/meeting-proposals/ProposalRow';
 import { ProposalTerms } from '@/features/meeting-proposals/ProposalTerms';
 import { openGroupSearch } from '@/features/recruitment/navigation';
 import { usePeerStory } from '@/features/social-stories/api';
-import { trackMarketEvent } from '@/features/v7-market/api';
+import { trackMarketEvent } from '@/features/market-experiments/api';
 import { idSchema } from '@/infrastructure/supabase/contracts';
 import { useApp } from '@/lib/api';
 import { dateLabel } from '@/lib/format';

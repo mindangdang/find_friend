@@ -12,7 +12,7 @@ export const slotLabels: Record<ActivitySlot, string> = {
 export const activityFrequencies = ['ANY', 'ONCE', 'RECURRING'] as const;
 export type ActivityFrequency = typeof activityFrequencies[number];
 export const frequencyLabels: Record<ActivityFrequency, string> = { ANY: '횟수 상관없음', ONCE: '한 번', RECURRING: '여러 회차' };
-export const shortSessionMinutes = 90;
+const shortSessionMinutes = 90;
 
 const localSlot = new Intl.DateTimeFormat('en', { timeZone: 'Asia/Seoul', weekday: 'short', hour: 'numeric', hourCycle: 'h23' });
 const slotWords = /(?:(?:평일|주말|토요일|일요일)(?:에|의)?\s*(?:오전|아침|점심|오후|저녁)?|공강(?:\s*시간)?|수업\s*(?:전후|전|후)|(?:오전|아침|점심|오후)(?:\s*시간)?|퇴근(?:\s*후)?)(?:에는|에|\s*때)?/gu;

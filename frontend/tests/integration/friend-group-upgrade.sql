@@ -43,3 +43,8 @@ begin
   perform app_private.friend_points_record(person,'welcome','upgrade-welcome',match_id,room_id);
 end $$;
 commit;
+-- V11.1 fixture follows.
+insert into app_private.program_exchange_plans(cohort,multiple_groups,methods,together)
+select c.id,true,array['MIXED'],'산책 뒤 서로의 동네 이야기를 나눠요.'
+from app_private.experience_cohorts c join app_private.experience_programs p on p.id=c.program
+where p.title='이전 산책 프로그램';

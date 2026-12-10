@@ -45,7 +45,7 @@ export const publicIntent = z.object({
   intensity: z.union([z.literal(1),z.literal(2),z.literal(3)]), allowSimilar: z.boolean(), openToCategory: z.boolean(),
   startsAt: timeSchema, endsAt: timeSchema, reason: z.enum(keys(reasonLabels)).optional(),
 });
-export const ownIntent = publicIntent.extend({
+const ownIntent = publicIntent.extend({
   scope: z.enum(keys(scopeLabels)), status: z.enum(keys(statusLabels)), availability: z.array(availabilitySlot), timezone: z.string(),
   eventId: idSchema.nullable(), revision: z.int().positive(),
 });

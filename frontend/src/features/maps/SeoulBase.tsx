@@ -1,7 +1,7 @@
 import { memo, type ReactNode } from 'react';
 import Svg, { Line, Path, Rect, Text as SvgText } from 'react-native-svg';
 import { useColors } from '@/components/ui';
-import { districts } from '@/features/discovery/seoul-boundaries';
+import { districts } from './seoul-boundaries';
 
 const outlines = Array.from({ length: 10 }, (_, i) => i * 100);
 export const SeoulBase = memo(function SeoulBase({ viewBox, children }: { viewBox: string; children?: ReactNode }) {

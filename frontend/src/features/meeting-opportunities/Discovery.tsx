@@ -7,7 +7,7 @@ import { useIntentCatalog } from '@/features/meeting-intents/api';
 import { activitySearchKey, matchingActivities, purposeLabels } from '@/features/meeting-intents/contract';
 import { useProposals } from '@/features/meeting-proposals/api';
 import { DiscoveryStories } from '@/features/social-stories/DiscoveryStories';
-import { trackMarketEvent, useMarketCohort } from '@/features/v7-market/api';
+import { trackMarketEvent, useMarketCohort } from '@/features/market-experiments/api';
 import { useApp, useData } from '@/lib/api';
 import { useOpportunityPeople, useOpportunitySettings, type OpportunityPerson } from './api';
 

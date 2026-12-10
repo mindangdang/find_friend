@@ -6,7 +6,7 @@ import { queryClient, useApp } from '@/lib/api';
 import { programId } from './contract';
 
 export const partnerRoles = z.enum(['ADMIN', 'OPERATOR', 'INSTRUCTOR']);
-export const partnerStatus = z.enum(['PENDING', 'NEEDS_CHANGES', 'APPROVED', 'SUSPENDED', 'REVOKED', 'ENDED']);
+const partnerStatus = z.enum(['PENDING', 'NEEDS_CHANGES', 'APPROVED', 'SUSPENDED', 'REVOKED', 'ENDED']);
 const partner = z.object({
   id: programId, kind: z.enum(['FACILITY', 'HOST']), status: partnerStatus, name: z.string(), region: z.string(),
   introduction: z.string(), reviewNote: z.string(), contact: z.string().nullable(),

@@ -71,6 +71,7 @@ export type ProgramDetail = z.infer<typeof programDetail>;
 export type AfterSession = z.infer<typeof afterSession>;
 export type Dashboard = z.infer<typeof dashboard>;
 
+export const operationsHref = (id: string) => ({ pathname: '/experience-operations/[id]' as const, params: { id } });
 export const experienceHref = (id: string, source?: 'share') => ({ pathname: '/experiences/[id]' as const, params: { id, source } });
 export function experienceReturnHref(params: { experience?: string; source?: string }) {
   const id = programId.safeParse(params.experience).data;

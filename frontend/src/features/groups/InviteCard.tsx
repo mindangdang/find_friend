@@ -8,8 +8,8 @@ import { useApp, useCommand } from '@/lib/api';
 import { mockMode } from '@/lib/config';
 import { dateLabel } from '@/lib/format';
 import type { Invite } from '@/lib/types';
-import { Avatar } from './photos';
-import { Badge, Button, Card, ErrorText, Icon, Row, T, useColors } from './ui';
+import { Avatar } from '@/components/photos';
+import { Badge, Button, Card, ErrorText, Icon, Row, T, useColors } from '@/components/ui';
 
 export function InviteCard({ invite }: { invite: Invite }) {
   const colors = useColors();
