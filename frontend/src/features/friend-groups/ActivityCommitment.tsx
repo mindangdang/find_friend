@@ -1,5 +1,5 @@
 import { useQuery } from '@tanstack/react-query';
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
 import { Badge, Busy, Button, Card, Choice, ErrorText, Field, Row, T } from '@/components/ui';
 import { money, sessionTime } from '@/features/experience-programs/contract';
 import { paymentAvailable, paymentStateLabel, pilotPaymentBrowser } from '@/lib/pilot-payment';
@@ -52,11 +52,11 @@ export function ActivityVenueSelection({ activity, room, time }: { activity: Fri
   </>;
 }
 
-export function ActivityCommitment({ id, receiptOnly = false, direct = false }: { id: string; receiptOnly?: boolean; direct?: boolean }) {
+export function ActivityCommitment({ id, receiptOnly = false, direct = false, empty = null }: { id: string; receiptOnly?: boolean; direct?: boolean; empty?: ReactNode }) {
   const info = useFriendCommitment(id, true);
   if (info.isPending) return <Busy />;
   if (info.error) return <ErrorText error={info.error} retry={() => void info.refetch()} />;
-  if (!info.data || (receiptOnly && !info.data.deposit)) return null;
+  if (!info.data || (receiptOnly && !info.data.deposit)) return empty;
 
   const detail = <CommitmentDetail id={id} item={info.data} receiptOnly={receiptOnly} direct={direct} />;
   return receiptOnly ? <Card><T type="h3" accessibilityRole="header">내 참가 기록</T>{detail}</Card> : detail;

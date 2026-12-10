@@ -1,46 +1,15 @@
-import { useState } from 'react';
-import { View } from 'react-native';
+import { useNavigation, usePreventRemove } from 'expo-router';
+import { useEffect, useState } from 'react';
+import { Alert, Platform, View } from 'react-native';
 import { Avatar } from '@/components/photos';
 import { Button, Card, Choice, useColors, ErrorText, Field, Row, T } from '@/components/ui';
 import { useCommand } from '@/lib/api';
-import { interests, mockMode, mockRegions } from '@/lib/config';
+import { interests } from '@/lib/config';
 import { profileSchema } from '@/lib/format';
-import { currentLocation } from '@/lib/location';
 import type { Self } from '@/lib/types';
 
 const genders = ['미공개', '여성', '남성', '기타'] as const;
-type Position = { region: string; lat: number; lon: number };
-
-export function LocationForm({ onChoose, initialRegion = '' }: { onChoose: (position: Position) => void; initialRegion?: string }) {
-  const colors = useColors();
-  const [region, setRegion] = useState(initialRegion);
-  const [consent, setConsent] = useState(false);
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<unknown>();
-  async function locate() {
-    setBusy(true);
-    setError(undefined);
-    try { const { lat, lon } = await currentLocation(); onChoose({ region, lat, lon }); }
-    catch (reason) { setError(reason); }
-    finally { setBusy(false); }
-  }
-  return <Card>
-    <T type="h3">거주 지역</T>
-    <T color={colors.textSecondary}>다른 사용자에게는 행정구역과 예상 이동 시간만 표시돼요.</T>
-    {mockMode && <Row style={{ flexWrap: 'wrap' }}>
-      {mockRegions.map((item) => <Choice label={item.region + ' 테스트 위치'} key={item.region} active={region === item.region}
-        onPress={() => { setRegion(item.region); onChoose(item); }} />)}
-    </Row>}
-    <Field label="행정구역" placeholder="예: 마포구" maxLength={30} value={region} onChangeText={setRegion} />
-    <Choice icon="check" label="거주지 설정에 위치 사용 동의" active={consent} onPress={() => setConsent(!consent)} />
-    <ErrorText error={error} />
-    <Button variant="secondary" label="현재 위치로 설정" icon="map-pin" disabled={!consent || !region.trim()} busy={busy} onPress={() => void locate()} />
-  </Card>;
-}
-
-export function ProfileForm({ self, position, onSaved, compactSignup = false }: {
-  self: Self; position?: Position; onSaved?: () => void; compactSignup?: boolean;
-}) {
+export function ProfileForm({ self, compactSignup = false }: { self: Self; compactSignup?: boolean }) {
   const colors = useColors();
   const [nickname, setNickname] = useState(self.nickname ?? '');
   const [gender, setGender] = useState(self.gender ?? '미공개');
@@ -49,11 +18,12 @@ export function ProfileForm({ self, position, onSaved, compactSignup = false }: 
   const [error, setError] = useState<string>();
   const [showOptional, setShowOptional] = useState(false);
   const save = useCommand();
+  const draft = { nickname, gender, bio, interests: [...tags].sort() };
+  const [saved, setSaved] = useState(() => JSON.stringify(draft));
+  const dirty = JSON.stringify(draft) !== saved;
   return <Card>
-    <Row>
-      <Avatar path={self.photo} size={58} name={nickname || '내'} />
-      <View style={{ flex: 1 }}><T type="h3">프로필</T><T type="caption" color={colors.textSecondary}>인증된 나이 · {self.age ?? '미확인'}세</T></View>
-    </Row>
+    {self.active && <ProfileDraftProtection dirty={dirty} />}
+    <T type="small" color={colors.textSecondary}>인증된 나이 · {self.age != null ? self.age + '세' : '미확인'}</T>
     <Field label="닉네임" maxLength={24} value={nickname} onChangeText={setNickname} />
     {compactSignup && <Choice label="선택 프로필 항목" active={showOptional} onPress={() => setShowOptional(!showOptional)} />}
     {(!compactSignup || showOptional) && <>
@@ -65,14 +35,36 @@ export function ProfileForm({ self, position, onSaved, compactSignup = false }: 
     <Row style={{ flexWrap: 'wrap' }}>{interests.map((item) => <Choice key={item.id} label={item.label} active={tags.includes(item.id)}
       onPress={() => setTags((previous) => previous.includes(item.id) ? previous.filter((tag) => tag !== item.id) : [...previous, item.id])} />)}</Row>
     <ErrorText error={error ?? save.error} />
-    {save.isSuccess && !onSaved && <T color={colors.textPrimary}>프로필을 저장했어요.</T>}
-    <Button label={self.active ? '프로필 저장' : '가입 완료'} icon="check" busy={save.isPending} onPress={() => {
+    {save.isSuccess && !dirty && <T accessibilityLiveRegion="polite">프로필을 저장했어요.</T>}
+    <Button label={self.active ? '변경사항 저장' : '가입 완료'} icon="check" disabled={self.active && !dirty} busy={save.isPending} onPress={() => {
       const data = profileSchema.safeParse({ nickname, gender, bio, interests: tags });
       if (!data.success) { setError('닉네임과 관심사를 확인해 주세요.'); return; }
       setError(undefined);
-      save.mutate({ action: 'save_profile', body: { ...data.data, ...position } }, { onSuccess: onSaved });
+      save.mutate({ action: 'save_profile', body: data.data }, { onSuccess: () => setSaved(JSON.stringify(draft)) });
     }} />
   </Card>;
+}
+
+function ProfileDraftProtection({ dirty }: { dirty: boolean }) {
+  const navigation = useNavigation();
+  const warning = '저장하지 않은 변경사항을 삭제하고 나갈까요?';
+  usePreventRemove(dirty, ({ data }) => {
+    if (Platform.OS === 'web') {
+      if (window.confirm(warning)) navigation.dispatch(data.action);
+      return;
+    }
+    Alert.alert('변경사항이 저장되지 않았어요', warning, [
+      { text: '계속 편집', style: 'cancel' },
+      { text: '나가기', style: 'destructive', onPress: () => navigation.dispatch(data.action) },
+    ]);
+  });
+  useEffect(() => {
+    if (!dirty || Platform.OS !== 'web') return;
+    function beforeUnload(event: BeforeUnloadEvent) { event.preventDefault(); }
+    window.addEventListener('beforeunload', beforeUnload);
+    return () => window.removeEventListener('beforeunload', beforeUnload);
+  }, [dirty]);
+  return null;
 }
 
 export function DemoFaceForm({ current }: { current?: string | null }) {

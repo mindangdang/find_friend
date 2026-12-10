@@ -28,9 +28,9 @@ export function Header({ location, back = false }: { location?: string | null; b
           <Pressable accessibilityLabel={`${appName} 홈`} style={{ flexShrink: 0 }}><Brand /></Pressable>
         </Link>}
       <Row style={{ gap: 1, flexShrink: 1 }}>
-        {Boolean(location) && <Pressable accessibilityRole="button" accessibilityLabel={`거주지 설정, ${location}`} onPress={() => router.push('/settings?section=location')} style={styles.headerLocation}>
+        {Boolean(location) && <Row accessibilityLabel={`활동지역, ${location}`} style={styles.headerLocation}>
           <Icon name="map-pin" size={15} /><T type="small" numberOfLines={1} style={{ flexShrink: 1 }}>{location}</T>
-        </Pressable>}
+        </Row>}
         <IconButton name="bell" label="알림" onPress={() => router.push('/notifications')} />
       </Row>
     </Row>

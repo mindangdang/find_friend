@@ -575,15 +575,18 @@ try {
   } else if (mode === 'activity-connections') {
     const connection = (user, action, body) => call(user, 'activity_connections', action, body);
     const joint = (user, action, body) => call(user, 'joint_experience', action, body);
+    const baseTime = Date.now();
+    const slot = (hours) => new Date(baseTime + hours * 3_600_000).toISOString();
     const programAt = (hours, capacity = 10) => {
-      const draft = create(2, gym.id, 'IMMEDIATE', 0, { format: 'DROP_IN', capacity, closesAt: date(hours - 3) });
+      const draft = create(2, gym.id, 'IMMEDIATE', 0, { format: 'DROP_IN', capacity, closesAt: slot(hours - 3) });
       return ops(2, ops(2, draft, 'ops_session', {
-        startsAt: date(hours), endsAt: date(hours + 1), agenda: '가상 안내',
+        startsAt: slot(hours), endsAt: slot(hours + 1), agenda: '가상 안내',
       }), 'ops_publish');
     };
     const first = programAt(24);
     const second = programAt(72, 2);
     const third = programAt(96, 2);
+    const matchedProgram = programAt(144);
     const context = { scope: 'program', context: first.id };
     const expose = (person, event, enabled = true) => call(person, 'discovery_preview', 'set',
       { scope: 'program', id: event.id, enabled });
@@ -639,15 +642,44 @@ try {
     const post = connection(2, 'conversation', context).posts[0];
     assert.equal(post.role, '관심자');
     assert.equal(query(1, 'detail', first.id).membership, null);
+    const announcement = '운영 공지 · 실내 운동화를 가져오세요.';
+    ops(2, first, 'ops_announce', { announcement });
+    assert.ok(!connection(1, 'program_notices').some(({ id }) => id === first.id),
+      'A visitor without an active application cannot see this program notice');
+    const notice = connection(2, 'program_notices').find(({ id }) => id === first.id);
+    assert.equal(notice.announcement, announcement);
+    assert.equal(notice.state, 'CONFIRMED');
+    assert.equal(Date.parse(notice.nextStartsAt), Date.parse(slot(24)));
+    assert.ok(!JSON.stringify(notice).includes(post.text), 'An attendee post is never an official announcement');
 
     const intro = (user, target, room = context) => connection(user, 'introduce', { ...room, peer: account(target), text: '활동에 관한 메시지' });
     const invitation = intro(1, 2);
+    const matchedFriends = (user) => connection(user, 'matched_friends');
     const privateRoom = { scope: 'private', context: invitation.id };
+    assert.deepEqual(matchedFriends(1), [], 'Private saves and pending requests do not create friends');
     rejected(() => connection(1, 'conversation', privateRoom), /열 수 없는/);
     assert.equal(connection(2, 'accept', { id: invitation.id }).state, 'ACCEPTED');
+    const [match] = matchedFriends(1);
+    assert.deepEqual([match.id, match.introductionId, match.chatId, match.jointAllowed],
+      [account(2), invitation.id, invitation.id, true]);
+    assert.deepEqual(matchedFriends(2).map(({ id }) => id), [account(1)]);
+    assert.deepEqual(matchedFriends(3), []);
+    const matchedOptions = { peer: account(2), cohort: matchedProgram.id, version: matchedProgram.version,
+      scope: 'matched', scopeId: invitation.id };
+    assert.equal(joint(1, 'recommend', matchedOptions)[0].program.id, matchedProgram.id);
+    const matchedRequest = joint(1, 'request', { ...matchedOptions, mode: 'PREFERRED' });
+    const matchedRequestInbox = joint(2, 'list', {}).find(({ id }) => id === matchedRequest.id);
+    assert.ok(matchedRequestInbox.venue);
+    assert.equal(Date.parse(matchedRequestInbox.startsAt), Date.parse(slot(144)));
+    assert.ok(Object.hasOwn(matchedRequestInbox, 'photo'));
+    assert.equal(joint(2, 'decline', { id: matchedRequest.id }).state, 'DECLINED');
     rejected(() => connection(3, 'conversation', privateRoom), /열 수 없는/);
     assert.equal(connection(2, 'post', { ...privateRoom, text: '당일에 인사해요.' }), true);
     assert.equal(connection(1, 'conversation', privateRoom).posts.length, 1);
+    const [chat] = connection(1, 'private_chats');
+    assert.equal(chat.id, invitation.id);
+    assert.equal(chat.lastMessage, '당일에 인사해요.');
+    assert.ok(chat.lastMessageAt && !Object.hasOwn(chat, 'unread'));
     assert.equal(connection(2, 'conversation', context).posts.length, 1);
     assert.equal(connection(1, 'report_post', { ...privateRoom, id: connection(1, 'conversation', privateRoom).posts[0].id,
       text: '검사용 신고' }), true);
@@ -658,10 +690,19 @@ try {
     rejected(() => intro(2, 1, { ...context, context: third.id }), /주고받은/);
     expose(2, first, false);
     rejected(() => connection(1, 'conversation', privateRoom), /열 수 없는/);
+    assert.deepEqual(matchedFriends(1), [], 'Withdrawal of program disclosure hides the relation');
+    assert.deepEqual(connection(1, 'private_chats'), []);
     const afterWithdrawal = connection(1, 'board', context);
     assert.equal(afterWithdrawal.saved.length, 0);
     assert.equal(afterWithdrawal.publicCount, 6);
     assert.equal(sqlCall(0, null, `public.activity_card_facts(array[${literal(first.id)}::uuid])`)[0].publicCount, 6);
+    expose(2, first);
+    assert.equal(connection(1, 'withdraw', { id: invitation.id }).state, 'WITHDRAWN');
+    assert.deepEqual(matchedFriends(1).map(({ id, chatId, jointAllowed }) => [id, chatId, jointAllowed]),
+      [[account(2), null, false]], 'Mutual acceptance survives chat closure without chat access');
+    assert.deepEqual(connection(1, 'private_chats'), []);
+    rejected(() => joint(1, 'recommend', matchedOptions), /함께할 수 있는/);
+    rejected(() => connection(2, 'conversation', privateRoom), /열 수 없는/);
     const declined = intro(1, 3);
     assert.equal(connection(3, 'decline', { id: declined.id }).state, 'DECLINED');
     rejected(() => intro(1, 3), /주고받은/);
@@ -671,6 +712,8 @@ try {
     rejected(() => intro(33, 2, { ...context, context: second.id }), /수신 한도/);
     assert.equal(connection(2, 'block_post', { ...context, id: post.id }), true);
     assert.equal(connection(2, 'conversation', context).posts.length, 0);
+    assert.deepEqual(matchedFriends(1), []);
+    assert.deepEqual(matchedFriends(2), []);
 
     const jointOptions = { peer: account(2), cohort: second.id, version: second.version, scope: 'program', scopeId: second.id };
     assert.equal(joint(3, 'recommend', jointOptions)[0].recipientRegistered, true);
@@ -681,9 +724,12 @@ try {
     assert.equal(query(3, 'detail', second.id).membership, null);
     const request = joint(4, 'request', { ...jointOptions, mode: 'PREFERRED' });
     assert.equal(joint(2, 'accept', { id: request.id }).state, 'CONFIRMED');
+    assert.deepEqual(matchedFriends(4), [], 'Only accepting a joint request does not create a matching relation');
     assert.equal(joint(2, 'withdraw', { id: request.id }).state, 'WITHDRAWN');
     assert.equal(query(2, 'detail', second.id).membership.state, 'CONFIRMED');
     assert.equal(query(4, 'detail', second.id).membership.state, 'CONFIRMED');
+    clock(slot(32));
+    assert.ok(!connection(2, 'program_notices').some(({ id }) => id === first.id), 'Past program notices expire');
     assert.equal(psql('select count(*) from app_private.monthly_activity_connection_metrics;'), '0');
     console.log('PASS 활동별 공개 철회, 비공개 대화, 한도, 동일 쌍 재접근, 신고 근거, 차단 및 독립 공동 참여');
   } else if (mode === 'joint-business') {

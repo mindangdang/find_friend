@@ -59,7 +59,7 @@ function GroupContent({ id, uid }: { id: string; uid: string | null }) {
     </Row>
     <T type="small" color={colors.textSecondary}>구성원 · {item.members.map((member) => member.nickname).join(', ')}</T>
     {item.friendGroup ? <>
-      <NavRow href="/my-group" title="내 그룹 활동과 멤버" icon="users" />
+      <NavRow href="/" title="홈에서 그룹 활동과 멤버 보기" icon="users" />
       <ChatMemberIntroductions room={id} />
     </> : <>
       <NavRow href={peopleHref('community', id)} title="이 모임에서 사람 찾기" icon="users" />

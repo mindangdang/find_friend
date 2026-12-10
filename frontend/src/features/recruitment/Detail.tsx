@@ -8,7 +8,7 @@ import { frequencyLabels } from '@/features/meeting-intents/contract';
 import { ParticipantBoard } from '@/features/activity-connections/ParticipantBoard';
 import { CommunityActivity } from '@/features/people-discovery/DiscoveryPreview';
 import { idSchema } from '@/infrastructure/supabase/contracts';
-import { useApp, useData } from '@/lib/api';
+import { useApp } from '@/lib/api';
 import { mockMode } from '@/lib/config';
 import { useRecruitment, useRecruitmentWrite } from './api';
 import { ApplicationStatus } from './Applications';
@@ -20,7 +20,6 @@ export default function Detail() {
   const uid = useApp((state) => state.uid);
   const draft = useApp((state) => searchId ? state.searches[searchId] : undefined);
   const criteria = draft ?? routeCriteria(param);
-  const self = useData('self');
   const body = { groupId: id, criteria };
   const validId = idSchema.safeParse(id).success;
   const detail = useRecruitment('detail', body, validId);
@@ -36,7 +35,7 @@ export default function Detail() {
     Date.parse(intent.startsAt) <= Date.parse(intentsQuery.data?.now ?? '') &&
     Date.parse(intent.endsAt) > Date.parse(intentsQuery.data?.now ?? ''));
   const activeApplication = application && ['PENDING', 'APPROVED', 'JOINED'].includes(application.status);
-  const canApply = group && self.data?.socialMode === 'I' && state === 'eligible' && !activeApplication;
+  const canApply = group && state === 'eligible' && !activeApplication;
   const facts: [IconName, string | null | undefined][] = group ? [
     ['map-pin', group.area],
     ['calendar', group.frequency && frequencyLabels[group.frequency]],
@@ -76,11 +75,9 @@ export default function Detail() {
             state === 'closed' ? '지금은 모집이 마감됐어요' : '지금은 참여할 수 없는 그룹이에요'} icon="users">
             {state === 'checking' ? <Button variant="secondary" label="이동시간 다시 확인" busy={refresh.isPending}
               onPress={() => refresh.mutate(body)} /> :
-              !activeApplication && <NavRow href="/group-discovery" title="다른 그룹 살펴보기" icon="compass" />}
+              !activeApplication && <NavRow href="/activities" title="다른 활동 살펴보기" icon="compass" />}
           </Empty>}
           {application && <Card><T type="h3">내 가입 신청</T><ApplicationStatus item={application} /></Card>}
-          {group && self.data?.socialMode === 'E' && <NavRow push href="/settings?section=social"
-            title="I 모드로 전환해 신청하기" subtitle="모드를 바꾼 뒤 이 화면에서 신청할 수 있어요." icon="repeat" />}
           {canApply && form && <Card>
               <T type="h3">그룹 참여 신청</T>
               {candidates.length > 0 && <>

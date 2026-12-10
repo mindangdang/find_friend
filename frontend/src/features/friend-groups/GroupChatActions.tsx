@@ -30,7 +30,7 @@ export function GroupChatActions({ room, now, showStarters, draft }: {
   const groupSize = (group.data?.members.length ?? 3) + 1;
 
   return <>
-    {activeCommitment && <NavRow href={{ pathname: '/my-group', params: { activity: activeCommitment.id } }} push
+    {activeCommitment && <NavRow href={{ pathname: '/group-activity/[id]', params: { id: activeCommitment.id } }} push
       title={activeCommitment.title} subtitle="참가 확정과 약속 상세" icon="calendar" />}
     {candidates.length > 0 && <Card>
       <Heading title="첫 만남을 정해볼까요?" subtitle="가능한 활동을 모두 골라 주세요." />
@@ -85,7 +85,7 @@ function InlinePoll({ activity, room, now, leading }: { activity: FriendActivity
     })}
     {vote.isPending && <T type="small" accessibilityLiveRegion="polite">가능 시간을 저장하고 있어요.</T>}
     <ErrorText error={vote.error} />
-    {(ready && (activity.mine || activity.system) || partial) && <NavRow href={{ pathname: '/my-group', params: { activity: activity.id } }}
+    {(ready && (activity.mine || activity.system) || partial) && <NavRow href={{ pathname: '/group-activity/[id]', params: { id: activity.id } }}
       push title={partial ? '2인 활동으로 장소 정하기' : '최종 장소 정하기'} icon="calendar" />}
   </>;
 }

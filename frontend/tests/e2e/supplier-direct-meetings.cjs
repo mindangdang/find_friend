@@ -16,7 +16,7 @@ async function runSupplierDirectMeetings({ browser, apiPort, button, heading, te
     return page;
   };
   const [visitor, provider, outsider] = await Promise.all([pageFor(360, 'light'), pageFor(1440, 'light'), pageFor(390, 'dark')]);
-  const welcome = '동네에서 함께할 활동을 찾아요';
+  const welcome = '활동';
   await open(visitor, program, heading(visitor, title));
   await visible(heading(visitor, '참가 현황'));
   assert.equal(await text(visitor, '김서윤').count(), 0);
@@ -36,7 +36,7 @@ async function runSupplierDirectMeetings({ browser, apiPort, button, heading, te
   await shot(provider, 'provider-desktop');
   await open(visitor, program, heading(visitor, '참가 확정'));
 
-  await open(visitor, '/discover', heading(visitor, welcome));
+  await open(visitor, '/activities', heading(visitor, welcome));
   await shot(visitor, 'discovery-mobile');
   await open(visitor, '/people', heading(visitor, '사람 찾기'));
   await visible(heading(visitor, '사람 찾기'));
@@ -71,7 +71,7 @@ async function runSupplierDirectMeetings({ browser, apiPort, button, heading, te
     const readings = { home: [], detail: [] };
     for (let sample = 0; sample < 10; sample++) {
       const home = performance.now();
-      await open(visitor, '/discover', heading(visitor, welcome));
+      await open(visitor, '/activities', heading(visitor, welcome));
       readings.home.push(performance.now() - home);
       const detail = performance.now();
       await open(visitor, program, heading(visitor, title));

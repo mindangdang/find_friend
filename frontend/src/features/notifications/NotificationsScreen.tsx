@@ -2,15 +2,21 @@ import { router } from 'expo-router';
 import type { Href } from 'expo-router';
 
 import { Badge, Busy, Button, Card, useColors, Empty, ErrorText, Heading, Row, Screen, T } from '@/components/ui';
+import { idSchema } from '@/infrastructure/supabase/contracts';
 import { useCommand, useData } from '@/lib/api';
 import { dateLabel } from '@/lib/format';
 
 function destination(path: string | null, title: string): Href | undefined {
   if ((path === '/groups' && title === '새 모임 초대') ||
       (path === '/group-applications' && title === '모임 참여 신청 승인')) return '/friend-invites?kind=groups';
-  if (path === '/joint-requests' || path === '/settings?section=privacy') return path;
-  if (path && /^\/(?:experiences|experience-session)\/[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(path)) return path as Href;
-  if (path?.match(/^\/(groups|group-applications|(?:group|meeting|lightning|group-recruitment-settings)\/[a-f0-9-]+)$/)) return path as Href;
+  if (path === '/joint-requests') return { pathname: '/social', params: { section: 'requests', request: 'joint' } };
+  if (path === '/conversations') return { pathname: '/social', params: { section: title.includes('수락') ? 'chats' : 'requests' } };
+  if (path === '/my-group') return '/';
+  const activity = idSchema.safeParse(path?.match(/^\/my-group\?activity=([^&]+)$/)?.[1]);
+  if (activity.success) return { pathname: '/group-activity/[id]', params: { id: activity.data } };
+  if (path === '/social?section=requests' || path === '/settings?section=privacy' || path === '/groups' || path === '/group-applications') return path;
+  const detail = path?.match(/^\/(?:experience-session|experiences|group-activity|group|meeting|lightning|group-recruitment-settings)\/([^/]+)$/);
+  if (path && detail && idSchema.safeParse(detail[1]).success) return path as Href;
   return undefined;
 }
 

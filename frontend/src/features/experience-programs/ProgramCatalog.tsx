@@ -1,94 +1,112 @@
 import { useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
-import { StyleSheet, View } from 'react-native';
-import { Brand, Card, Choice, Empty, ErrorText, Heading, Icon, NavRow, Row, Screen, Skeleton, T, useColors } from '@/components/ui';
-import { useActivityFacts } from '@/features/activity-connections/api';
-import { getLocalAiOrigin } from '@/features/ai/config';
+import { Brand, Button, Empty, ErrorText, Heading, NavRow, Row, Screen, Skeleton, T } from '@/components/ui';
+import { useActivityFacts, useActivityListContext } from '@/features/activity-connections/api';
+import { useFriendGroup, useGroupActivities } from '@/features/friend-groups/api';
 import { useIntentCatalog } from '@/features/meeting-intents/api';
+import { useRecruitmentList } from '@/features/recruitment/api';
 import { useApp, useData } from '@/lib/api';
 import { useProgramCatalog, useSavedPrograms } from './api';
-import { experienceHref, formatLabel, formats } from './contract';
-import { programStatus } from './ProgramCard';
 import { ActivityList } from './ActivityList';
-import { ActivityField } from './ProgramFields';
+import { ActivitySearchFilters } from './ActivitySearchFilters';
+import { initialFilters, activityMatcher, orderActivity, validSearchDates, type ActivitySearchFields } from './activity-search';
+import { money, sessionTime, type Program } from './contract';
+import type { RecruitmentCard } from '@/features/recruitment/contract';
+import type { FriendActivity } from '@/features/friend-groups/api';
 import { WishForm } from './ActivityDemand';
 
+type ActivitySearchItem = ActivitySearchFields & (
+  { source: 'group'; activity: FriendActivity } |
+  { source: 'program'; activity: Program } |
+  { source: 'community'; activity: RecruitmentCard }
+);
+
 export default function ProgramCatalog({ mode = 'public' }: { mode?: 'public' | 'activities' }) {
-  const colors = useColors();
+  const params = useLocalSearchParams();
   const uid = useApp((state) => state.uid);
+  const initial = initialFilters(params);
   const self = useData('self');
-  const catalog = useProgramCatalog();
-  const { interest } = useLocalSearchParams<{ interest?: string }>();
-  const interests = mode === 'activities' && typeof interest === 'string' ? interest.slice(0, 120).split(',').filter(Boolean) : [];
-  const interestCatalog = useIntentCatalog(interests.length ? uid ?? undefined : undefined);
-  const [activity, setActivity] = useState('');
-  const [format, setFormat] = useState<typeof formats[number]>();
-  const [beginner, setBeginner] = useState(false);
-  const [savedOnly, setSavedOnly] = useState(false);
-  const saved = useSavedPrograms(mode === 'activities' && savedOnly && self.data?.active === true);
-  const programs = catalog.data?.filter((program) => (!activity || program.activity === activity) && (!format || program.format === format) && (!beginner || program.beginner === true)) ?? [];
-  const related = interests.length > 0 ? programs.filter((program) => {
-    const details = interestCatalog.data?.activities.find((item) => item.id === program.activity);
-    return program.available && interests.some((item) => program.title.includes(item)
-      || [details?.label, ...(details?.aliases ?? [])].some((name) => name?.includes(item)));
-  }) : programs;
-  const facts = useActivityFacts(related.map(({ id }) => id));
-  const byId = new Map(facts.data?.map((item) => [item.id, item]));
-  const browse = mode === 'public';
-  const browseActivities = mode === 'activities';
-  return <Screen header={!browse} tabbed={!browse} location={self.data?.region} pageWidth={860}>
-    {!browseActivities && <View style={[styles.intro, { backgroundColor: colors.surfaceSubtle, borderColor: colors.border }]}>
-      {browse && <Brand />}
-      <T type="hero" accessibilityRole="header">같이 해보고 싶었던 일</T>
-      <T color={colors.textSecondary}>가까운 곳의 체험을 골라요. 한 번 함께하고, 마음이 맞으면 다음 활동에서 다시 만나요.</T>
-      {browse && <NavRow href={uid && self.data?.active ? '/' : '/onboarding'}
-        title={uid && self.data?.active ? '내 친구 그룹으로 가기' : '로그인 또는 가입'} icon="arrow-right" />}
-    </View>}
-    <Heading title={browseActivities ? '활동' : '참여할 수 있는 체험'} />
-    {browseActivities && <NavRow href="/my-group" title="친구 그룹의 소규모 활동" icon="users" />}
-    {browseActivities && <NavRow href="/discover" title="동네 모임과 프로그램 탐색" icon="compass" />}
-    {(browse || browseActivities) && <NavRow href="/discover-search" title="참가비·시간으로 활동 찾기" icon="search" />}
-    {browseActivities && self.data?.active && <Row style={styles.wrap}>
-      <Choice label="공개 활동" active={!savedOnly} onPress={() => setSavedOnly(false)} />
-      <Choice label="저장한 프로그램" active={savedOnly} onPress={() => setSavedOnly(true)} />
+  const publicView = mode === 'public';
+  return <Screen header={!publicView} tabbed={!publicView} location={self.data?.region} pageWidth={860}>
+    {publicView ? <>
+      <Brand />
+      <Heading title="참여할 수 있는 체험" />
+      <NavRow href={self.data?.active ? '/activities' : '/onboarding'}
+        title={self.data?.active ? '활동 탭 열기' : '로그인 또는 가입'} icon="arrow-right" />
+    </> : <Row style={{ justifyContent: 'space-between', flexWrap: 'wrap' }}>
+      <Heading title="활동" />
+      <NavRow href="/experience-partners" title="공급자 신청" icon="plus" push />
     </Row>}
-    {browseActivities && savedOnly && self.data?.active ? <>
-      {saved.isPending && <Skeleton />}
-      <ErrorText error={saved.error} retry={() => void saved.refetch()} />
-      {saved.data?.length === 0 && <Empty title="저장한 프로그램이 없어요" icon="bookmark" />}
-      {saved.data?.map((item) => <NavRow key={item.id} href={experienceHref(item.id)} title={item.title} icon="bookmark"
-        subtitle={[programStatus(item), item.notify ? '새 기수 알림 신청' : null].filter(Boolean).join(' · ')} />)}
-    </> : <>
-    {interests.length > 0 && <Card>
-      <T>공통 관심사 {interests.join(', ')}</T>
-      <NavRow href={{ pathname: '/activities', params: { interest: '' } }} title="모든 공개 프로그램 보기" icon="compass" />
-    </Card>}
-    <Row style={styles.wrap}>
-      <Choice label="전체" active={!format} onPress={() => setFormat(undefined)} />
-      {formats.filter((entry) => entry !== 'FOLLOWUP').map((entry) => <Choice key={entry} label={formatLabel[entry]}
-        active={format === entry} onPress={() => setFormat(entry)} />)}
-      <Choice label="입문 활동만" active={beginner} onPress={() => setBeginner(!beginner)} />
-    </Row>
-    {browseActivities && Boolean(uid) && <ActivityField label="활동으로 좁히기" value={activity} onChange={setActivity} optional />}
-    {catalog.isPending && <Skeleton />}
-    {catalog.error && <ErrorText error={catalog.error} retry={() => void catalog.refetch()} />}
-    {catalog.data && !related.length && !interestCatalog.isFetching && <Empty title="현재 조건에서 모집 중인 체험이 없어요" icon="calendar">
-      {!uid && <NavRow href="/onboarding" title="가입하고 희망 활동 남기기" icon="arrow-right" />}
-    </Empty>}
-    <ActivityList programs={related} facts={byId} active={self.data?.active === true} />
-    {!browse && <Card>
-      <Icon name="users" />
-      <NavRow href="/people" title="함께하고 싶은 사람 찾기" icon="search" />
-      <NavRow href="/people-and-activities" title="활동과 스토리에서 사람 만나기" icon="message-circle" />
-      {browseActivities && Boolean(getLocalAiOrigin()) && <NavRow href="/ai" title="Find Friend AI" icon="message-circle" />}
-      {browseActivities && <NavRow href="/activity-library" title="저장한 놀거리와 기존 활동" icon="bookmark" />}
-    </Card>}
-    {self.data?.active && Boolean(uid) && <WishForm key={uid} region={self.data.region ?? ''} />}
-    </>}
+    <SearchResults key={JSON.stringify([uid, initial.q, initial.region, initial.max])}
+      initial={initial} active={!publicView && self.data?.active === true} />
   </Screen>;
 }
 
-const styles = StyleSheet.create({
-  intro: { padding: 22, gap: 12, borderRadius: 24, borderWidth: 1 },
-  wrap: { flexWrap: 'wrap', gap: 8 },
-});
+function SearchResults({ initial, active }: { initial: ReturnType<typeof initialFilters>; active: boolean }) {
+  const [filters, setFilters] = useState(initial);
+  const uid = useApp((state) => state.uid);
+  const self = useData('self').data;
+  const [openedAt] = useState(Date.now);
+  const now = self?.now ? Date.parse(self.now) : openedAt;
+  const catalog = useProgramCatalog();
+  const saved = useSavedPrograms(active && filters.saved);
+  const taxonomy = useIntentCatalog(active ? uid ?? undefined : undefined);
+  const community = useRecruitmentList(undefined, active);
+  const group = useFriendGroup(active);
+  const room = active && group.data?.state === 'ACTIVE' && !group.data.introRequired ? group.data.room ?? '' : '';
+  const groupActivities = useGroupActivities(room);
+  const publicPrograms = filters.saved && active ? saved.data ?? [] : catalog.data ?? [];
+  const communityCards = active ? community.data?.pages.flatMap((page) => page.groups) ?? [] : [];
+  const local = useActivityListContext(active ? publicPrograms.map((item) => item.id) : [], communityCards.map((item) => item.id));
+  const distances = new Map(local.data?.map((item) => [item.scope + ':' + item.id, item.km]));
+  const topics = new Map(taxonomy.data?.activities.map((item) => [item.id, [item.label, ...item.aliases]]));
+  const groupSlots = (item: FriendActivity) => item.chosen ? [item.options[item.chosen - 1]] : item.options;
+  const items: ActivitySearchItem[] = [
+    ...publicPrograms.map((activity): ActivitySearchItem => ({
+      source: 'program', id: activity.id, title: activity.title, activity, size: 'large',
+      topic: topics.get(activity.activity) ?? [activity.activity], region: activity.region,
+      starts: [activity.nextStartsAt ?? activity.startsAt ?? ''].filter(Boolean), available: activity.available,
+      price: activity.price, km: distances.get('program:' + activity.id), saved: filters.saved && active, beginner: activity.beginner,
+    })),
+    ...communityCards.map((activity): ActivitySearchItem => ({
+      source: 'community', id: activity.id, title: activity.name, activity, size: 'small', region: activity.area,
+      topic: [...activity.activityIds, ...activity.activityLabels], starts: [], available: activity.status === 'OPEN' && activity.slots > 0,
+      km: distances.get('community:' + activity.id),
+    })),
+    ...(room ? groupActivities.data ?? [] : []).filter((item) =>
+      item.state !== 'CANCELLED' && groupSlots(item).some((slot) => Date.parse(slot) >= now)).map((activity): ActivitySearchItem => ({
+      source: 'group', id: activity.id, title: activity.title, activity, size: 'small', topic: [],
+      starts: groupSlots(activity).filter((slot) => Date.parse(slot) >= now), available: activity.state === 'VOTING' && !activity.commitmentStarted,
+      price: activity.budget || (activity.costNote ? undefined : 0),
+    })),
+  ];
+  const visible = validSearchDates(filters) ? orderActivity(items.filter(activityMatcher(filters, now)), filters.sort) : [];
+  const programs = visible.flatMap((item) => item.source === 'program' ? [item.activity] : []);
+  const groups = visible.flatMap((item) => item.source === 'community' ? [item.activity] : []);
+  const facts = useActivityFacts(programs.map(({ id }) => id));
+  const byId = new Map(facts.data?.map((item) => [item.id, item]));
+  const pending = (filters.saved ? saved.isLoading : catalog.isLoading) || active && (group.isLoading || community.isLoading || groupActivities.isLoading
+    || Boolean(filters.nearby) && local.isLoading);
+  const error = catalog.error ?? saved.error ?? group.error ?? community.error ?? groupActivities.error ?? (filters.nearby ? local.error : null);
+  const cards = visible.filter((item) => item.source === 'group');
+  return <>
+    <ActivitySearchFilters value={filters} onChange={setFilters} canSave={active} distance={local.data?.some((item) => item.km != null) === true} />
+    {pending && <Skeleton count={2} />}
+    <ErrorText error={error} retry={() => {
+      void Promise.all([filters.saved ? saved.refetch() : catalog.refetch(), active ? community.refetch() : null,
+        active ? group.refetch() : null, room ? groupActivities.refetch() : null, filters.nearby ? local.refetch() : null]);
+    }} />
+    {!pending && <T type="small" accessibilityLiveRegion="polite">검색 결과 {visible.length}개</T>}
+    {!pending && !error && !visible.length && <Empty title="이 조건에 맞는 활동이 없어요" icon="search" />}
+    <ActivityList programs={programs} groups={groups} facts={byId} active={active} detailFirst
+      order={visible.map((item) => item.source + ':' + item.id)}
+      groupActivities={cards.map((item) => ({
+        id: item.id, title: item.title, time: item.starts[0] ? sessionTime(item.starts[0]) : undefined,
+        price: item.price === undefined ? undefined : money(item.price),
+        status: item.activity.state === 'CONFIRMED' ? '일정 확정' : '친구 그룹 활동',
+      }))} />
+    {active && filters.size !== 'large' && community.hasNextPage && !filters.saved &&
+      <Button label="동네 모임 더 검색" variant="secondary" busy={community.isFetchingNextPage} onPress={() => void community.fetchNextPage()} />}
+    {active && Boolean(uid) && <WishForm key={uid} region={self?.region ?? ''} />}
+  </>;
+}

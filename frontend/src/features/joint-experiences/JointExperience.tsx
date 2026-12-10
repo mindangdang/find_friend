@@ -1,77 +1,92 @@
-import { useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
-import { Badge, Button, Card, Choice, Empty, ErrorText, Field, Heading, NavRow, Row, Screen, Skeleton, T } from '@/components/ui';
+import { Button, Card, Choice, Empty, ErrorText, Field, Heading, NavRow, Row, Screen, Skeleton, T } from '@/components/ui';
+import { useActivityListContext, useMatchedFriends } from '@/features/activity-connections/api';
+import { useSavedPrograms } from '@/features/experience-programs/api';
+import { ActivitySearchFilters } from '@/features/experience-programs/ActivitySearchFilters';
+import { activityMatcher, dayBoundary, initialFilters, orderActivity, validSearchDates } from '@/features/experience-programs/activity-search';
 import { experienceHref, money, sessionTime } from '@/features/experience-programs/contract';
 import { useFriendGroup, useFriendWallet, useGroupProgramCost } from '@/features/friend-groups/api';
 import { useMutualPeer } from '@/features/experience-programs/connections-api';
 import { peopleScope, usePeople } from '@/features/people-discovery/api';
-import { idSchema, type RpcBody } from '@/infrastructure/supabase/contracts';
-import { jointModes, useJointRecommendations, useJointRequests, useJointWrite } from './api';
+import { useData } from '@/lib/api';
+import { jointModes, useJointRecommendations, useJointWrite } from './api';
 
 const modeLabel = { PREFERRED: '동반 선호', REQUIRED: '동반 필수' };
-const stateLabel = {
-  PENDING: '상대 응답 대기', ACCEPTED: '개별 참가 조건 확인 중', CONFIRMED: '두 사람 참가 확정',
-  DECLINED: '거절됨', WITHDRAWN: '철회됨', UNAVAILABLE: '공동 참여 불가',
-};
-
-export function JointExperience() {
-  const params = useLocalSearchParams<{ peer?: string; scope?: string; scopeId?: string; cohort?: string }>();
-  const peer = idSchema.safeParse(params.peer).data;
-  const recall = params.scope === 'recall';
-  const groupScope = params.scope === 'friend_group';
+export function JointExperience({ peer, scope: scopeName, scopeId, cohort }: {
+  peer?: string; scope?: string; scopeId?: string; cohort?: string;
+}) {
+  const recall = scopeName === 'recall';
+  const groupScope = scopeName === 'friend_group';
+  const matchedScope = scopeName === 'matched';
   const group = useFriendGroup(groupScope);
   const wallet = useFriendWallet(groupScope);
-  const scope = peopleScope.safeParse(params.scope).data ?? 'global';
-  const scopeId = idSchema.safeParse(params.scopeId).data;
+  const scope = peopleScope.safeParse(scopeName).data ?? 'global';
   const estimate = useGroupProgramCost(groupScope ? scopeId ?? '' : '', peer ?? '');
   const cost = estimate.data;
-  const cohort = idSchema.safeParse(params.cohort).data;
-  const person = usePeople({ person: peer, scope, scopeId }, Boolean(peer) && !recall && !groupScope);
+  const person = usePeople({ person: peer, scope, scopeId }, Boolean(peer) && !recall && !groupScope && !matchedScope);
   const mutual = useMutualPeer(recall ? scopeId : undefined, peer);
+  const friends = useMatchedFriends(matchedScope);
+  const matched = friends.data?.find((friend) => friend.id === peer && friend.introductionId === scopeId && friend.jointAllowed);
   const groupPeer = group.data?.room === scopeId ? group.data?.members.find((m) => m.id === peer && m.receive) : undefined;
   const selected = groupScope ? (groupPeer ? { nickname: groupPeer.name } : undefined)
-    : recall ? (mutual.isError ? undefined : mutual.data) : person.data?.[0];
-  const context = { peer, scope: groupScope ? 'friend_group' : recall ? 'recall' : scope, scopeId };
+    : recall ? (mutual.isError ? undefined : mutual.data) : matchedScope ? matched : person.data?.[0];
+  const context = { peer, scope: groupScope ? 'friend_group' : recall ? 'recall' : matchedScope ? 'matched' : scope, scopeId };
   const [name, setName] = useState('');
   const [query, setQuery] = useState('');
   const partners = usePeople({ scope: 'global', query }, !peer && Boolean(cohort));
-  const [budget, setBudget] = useState('');
-  const [region, setRegion] = useState('');
-  const [from, setFrom] = useState('');
-  const [to, setTo] = useState('');
-  const expectedDate = /^\d{4}-\d{2}-\d{2}$/;
-  const dateInvalid = [from, to].some((day) => day && (!expectedDate.test(day) || Number.isNaN(Date.parse(day))
-    || new Date(day).toISOString().slice(0, 10) !== day)) || Boolean(from && to && from > to);
+  const [filters, setFilters] = useState(() => initialFilters());
   const [preferNew, setPreferNew] = useState(false);
-  const [criteria, setCriteria] = useState<RpcBody>({});
+  const [openedAt] = useState(Date.now);
+  const clock = useData('self').data?.now;
+  const now = clock ? Date.parse(clock) : openedAt;
+  const validDates = validSearchDates(filters);
+  const region = filters.region.trim();
+  const budget = filters.max ? Number(filters.max) : undefined;
+  const dateReady = validDates && [filters.from, filters.to].every((field) => !field || field.length === 10);
   const [proposal, setProposal] = useState<string>();
   const [mode, setMode] = useState<typeof jointModes[number]>('PREFERRED');
-  const candidates = useJointRecommendations({ ...context, cohort, ...criteria, preferNew: scope === 'friends' && preferNew }, Boolean(selected));
+  const candidates = useJointRecommendations({ ...context, cohort, region: region || undefined,
+    budget: budget !== undefined && budget <= 10_000_000 ? budget : undefined,
+    from: dateReady ? dayBoundary(filters.from) : undefined, to: dateReady ? dayBoundary(filters.to, true) : undefined,
+    preferNew: scope === 'friends' && preferNew,
+  }, Boolean(selected));
   const write = useJointWrite();
-  return <Screen back pageWidth={700}>
-    <Heading title="함께할 프로그램 추천" subtitle={selected ? selected.nickname + '님과 함께할 활동을 골라요.' : undefined} />
-    <ErrorText error={person.error ?? mutual.error ?? partners.error ?? candidates.error ?? write.error ?? group.error ?? estimate.error ?? wallet.error} />
+  const local = useActivityListContext(candidates.data?.map(({ program }) => program.id) ?? [], []);
+  const saved = useSavedPrograms(filters.saved);
+  const distanceById = new Map(local.data?.map((item) => [item.id, item.km]));
+  const savedIds = new Set(saved.data?.map(({ id }) => id));
+  const matches = activityMatcher(filters, now);
+  const visible = validDates ? orderActivity((candidates.data ?? []).map((result) => ({
+    result, id: result.program.id, title: result.program.title, size: 'large' as const, topic: [result.program.activity],
+    region: result.program.region, price: result.program.price, km: distanceById.get(result.program.id), saved: savedIds.has(result.program.id),
+    starts: [result.program.nextStartsAt ?? result.program.startsAt ?? ''].filter(Boolean), available: result.program.available,
+    beginner: result.program.beginner,
+  })).filter(matches), filters.sort) : [];
+  const pending = person.isLoading || mutual.isLoading || candidates.isFetching || groupScope && group.isPending ||
+    matchedScope && friends.isLoading || filters.saved && saved.isLoading || Boolean(filters.nearby) && local.isLoading;
+  return <Screen back tabbed pageWidth={860}>
+    <Heading title="활동" subtitle={selected ? selected.nickname + '님과 함께할 활동을 골라요.' : '공동 참여'} />
+    <ErrorText error={person.error ?? mutual.error ?? partners.error ?? candidates.error ?? write.error ?? group.error ??
+      estimate.error ?? wallet.error ?? friends.error ?? saved.error ?? (filters.nearby ? local.error : null)} />
     {!peer && cohort ? <Card>
       <Heading title="함께할 사람 고르기" />
       <Field label="이름이나 관심사" value={name} onChangeText={setName} maxLength={120} />
       <Button label="사람 검색" icon="search" onPress={() => setQuery(name.trim())} />
       {partners.isFetching && <Skeleton />}
       {partners.data?.map((partner) => <NavRow key={partner.id} title={partner.nickname} icon="user"
-        href={{ pathname: '/joint-experience', params: { peer: partner.id, cohort } }} />)}
+        href={{ pathname: '/activities', params: { peer: partner.id, cohort } }} />)}
       {partners.data?.length === 0 && <T>조건에 맞는 공개 프로필이 없어요.</T>}
     </Card> : null}
     {selected && !cohort && scope === 'friends' && <Choice label="친구와 새로운 활동 먼저" icon="compass"
       active={preferNew} onPress={() => setPreferNew(!preferNew)} />}
-    {selected && !cohort && <RecommendationFilters from={from} to={to} setFrom={setFrom} setTo={setTo} region={region} setRegion={setRegion}
-      budget={budget} setBudget={setBudget} dateInvalid={dateInvalid} onApply={() => setCriteria({
-        budget: budget ? Number(budget) : undefined, region: region.trim(),
-        from: from ? from + 'T00:00:00+09:00' : undefined, to: to ? to + 'T23:59:59+09:00' : undefined,
-      })} />}
-    {person.isFetching || mutual.isLoading || candidates.isFetching || groupScope && group.isPending ? <Skeleton /> : null}
-    {selected && candidates.data?.length === 0 && <Empty title="조건에 맞는 모집이 없어요" icon="calendar">
-      <NavRow href="/activities" title="다른 활동 보기" icon="compass" />
+    {selected && !cohort && <ActivitySearchFilters value={filters} onChange={setFilters} canSave
+      distance={local.data?.some((item) => item.km != null) === true} />}
+    {pending && <Skeleton />}
+    {selected && !pending && <T type="small" accessibilityLiveRegion="polite">검색 결과 {visible.length}개</T>}
+    {selected && !pending && visible.length === 0 && <Empty title="조건에 맞는 모집이 없어요" icon="calendar">
+      <NavRow href="/activities" title="전체 활동 보기" icon="compass" />
     </Empty>}
-    {selected && candidates.data?.map(({ program, venue, version, reason, recipientRegistered }) => <Card key={program.id}>
+    {selected && visible.map(({ result: { program, venue, version, reason, recipientRegistered } }) => <Card key={program.id}>
       <NavRow href={experienceHref(program.id)} title={program.title} icon="calendar"
         subtitle={(program.startsAt ? sessionTime(program.startsAt) + ' · ' : '') + venue + ' · ' + money(program.price)} />
       <T>{reason} 두 사람의 일정, 이동과 비용은 응답 전에 확인해 주세요.</T>
@@ -88,57 +103,8 @@ export function JointExperience() {
       </> : <Button label="활동 같이할래요?" variant="secondary" onPress={() => { setProposal(program.id); write.reset(); }} />}
     </Card>)}
     {write.isSuccess && <T accessibilityLiveRegion="polite">공동 참여 제안을 보냈어요.</T>}
-    <NavRow href="/joint-requests" title="보내고 받은 공동 참여" icon="mail" />
-    {!selected && (person.data?.length === 0 || mutual.data === null || (!peer && !cohort) || groupScope && group.isFetched) &&
+    <NavRow href={{ pathname: '/social', params: { section: 'requests', request: 'joint' } }} title="보내고 받은 공동 참여" icon="mail" />
+    {!selected && (person.data?.length === 0 || mutual.data === null || (!peer && !cohort) || groupScope && group.isFetched || matchedScope && friends.isFetched) &&
       <Empty title="함께할 상대를 다시 골라 주세요" icon="users" />}
-  </Screen>;
-}
-
-function RecommendationFilters({ from, to, setFrom, setTo, region, setRegion, budget, setBudget, dateInvalid, onApply }: {
-  from: string; to: string; setFrom: (value: string) => void; setTo: (value: string) => void;
-  region: string; setRegion: (value: string) => void; budget: string; setBudget: (value: string) => void;
-  dateInvalid: boolean; onApply: () => void;
-}) {
-  const [open, setOpen] = useState(false);
-  return <>
-    <Choice label={open ? '추천 조건 접기' : '날짜·생활권·예산으로 좁히기'} icon="sliders" active={open} onPress={() => setOpen(!open)} />
-    {open && <Card>
-      <Field label="최대 참가비 (원)" value={budget} onChangeText={setBudget} keyboardType="number-pad" maxLength={8} />
-      <Field label="희망 생활권" value={region} onChangeText={setRegion} maxLength={60} />
-      <Field label="가능한 첫 날짜 (YYYY-MM-DD)" value={from} onChangeText={setFrom} maxLength={10} />
-      <Field label="가능한 마지막 날짜 (YYYY-MM-DD)" value={to} onChangeText={setTo} maxLength={10} />
-      {dateInvalid && <T type="small">날짜 형식과 시작·종료 순서를 확인해 주세요.</T>}
-      <Button label="이 조건으로 보기" icon="search"
-        disabled={dateInvalid || Boolean(budget && (!/^\d+$/.test(budget) || Number(budget) > 10000000))}
-        onPress={onApply} />
-    </Card>}
-  </>;
-}
-
-export function JointRequests() {
-  const requests = useJointRequests();
-  const write = useJointWrite();
-  return <Screen back pageWidth={700}>
-    <Heading title="공동 참여" />
-    {requests.isFetching && !requests.data && <Skeleton />}
-    <ErrorText error={requests.error ?? write.error} retry={() => void requests.refetch()} />
-    {requests.data?.length === 0 && <Empty title="아직 공동 참여 제안이 없어요" icon="calendar" />}
-    {requests.data?.map((request) => {
-      const mutate = (action: 'accept' | 'decline' | 'withdraw') => write.mutate({ action, body: { id: request.id } });
-      return <Card key={request.id}>
-        <Badge>{stateLabel[request.state]}</Badge>
-        <NavRow href={experienceHref(request.cohort)} title={request.title} icon="calendar"
-          subtitle={request.peer + ' · ' + modeLabel[request.mode] + ' · 1인 ' + money(request.price)} />
-        {request.state === 'PENDING' && request.incoming && <>
-          <T>프로그램 상세에서 일정과 취소 조건을 확인한 뒤 각자의 참가 신청에 동의해 주세요.</T>
-          <Button label="조건을 확인하고 같이 참여하기" busy={write.isPending} onPress={() => mutate('accept')} />
-          <Button label="제안 거절" variant="secondary" disabled={write.isPending} onPress={() => mutate('decline')} />
-        </>}
-        {(request.state === 'PENDING' && !request.incoming || request.state === 'ACCEPTED' || request.state === 'CONFIRMED') &&
-          <Button label={request.state === 'PENDING' ? '제안 철회' : '공동 신청 취소'} variant="secondary"
-            disabled={write.isPending} onPress={() => mutate('withdraw')} />}
-        {request.state === 'UNAVAILABLE' && <T>모집 상태를 확인하고 개별 신청이나 다른 프로그램을 선택할 수 있어요.</T>}
-      </Card>;
-    })}
   </Screen>;
 }

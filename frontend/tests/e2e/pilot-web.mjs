@@ -36,7 +36,6 @@ async function checkBrowser(output) {
   try {
     const context = await browser.newContext();
     const unexpected = [];
-    const savedIntents = [];
     const telemetry = [];
     await context.routeWebSocket('wss://project.example.invalid/**', () => {});
     await context.route('**/*', async (route) => {
@@ -60,14 +59,16 @@ async function checkBrowser(output) {
         if (rpc === 'app_query' && params.action === 'self') return route.fulfill({ json: self, headers: cors });
         if (rpc === 'pilot_access' && params.action === 'visit') return route.fulfill({ json: { ok: true }, headers: cors });
         if (rpc === 'experience_query' && params.action === 'catalog') return route.fulfill({ json: [], headers: cors });
-        if (rpc === 'universal_intent') {
-          if (params.action === 'save') savedIntents.push(params.body.input);
-          return route.fulfill({ json: { now, intents: [] }, headers: cors });
-        }
+        if (rpc === 'group_recruitment' && params.action === 'list') return route.fulfill({
+          json: { groups: [], nextCursor: null, checking: false }, headers: cors,
+        });
+        if (rpc === 'friend_group' && params.action === 'status') return route.fulfill({
+          json: { state: 'IDLE', offer: null, room: null, expiresAt: null, offered: 0, accepted: 0,
+            prefs: null, intro: [], members: [], lastMessageAt: null, inactive: false }, headers: cors,
+        });
         if (rpc === 'intent_catalog') return route.fulfill({
           json: { categories: [], activities: [], presets: [] }, headers: cors,
         });
-        if (rpc === 'situation_home') return route.fulfill({ json: {}, headers: cors });
       }
       unexpected.push(url.origin + url.pathname);
       return route.abort();
@@ -86,9 +87,8 @@ async function checkBrowser(output) {
     const visible = (locator) => locator.first().waitFor({ timeout: 15000 });
 
     await page.goto(app + '/experiences');
-    await visible(page.getByRole('heading', { name: '같이 해보고 싶었던 일' }));
     await visible(page.getByRole('heading', { name: '참여할 수 있는 체험' }));
-    await visible(page.getByText('현재 조건에서 모집 중인 체험이 없어요'));
+    await visible(page.getByText('이 조건에 맞는 활동이 없어요'));
     await visible(page.getByRole('link', { name: /로그인 또는 가입/ }));
 
     await page.goto(app + '/auth-callback?error=access_denied&error_description=denied');
@@ -115,17 +115,14 @@ async function checkBrowser(output) {
     assert.equal(await page.getByRole('link', { name: /Find Friend AI/ }).count(), 0);
 
     await page.goto(app + '/meeting-intent');
-    await page.getByRole('button', { name: '만남 의사 추가', exact: true }).click({ timeout: 15000 });
-    await page.getByRole('textbox', { name: '함께할 활동 검색' }).fill('퇴근 후 산책');
-    await page.getByRole('button', { name: /퇴근 후 산책.*직접 추가/ }).click({ timeout: 15000 });
-    await page.getByRole('textbox', { name: '만남 제목' }).fill('동네 산책');
-    await visible(page.getByText('1/5개 선택'));
-    assert.equal(await page.getByRole('button', { name: '문장으로 입력하기' }).count(), 0);
-    await page.getByRole('button', { name: '만남 의사 공개' }).click({ timeout: 15000 });
-    await visible(page.getByText('만남 의사 목록을 업데이트했어요.'));
-    assert.deepEqual(savedIntents.map(({ title, activities }) => ({ title, activities })), [
-      { title: '동네 산책', activities: [{ label: '퇴근 후 산책' }] },
-    ]);
+    await page.waitForURL((url) => url.pathname === '/activities', { timeout: 15000 });
+    const search = page.getByRole('textbox', { name: '어떤 활동을 찾고 있나요?' });
+    await search.fill('퇴근 후 산책');
+    await page.getByRole('button', { name: '대규모', exact: true }).click();
+    await visible(page.getByText('검색 결과 0개', { exact: true }));
+    assert.equal(new URL(page.url()).pathname, '/activities');
+    assert.equal(await page.getByRole('tab').count(), 4);
+    assert.equal(await page.getByRole('button', { name: '만남 의사 추가', exact: true }).count(), 0);
     assert.deepEqual(browserErrors, []);
     assert.deepEqual(unexpected, []);
     const sensitive = 'fixture-private-error-that-must-not-leave-the-browser';
@@ -147,7 +144,7 @@ async function checkBrowser(output) {
     assert.equal(sent.tags.failure, 'unhandled');
     await page.goto(app + '/experiences');
     await visible(page.getByRole('heading', { name: '참여할 수 있는 체험' }));
-    console.log('Production web: direct routes, public catalog, fixture account rejection, AI off, and manual intent verified.');
+    console.log('Production web: public catalog, fixture account rejection, disabled legacy routes, four tabs and same-screen search verified.');
   } finally {
     await browser.close();
   }

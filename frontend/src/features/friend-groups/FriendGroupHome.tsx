@@ -1,13 +1,11 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useQuery } from '@tanstack/react-query';
-import { router, useLocalSearchParams } from 'expo-router';
+import { router } from 'expo-router';
 import { useState } from 'react';
 import { Badge, Button, Card, ErrorText, Heading, NavRow, Row, Screen, Skeleton, T } from '@/components/ui';
-import { sessionTime } from '@/features/experience-programs/contract';
-import { idSchema } from '@/infrastructure/supabase/contracts';
-import { queryClient, useApp, useData } from '@/lib/api';
-import { ActivityCommitment } from './ActivityCommitment';
-import { useFriendGroup, useFriendGroupWrite, useFriendWallet, useGroupActivities, type FriendGroup } from './api';
+import { money, sessionTime } from '@/features/experience-programs/contract';
+import { queryClient, useApp, useCommand, useData } from '@/lib/api';
+import { purposes, schedules, useFriendGroup, useFriendGroupWrite, useFriendWallet, useGroupActivities, type FriendGroup } from './api';
 import { GroupWorkspace } from './GroupWorkspace';
 import { useFriendCommitment } from './commitment-api';
 import { conversationStage, openGroupPoll } from './group-engagement';
@@ -18,17 +16,10 @@ import { PointLink } from './PointWallet';
 
 export default function FriendGroupHome() {
   const uid = useApp((state) => state.uid);
-  return <GroupScreen key={uid} home />;
+  return <GroupScreen key={uid} />;
 }
 
-export function MyFriendGroup() {
-  const uid = useApp((state) => state.uid);
-  return <GroupScreen key={uid} home={false} />;
-}
-
-function GroupScreen({ home }: { home: boolean }) {
-  const { activity } = useLocalSearchParams<{ activity?: string }>();
-  const receiptId = !home && idSchema.safeParse(activity).success ? activity : undefined;
+function GroupScreen() {
   const self = useData('self').data;
   const region = self?.region;
   const status = useFriendGroup();
@@ -37,20 +28,18 @@ function GroupScreen({ home }: { home: boolean }) {
   const [form, setForm] = useState(false);
   const [reviewRoom, setReviewRoom] = useState<string>();
   const write = useFriendGroupWrite();
+  const leaveGroup = useCommand();
   const active = group?.state === 'ACTIVE' && group.room;
   const unseen = group?.intro.findIndex((member) => !member.seen) ?? -1;
   const storageKey = 'friend-intro:' + (self?.id ?? '') + ':' + (active || '');
   const introKey = [self?.id, 'friend-intro', active];
   const snoozed = useQuery({
     queryKey: introKey, queryFn: () => AsyncStorage.getItem(storageKey).catch(() => null),
-    enabled: Boolean(home && self && active && unseen >= 0 && !group?.introRequired),
+    enabled: Boolean(self && active && unseen >= 0 && !group?.introRequired),
     staleTime: Infinity,
   });
   const studyingCards = Boolean(active && (group?.introRequired || reviewRoom === active && group?.intro.length ||
-    home && unseen >= 0 && snoozed.isSuccess && !snoozed.data));
-  const activityList = useGroupActivities(receiptId && active && !studyingCards ? active : '');
-  const showReceipt = status.isSuccess && (!active || (!studyingCards && activityList.isSuccess
-    && !activityList.data.some((item) => item.id === receiptId)));
+    unseen >= 0 && snoozed.isSuccess && !snoozed.data));
   const closeIntro = () => {
     setReviewRoom(undefined);
     if (group?.introRequired && active) {
@@ -62,22 +51,24 @@ function GroupScreen({ home }: { home: boolean }) {
   };
   const invite = group?.state === 'PROPOSED' || group?.state === 'ACCEPTED';
   return <Screen pageWidth={720} location={region}>
-    <Heading title={home ? '내 동네 친구 그룹' : '내 그룹'} />
+    <Heading title="내 동네 친구 그룹" />
     {status.isPending && <Skeleton count={2} />}
     <ErrorText error={status.error} retry={() => void status.refetch()} />
-    {receiptId && showReceipt ? <ActivityCommitment key={receiptId} id={receiptId} receiptOnly /> : null}
     {group && !active && <>
       {group.state === 'IDLE' && !form && <Card>
         <Heading title="함께할 동네 친구를 만나요" subtitle="가까운 생활권과 가능한 시간이 맞는 네 명이 친구 그룹이 돼요." />
-        <Button label={group.prefs ? '다시 매칭 시작' : '친구 그룹 매칭 시작'} icon="users" onPress={() => setForm(true)} />
+        <Button label={group.prefs ? '다시 매칭받기' : '친구 그룹 매칭 시작'} icon="users" onPress={() => setForm(true)} />
       </Card>}
       {group.state === 'WAITING' && <Card>
         <Badge icon="clock">매칭 대기 중</Badge>
-        <Heading title="조건이 맞는 친구를 찾고 있어요" subtitle="그룹이 준비되면 알림에서 수락할 수 있어요. 기다리는 동안 활동을 둘러보세요." />
+        <Heading title="조건이 맞는 친구를 찾고 있어요" subtitle="그룹이 준비되면 알림에서 수락할 수 있어요." />
+        {group.prefs && <T type="small">{[region, purposes[group.prefs.purpose], '직선 ' + group.prefs.km + 'km',
+          group.prefs.minAge + '~' + group.prefs.maxAge + '세', ...group.prefs.schedule.map((slot) => schedules[slot]),
+          '활동당 ' + money(group.prefs.budget)].filter(Boolean).join(' · ')}</T>}
         {group.needsConsent && <T>조건 수정에서 멤버 소개 공개에 동의하면 4인 매칭을 계속할 수 있어요.</T>}
         <Row style={{ flexWrap: 'wrap' }}>
-          <Button label="매칭 상태 확인" compact busy={write.isPending} onPress={() => write.mutate({ action: 'refresh' })} />
-          <Button label="조건 수정" compact variant="secondary" onPress={() => setForm(!form)} />
+          <Button label="조건 수정" compact onPress={() => setForm(!form)} />
+          <Button label="매칭 상태 확인" compact variant="secondary" busy={write.isPending} onPress={() => write.mutate({ action: 'refresh' })} />
           <Button label="대기 취소" compact variant="ghost" disabled={write.isPending} onPress={() => {
             setForm(false); write.mutate({ action: 'cancel' });
           }} />
@@ -102,18 +93,22 @@ function GroupScreen({ home }: { home: boolean }) {
     </>}
     {active && group ? <>
       {studyingCards ? <IntroDeck key={active} group={group} room={active} initial={Math.max(0, unseen)} close={closeIntro} />
-        : <GroupOverview group={group} room={active} home={home} balance={wallet.data?.balance}
-          introLabel={unseen >= 0 ? '멤버 소개 이어보기' : '멤버 소개 다시보기'}
-          continueIntro={unseen >= 0 || (!home && group.intro.length > 0) ? () => setReviewRoom(active) : undefined} />}
-      {!home && !studyingCards && <GroupWorkspace key={active} group={group} room={active} />}
+        : <>
+          <GroupOverview group={group} room={active} balance={wallet.data?.balance}
+            introLabel={unseen >= 0 ? '멤버 소개 이어보기' : '멤버 소개 다시보기'}
+            continueIntro={group.intro.length ? () => setReviewRoom(active) : undefined} />
+          <GroupWorkspace key={active} group={group} room={active} leaving={leaveGroup.isPending} leaveError={leaveGroup.error}
+            onLeave={(rematch) => leaveGroup.mutate({ action: 'leave_group', body: { groupId: active } },
+              { onSuccess: () => { if (rematch) setForm(true); } })} />
+        </>}
       {group.introRequired && <IntroSafety group={group} room={active} />}
     </> : null}
     <NavRow href="/activities" title="공개 활동 둘러보기" icon="compass" />
   </Screen>;
 }
 
-function GroupOverview({ group, room, home, balance, introLabel, continueIntro }: {
-  group: FriendGroup; room: string; home: boolean; balance?: number; introLabel: string; continueIntro?: () => void;
+function GroupOverview({ group, room, balance, introLabel, continueIntro }: {
+  group: FriendGroup; room: string; balance?: number; introLabel: string; continueIntro?: () => void;
 }) {
   const schedule = useGroupActivities(room);
   const clock = useData('self').data?.now;
@@ -126,33 +121,29 @@ function GroupOverview({ group, room, home, balance, introLabel, continueIntro }
   const upcoming = confirmed?.find((activity) => Date.parse(activity.at) > now);
   const nextWithCommitment = confirmed?.find((activity) => activity.commitmentStarted
     && Date.parse(activity.at) + activity.minutes * 60_000 >= now);
-  const commitment = useFriendCommitment(nextWithCommitment?.id ?? '', home && Boolean(nextWithCommitment));
+  const commitment = useFriendCommitment(nextWithCommitment?.id ?? '', Boolean(nextWithCommitment));
   const checkIn = commitment.data?.canCheckIn ? nextWithCommitment : undefined;
-  const pending = home && schedule.data?.find((activity) => activity.commitmentStarted && activity.state !== 'CANCELLED'
+  const pending = schedule.data?.find((activity) => activity.commitmentStarted && activity.state !== 'CANCELLED'
     && !activity.confirmed && activity.chosen !== null && activity.choices.includes(activity.chosen)
     && Date.parse(activity.options[activity.chosen - 1]) > now);
   const funding = useFriendCommitment(pending ? pending.id : '', Boolean(pending));
   const deposit = funding.data?.canDeposit && pending ? pending : undefined;
   const stage = conversationStage(group.lastMessageAt, group.inactive, now);
-  const poll = home ? openGroupPoll(schedule.data, now) : undefined;
-  const chatRoute = { pathname: '/group/[id]' as const, params: { id: room } };
-  const title = checkIn ? '지금 체크인할 수 있어요' : deposit ? '내 참가를 확정해 주세요' : poll ? '함께할 시간을 정해요' : stage === 'first' ? '첫 대화를 시작해요'
-    : upcoming && home ? '다음 모임이 있어요' : stage === 'inactive' ? '오랜만에 다시 같이해요'
-      : stage === 'quiet' ? '이번 주에 뭐 할까요?' : '내 친구 그룹';
+  const poll = openGroupPoll(schedule.data, now);
+  const chat = { pathname: '/group/[id]' as const, params: { id: room } };
+  const activityHref = (id: string) => ({ pathname: '/group-activity/[id]' as const, params: { id } });
+  const next = checkIn ? { title: '지금 체크인할 수 있어요', label: 'GPS 체크인 열기', subtitle: checkIn.title, href: activityHref(checkIn.id) }
+    : deposit ? { title: '내 참가를 확정해 주세요', label: '참가 확정 열기', subtitle: deposit.title, href: activityHref(deposit.id) }
+      : poll ? { title: '함께할 시간을 정해요', label: '그룹 활동 투표 보기', subtitle: poll.title, href: chat }
+        : upcoming ? { title: '다음 모임이 있어요', label: upcoming.title, subtitle: sessionTime(upcoming.at), href: activityHref(upcoming.id) }
+          : { title: stage === 'first' ? '첫 대화를 시작해요' : stage === 'inactive' ? '오랜만에 다시 같이해요' : '내 친구 그룹',
+            label: '그룹 채팅 열기', subtitle: undefined, href: chat };
   return <Card>
     <Badge tone="success" icon="users">{group.members.length + 1}명 · 내 친구 그룹</Badge>
-    <Heading title={title} />
-    {checkIn && <NavRow href={{ pathname: '/my-group', params: { activity: checkIn.id } }}
-      title="GPS 체크인 열기" subtitle={checkIn.title} icon="map-pin" />}
-    {!checkIn && deposit && <NavRow href={{ pathname: '/my-group', params: { activity: deposit.id } }}
-      title="참가 확정 열기" subtitle={deposit.title} icon="calendar" />}
-    {!checkIn && !deposit && poll && <NavRow href={chatRoute}
-      title={poll.title} subtitle={poll.mine ? '투표 확인과 일정 확정' : '가능한 시간 투표하기'} icon="calendar" />}
-    {home && upcoming && !checkIn && !deposit && !poll && stage !== 'first' && <NavRow href={{ pathname: '/my-group', params: { activity: upcoming.id } }}
-      title={upcoming.title} subtitle={sessionTime(upcoming.at) + ' · 내 참여 확정'} icon="calendar" />}
-    {(!poll || checkIn || deposit) && <NavRow href={chatRoute} title="그룹 채팅 열기" icon="message-circle" push />}
-    {home && <NavRow href="/my-group" title={stage === 'inactive' ? '가볍게 할 그룹 활동 고르기' : '그룹 활동과 멤버 보기'} icon="calendar" />}
-    {continueIntro && <Button label={introLabel} variant="secondary" onPress={continueIntro} />}
+    <Heading title={next.title} subtitle={next.subtitle} />
+    <Button label={next.label} onPress={() => router.push(next.href)} icon={next.href.pathname === chat.pathname ? 'message-circle' : 'calendar'} />
+    {next.label !== '그룹 채팅 열기' && <NavRow href={chat} title="그룹 채팅 열기" icon="message-circle" push />}
+    {continueIntro && <Button label={introLabel} variant="ghost" onPress={continueIntro} />}
     <PointLink balance={balance} />
   </Card>;
 }

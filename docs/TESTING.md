@@ -227,3 +227,16 @@ npm run test:benchmark -- people-search --density
 | DB 업그레이드와 실행 계획 확인 | `node scripts/test-suites.mjs upgrade --plans` | 버전별 `PASS` 뒤 데이터 보존 표 수를 확인합니다. V11.1 적용 전후의 대기열·포인트·채팅·등록·참석은 `Buffers`, 스캔 방식, 실행 시간을 확인합니다. |
 
 검사는 격리 DB나 합성 입력을 사용합니다. 결과와 측정 조건은 [V11.2 보고서](V11.2_REPORT.md#f-정량적-성능-비교)에 정리했습니다.
+
+## V12.2 화면 이동과 기록
+
+| 확인할 동작 | 명령과 확인할 결과 |
+| --- | --- |
+| 4개 탭, 검색 필터, 익명 공개, 이전 링크 | `npm run test:e2e -- home-navigation` · 360/390px에서 검색 후 상세를 열고 돌아왔을 때 입력·조건을 확인 |
+| 새 가입과 공동 참여 | `npm run test:e2e -- joint-enrollment` · 인증 후 상세 복귀, 받은 요청 수락, 각자의 신청·결제, 신청 상황에서 한 번만 표시 확인 |
+| 그룹, 호감, 친구, 차단 | `npm run test:e2e -- friend-groups friend-group-activation contact-privacy` · 그룹원 소개, 개인 대화 수락·종료, 양쪽 차단, 개별 예치·GPS·환불 확인 |
+| 진행 중 신청과 과거 이력 | `npm run test:e2e -- group-meetings activity-lightning friend-group-activation` · 목록에서 약속을 열고 투표·예치·GPS를 진행한 뒤 완료·취소·미참석과 내 결제 기록 확인 |
+| 운영 모드에서의 링크와 검색 | `npm run test:e2e:pilot-web` · 배포용 웹 빌드에서 공개 목록, 비활성 구버전 링크, 같은 화면 검색과 브라우저 보안 정책 확인 |
+| 기존 마이그레이션과 데이터 보존 | `node scripts/test-suites.mjs upgrade` · 콘솔에서 V10~V12.1의 보존 테이블 수와 두 번째 적용 0건 확인 |
+
+브라우저 화면을 남기려면 `DONGNE_E2E_SCREENSHOTS=1`을 설정합니다. 기본 결과는 `screenshots/local/`입니다. 실제 계정이나 결제 자료를 스크린샷과 테스트에 사용하지 않습니다.

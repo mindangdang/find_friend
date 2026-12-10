@@ -6,11 +6,10 @@ import { cafePhoto } from '@/components/photos';
 import { Badge, Brand, Busy, Button, Card, Choice, Empty, ErrorText, Field, Heading, Row, Screen, T, useColors } from '@/components/ui';
 import { experienceReturnHref } from '@/features/experience-programs/contract';
 import { marketReturnHref } from '@/features/market-experiments/contract';
-import { ModeOptions } from '@/features/social-profile/SocialModeControls';
-import { DemoFaceForm, LocationForm, ProfileForm } from '@/features/social-profile/ProfileForms';
+import { LocationForm } from '@/features/social-profile/ActivityRegion';
+import { DemoFaceForm, ProfileForm } from '@/features/social-profile/ProfileForms';
 import { useApp, useCommand, useData } from '@/lib/api';
 import { appName, brandCopy, configured, deploymentEnvironment, interactiveAccounts, interactiveDemo, mockAccounts, mockMode } from '@/lib/config';
-import type { SocialMode } from '@/lib/types';
 import { externalBrowserNeeded, oauthAvailable, oauthLabels, oauthProviders, resumeDestination } from './oauth';
 import { usePilotAccess } from './pilot-api';
 import { PilotFaceForm, PilotIdentity, PilotPolicies } from './PilotSignup';
@@ -36,12 +35,9 @@ export function OnboardingScreen(params: OnboardingParams) {
     ? <Button label="가입·신고·개인정보 문의" variant="ghost" onPress={() => void Linking.openURL(supportUrl)} />
     : null;
   const request = useCommand();
-  const [mode, setMode] = useState<SocialMode | null>(null);
   const [started, setStarted] = useState(Boolean((experience || params.oauthError === '1') && !mockMode));
-  const [editMode, setEditMode] = useState(false);
   const [consent, setConsent] = useState(false);
-  const [position, setPosition] = useState<{ region: string; lat: number; lon: number }>();
-  const auth = useOnboardingAuth(uid, accounts, () => { setConsent(false); setPosition(undefined); });
+  const auth = useOnboardingAuth(uid, accounts, () => setConsent(false));
   const { accountPicker, busy, error, email, setEmail, code, setCode, codeSent, setCodeSent,
     setDemoMode, connectSeed, openNew, emailCode, oauthLogin, signOut } = auth;
   const publicBrowse = experience ?? market ?? '/experiences';
@@ -122,39 +118,29 @@ export function OnboardingScreen(params: OnboardingParams) {
     {support}
     <Button label="로그아웃" variant="ghost" onPress={signOut} />
   </Screen>;
-  const chooseMode = (!experience && !state.socialMode) || editMode;
-  const totalSteps = experience ? 5 : 6;
-  const step = chooseMode ? 1 : totalSteps - (!state.terms ? 4 : !state.identity ? 3 : !state.face ? 2 : !state.region ? 1 : 0);
+  const totalSteps = 5;
+  const step = !state.terms || external && !pilot.data?.consented ? 1 : !state.identity ? 2 : !state.face ? 3 : !state.region ? 4 : 5;
   return <Screen header={false} pageWidth={565}>
     <View style={{ paddingTop: 18, gap: 16 }}>
       <Brand />
       <Heading title={limited ? '계정 상태' : `${appName} 가입`} subtitle={limited ? undefined : `가입 단계 ${step} / ${totalSteps}`} />
       {limited ? <Empty title={state.status === 'RESTRICTED' ? '이용이 제한된 계정이에요' : '개인정보 삭제 요청을 접수했어요'} icon="lock" /> :
         external && pilot.data && !pilot.data.consented ? <PilotPolicies uid={uid} status={pilot.data} /> :
-        chooseMode ? <View style={{ gap: 12 }}>
-          <Heading title={brandCopy.welcomeTitle} />
-          <ModeOptions value={mode} onChange={setMode} />
-          <Button label="가입 전 동네 활동 둘러보기" variant="secondary" icon="compass"
-            onPress={() => router.push(publicBrowse)} />
-          <Button label="이 방식으로 계속" icon="arrow-right" disabled={!mode} busy={request.isPending} onPress={() => {
-            if (mode) request.mutate({ action: 'social_preferences', body: { mode } }, { onSuccess: () => setEditMode(false) });
-          }} />
-        </View> : !state.terms ? <Card>
+        !state.terms ? <Card>
           <T type="h3">이용 조건 및 개인정보 안내</T>
-          <T color={colors.textSecondary}>만 19세 이상부터 이용할 수 있어요. 본인 및 얼굴 인증이 필요하며 집 주소와 정확한 거주지 위치는 상대방에게 공개되지 않아요.</T>
+          <T color={colors.textSecondary}>만 19세 이상부터 이용할 수 있어요. 본인 및 얼굴 인증이 필요하며 집 주소와 정확한 위치는 상대방에게 공개되지 않아요.</T>
           <Choice label="이용 조건과 개인정보 안내에 동의" active={consent} icon="check" onPress={() => setConsent(!consent)} />
           <Button label="동의하고 계속" disabled={!consent} busy={request.isPending} onPress={() => request.mutate({ action: 'terms' })} />
-          {!experience && <Button label="모드 다시 고르기" variant="ghost" onPress={() => { setMode(state.socialMode); setEditMode(true); }} />}
         </Card> : !state.identity ? mockMode ? <Card>
           <T type="h3">PASS 휴대폰 본인인증</T>
           <T color={colors.textSecondary}>인증된 생년월일을 사용하며 직접 수정할 수 없어요.</T>
           <Button label="테스트 PASS 인증" icon="shield" busy={request.isPending}
             onPress={() => request.mutate({ action: 'mock_identity' })} />
         </Card> : <PilotIdentity uid={uid} enabled={Boolean(pilot.data?.identity)} returned={params.identityVerificationId} /> : !state.face ? mockMode ? <DemoFaceForm /> : <PilotFaceForm uid={uid} /> : !state.region ? <>
-          <LocationForm onChoose={setPosition} />
-          <Button label="거주지 저장" icon="map-pin" disabled={!position} busy={request.isPending}
-            onPress={() => { if (position) request.mutate({ action: 'set_location', body: position }); }} />
-        </> : <ProfileForm self={state} compactSignup={Boolean(experience)} />}
+          <Heading title="활동지역 설정" />
+          <LocationForm key={state.id} saving={request.isPending}
+            onChoose={(position) => request.mutate({ action: 'set_location', body: position })} />
+        </> : <ProfileForm key={state.id} self={state} compactSignup />}
       <ErrorText error={error ?? request.error} />
       {support}
       <Button label={mockMode ? '나가기 · 계정 전환' : '로그아웃'} variant="ghost" onPress={signOut} />

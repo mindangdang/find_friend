@@ -60,7 +60,7 @@ export function MatchPreferences({ prefs, self, profileReady, pending, submit, c
         <Field label="최소 나이" value={min} onChangeText={setMin} keyboardType="number-pad" maxLength={2} />
         <Field label="최대 나이" value={max} onChangeText={setMax} keyboardType="number-pad" maxLength={2} />
       </Row>}
-      <NavRow href="/settings?section=location" title="생활권 확인 또는 수정" icon="map-pin" />
+      <NavRow href="/activity-region" title="활동지역 확인 또는 수정" icon="map-pin" />
       <T type="h3">이동 범위 · 직선 거리</T>
       <Row style={{ flexWrap: 'wrap' }}>
         {distanceOptions.map((value) => <Choice key={value} label={value + 'km'} active={!ownDistance && distance === value}
@@ -97,8 +97,8 @@ export function MatchPreferences({ prefs, self, profileReady, pending, submit, c
         gender: self?.gender === '미공개' ? null : self?.gender ?? null, region: publicRegion, occupation: draft.occupation }} />
       {!profileReady && <>
         <T>인증된 얼굴 사진, 성별, 행정구역 단위의 생활권을 확인해 주세요.</T>
-        <NavRow href="/settings?section=profile" title="프로필 설정 열기" icon="user" />
-        <NavRow href="/settings?section=location" title="생활권 설정 열기" icon="map-pin" />
+        <NavRow href="/profile-edit" title="프로필 수정" icon="user" />
+        <NavRow href="/activity-region" title="활동지역 설정 열기" icon="map-pin" />
       </>}
       {self?.photo?.startsWith('fixture:') && <T type="small">체험용 사진과 인증 상태예요.</T>}
       <Choice label="그룹이 열리면 같은 그룹원에게 위 다섯 항목을 공개하는 데 동의해요"

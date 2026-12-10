@@ -11,9 +11,8 @@ type Destination = { name: string; label: string; icon: IconName };
 
 const tabs: Destination[] = [
   { name: 'index', label: '홈', icon: 'home' },
-  { name: 'my-group', label: '내 그룹', icon: 'users' },
   { name: 'activities', label: '활동', icon: 'calendar' },
-  { name: 'conversations', label: '대화', icon: 'message-circle' },
+  { name: 'social', label: '소셜링', icon: 'message-circle' },
   { name: 'me', label: '내 정보', icon: 'user' },
 ];
 

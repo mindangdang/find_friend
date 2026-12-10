@@ -16,11 +16,13 @@ const publicModules = new Map([
   ['activity-connections/ProgramReport', ['experience-programs']], // Reporting and safety surfaces mounted by programs.
   ['activity-connections/SafetyForm', ['experience-programs']],
   ['activity-connections/SocialPod', ['experience-programs']], // Pod UI inside the cohort journey.
-  ['ai/config', ['activities', 'experience-programs', 'meeting-intents']], // Gateway capability flags.
+  ['ai/config', ['activities', 'experience-programs', 'meeting-intents', 'social-profile']], // Gateway capability flags.
   ['contact-privacy/ContactPrivacy', ['social-profile']], // Contact controls in account settings.
   ['discovery/PreferenceSettings', ['social-profile']], // Discovery and transit settings from the account screen.
   ['discovery/TransitConsent', ['social-profile']],
   ['discovery/preferences', ['groups']], // Refresh eligibility of an existing invitation.
+  ['experience-programs/ActivitySearchFilters', ['joint-experiences']], // Same search controls in the contextual activity picker.
+  ['experience-programs/activity-search', ['joint-experiences']],
   ['experience-programs/ActivityDemand', ['discovery', 'friend-groups']], // Report unmet activity demand from both entry points.
   ['experience-programs/ActivityList', ['discovery']], // Shared public program rail.
   ['experience-programs/MyProgramList', ['meetings']], // Program bookings on the appointments screen.

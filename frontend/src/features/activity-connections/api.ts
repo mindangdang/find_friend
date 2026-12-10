@@ -31,8 +31,21 @@ const board = z.object({
 
 const introduction = z.object({
   id: idSchema, scope: z.enum(['program', 'community', 'friend_group', 'recall']), context: idSchema, incoming: z.boolean(), peer: idSchema, nickname: z.string(),
-  activity: z.string().nullable(), createdAt: z.string(), body: z.string(),
+  activity: z.string().nullable(), createdAt: z.string(), body: z.string(), photo: z.string().nullable().default(null),
+  jointAllowed: z.boolean().optional(), pairAllowed: z.boolean().optional(),
   state: z.enum(['PENDING', 'ACCEPTED', 'DECLINED', 'WITHDRAWN']),
+});
+const matchedFriend = z.object({
+  id: idSchema, introductionId: idSchema, nickname: z.string(), photo: z.string().nullable(),
+  chatId: idSchema.nullable(), jointAllowed: z.boolean(),
+});
+const privateChat = z.object({
+  id: idSchema, nickname: z.string(), photo: z.string().nullable(),
+  lastMessage: z.string().nullable(), lastMessageAt: z.string().nullable(),
+});
+const programNotice = z.object({
+  id: idSchema, title: z.string(), state: z.enum(['OFFERED', 'APPROVAL_PENDING', 'WAITING_TERMS', 'PAYMENT_PENDING', 'CONFIRMED']),
+  announcement: z.string(), requirements: z.string(), nextStartsAt: z.string(), needsReconfirmation: z.boolean(),
 });
 const evidence = z.string().nullable();
 const conversation = z.object({
@@ -104,6 +117,18 @@ export function useIntroductions() {
   return useActivityQuery('inbox', {}, z.array(introduction), true, 15000);
 }
 
+export function useMatchedFriends(enabled = true) {
+  return useActivityQuery('matched_friends', {}, z.array(matchedFriend), enabled);
+}
+
+export function usePrivateChats() {
+  return useActivityQuery('private_chats', {}, z.array(privateChat), true, 15000);
+}
+
+export function useProgramNotices() {
+  return useActivityQuery('program_notices', {}, z.array(programNotice), true, 30000);
+}
+
 export function useActivityConversation(scope: ConversationScope, context: string, enabled: boolean) {
   return useActivityQuery('conversation', { scope, context }, conversation, enabled, 12000);
 }
@@ -133,6 +158,10 @@ export function useActivityConnectionWrite() {
 
 export function conversationHref(scope: ConversationScope, id: string) {
   return { pathname: '/activity-conversation/[id]' as const, params: { scope, id } };
+}
+
+export function matchedActivityHref(peer: string, introductionId: string) {
+  return { pathname: '/activities' as const, params: { peer, scope: 'matched', scopeId: introductionId } };
 }
 
 const podStatus = z.object({

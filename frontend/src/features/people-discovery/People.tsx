@@ -139,7 +139,7 @@ export function PersonCard({ person, scope, scopeId }: { person: Person; scope: 
         href={{ pathname: '/direct-proposal', params: { personId: person.id } }} />}
       {person.group && <NavRow title="여럿이 함께 활동 제안" icon="users"
         href={{ pathname: '/profile/[id]', params: { id: person.id, v7: '1' } }} />}
-      <NavRow title="함께할 프로그램 추천" icon="compass" href={{ pathname: '/joint-experience',
+      <NavRow title="함께할 프로그램 추천" icon="compass" href={{ pathname: '/activities',
         params: { peer: person.id, scope, scopeId } }} />
       {person.met && <NavRow title="재만남과 번개약속" icon="repeat" href={{ pathname: '/connections', params: { person: person.id } }} />}
       {(scope === 'global' || scope === 'saved' || person.group || person.direct.length > 0) && <Button
@@ -174,7 +174,7 @@ export function PeopleSettings() {
           if (!write.isPending) write.mutate({ action: 'save_settings', body: { ...current, direct: current.direct.includes(entry)
             ? current.direct.filter((item) => item !== entry) : [...current.direct, entry] } });
         }} />)}</Row>
-      <NavRow href="/meet-together-settings" title="발견과 소그룹 제안 설정" icon="eye" />
+      <NavRow href="/settings?section=privacy" title="개인정보 및 안전" icon="shield" />
       <T type="h3">공개와 구성 집계</T>
       {([['showAge', '검색 결과에 내 나이 표시'], ['aggregateAge', '프로그램 구성에 내 연령대 집계 허용'],
         ['aggregateGender', '프로그램 구성에 내 성별 집계 허용']] as const).map(([key, label]) =>

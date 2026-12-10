@@ -95,13 +95,11 @@ async function runMeetingIntents({ browser, apiPort, button, heading, text, visi
     });
 
     await Promise.all([
-      login(viewer, '지우로 시작하기', '가까운 동네 친구'),
-      login(author, authorName, '받은 그룹 초대'),
+      login(viewer, '지우로 시작하기'),
+      login(author, authorName),
     ]);
-    await login(desktop, '지우로 시작하기', '가까운 동네 친구');
-    await open(author, '/connections', heading(author, '친구'));
-    await button(author, '동네 소식과 지도').click();
-    await author.getByRole('link', { name: '스토리 올리기' }).click();
+    await login(desktop, '지우로 시작하기');
+    await open(author, '/story', heading(author, '내 스토리'));
     await author.getByRole('link', { name: '상세 활동 의도 관리' }).click();
     await button(author, '만남 의사 추가').click();
     await button(author, '활동 분류 둘러보기').click();
@@ -149,9 +147,8 @@ async function runMeetingIntents({ browser, apiPort, button, heading, text, visi
     await shot(author, '02-multiple-intents-mobile-dark');
 
     async function findPublished(page) {
-      await open(page, '/connections', heading(page, '친구'));
-      await button(page, '동네 소식과 지도').click();
-      await button(page, '함께할 활동 검색').focus();
+      await open(page, '/legacy-friend-discovery', heading(page, '가까운 동네 친구'));
+      await button(page, '함께할 활동 고르기').focus();
       await page.keyboard.press('Enter');
       const search = page.getByRole('textbox', { name: '함께할 활동 검색', exact: true });
       await search.fill('오르골 엽서 조립');
@@ -174,7 +171,7 @@ async function runMeetingIntents({ browser, apiPort, button, heading, text, visi
     await shot(desktop, '04-activity-discovery-desktop-dark');
     await desktop.emulateMedia({ colorScheme: 'light' });
     await shot(desktop, '05-activity-discovery-desktop-light');
-    await open(desktop, '/friends', heading(desktop, '가까운 동네 친구'));
+    await open(desktop, '/legacy-friend-discovery', heading(desktop, '가까운 동네 친구'));
     await visible(button(desktop, '함께할 활동 고르기'));
 
     await button(desktop, '함께할 활동 고르기').click();

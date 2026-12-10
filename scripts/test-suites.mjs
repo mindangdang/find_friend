@@ -100,7 +100,7 @@ async function verifyUpgrade(label, version, explain) {
         PGUSER: decodeURIComponent(url.username), PGPASSWORD: decodeURIComponent(url.password), PGDATABASE: url.pathname.slice(1) },
     }).trim();
     const friendGroups = label !== 'v10';
-    const exchange = ['v11.1', 'v11.2', 'v11.3', 'v12'].includes(label);
+    const exchange = ['v11.1', 'v11.2', 'v11.3', 'v12', 'v12.1'].includes(label);
     const fixture = readFileSync(join(projectRoot, integration, 'friend-group-upgrade.sql'), 'utf8');
     const [baseFixtures, groupFixtures, exchangeFixtures] = fixture.split(/^-- V11(?:\.1)? fixture follows\.$/m);
     psql(baseFixtures + (friendGroups ? groupFixtures : '') + (exchange ? exchangeFixtures : ''));
@@ -110,7 +110,7 @@ async function verifyUpgrade(label, version, explain) {
       'app_private.friend_group_queue', 'app_private.friend_group_activities',
       'app_private.friend_group_ballots', 'app_private.friend_points');
     if (exchange) tables.push('app_private.program_exchange_plans');
-    if (label === 'v12') {
+    if (label === 'v12' || label === 'v12.1') {
       psql(`insert into app_private.v12_payments(proposal,person,version,policy_version,channel_mode,store_id,channel_key,
         transaction_id,state,pending_until,paid_at,returned_at,provider_at,refund_reason,retry_count,next_attempt)
         values('60000000-0000-4000-8000-000000000070','10000000-0000-4000-8000-000000000001',1,
@@ -239,7 +239,10 @@ async function main() {
   if (kind === 'upgrade') {
     const explain = selection[0] === '--plans';
     if (selection.length && (!explain || selection.length !== 1)) throw new Error('Use upgrade or upgrade --plans.');
-    for (const [label, version] of [['v10', '202612090078'], ['v11', '202612090081'], ['v11.1', '202612090086'], ['v11.2', '202612100087'], ['v11.3', '202612100091'], ['v12', '202612100097']]) {
+    for (const [label, version] of [
+      ['v10', '202612090078'], ['v11', '202612090081'], ['v11.1', '202612090086'],
+      ['v11.2', '202612100087'], ['v11.3', '202612100091'], ['v12', '202612100097'], ['v12.1', '202612100102'],
+    ]) {
       await verifyUpgrade(label, version, explain && label === 'v11.2');
     }
     return;

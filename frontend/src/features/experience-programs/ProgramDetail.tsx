@@ -131,7 +131,7 @@ function Details({ program, active, shared, friendRoom }: { program: Detail; act
       {!enrollment && !m && !program.available && publicLink &&
         <NavRow href="/experiences" title="다른 프로그램 둘러보기" icon="compass" />}
       {active && !m && program.available && !program.source && !['AFTER_TRIAL', 'INVITE'].includes(program.admission) &&
-        <NavRow href={{ pathname: '/joint-experience', params: { cohort: program.id } }}
+        <NavRow href={{ pathname: '/activities', params: { cohort: program.id } }}
           title="다른 사람에게 공동 참여 제안" icon="users" />}
       {publicLink && <Row style={[styles.wrap, styles.share]}>
         <Button label="프로그램 공유" icon="link" variant="ghost" compact onPress={() => void share()} />

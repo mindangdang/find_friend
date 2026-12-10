@@ -18,17 +18,17 @@ export function ApplicationStatus({ item }: { item: Application }) {
     {item.status === 'APPROVED' && <NavRow href="/friend-invites?kind=groups" title="받은 초대 확인" icon="mail" />}
     {item.status === 'JOINED' && <NavRow href={{ pathname: '/group/[id]', params: { id: item.groupId } }} title="내 그룹 열기" icon="users" />}
     {['DECLINED', 'EXPIRED', 'INVALIDATED', 'WITHDRAWN'].includes(item.status) &&
-      <NavRow href="/group-discovery" title="다른 그룹 살펴보기" icon="compass" />}
+      <NavRow href="/activities" title="다른 활동 살펴보기" icon="compass" />}
   </>;
 }
 
 export default function Applications() {
   const uid = useApp((state) => state.uid);
   const self = useData('self');
-  const manager = self.data?.socialMode === 'E';
-  const groups = useData('groups', {}, manager);
+  const groups = useData('groups');
   const mine = useRecruitment('mine', {}, Boolean(self.data));
   const managed = groups.data?.filter((group) => group.creator === uid && !['EXPIRED', 'DISBANDED'].includes(group.status)) ?? [];
+  const manager = managed.length > 0;
   const history = mine.data?.map((item) => <Card key={item.id}>
     <T type="h3" accessibilityRole="header">{item.groupName}</T>
     <ApplicationStatus item={item} />
@@ -46,7 +46,7 @@ export default function Applications() {
       </> : <>
         {mine.isPending ? <Skeleton /> : mine.error ? <ErrorText error={mine.error} retry={() => void mine.refetch()} /> :
           history?.length ? history : <Empty title="아직 가입 신청이 없어요" icon="clipboard">
-            <NavRow href="/group-discovery" title="모집 중인 그룹 보기" icon="compass" />
+            <NavRow href="/activities" title="모집 중인 그룹 보기" icon="compass" />
           </Empty>}
       </>}
   </Screen>;

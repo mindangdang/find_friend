@@ -23,6 +23,6 @@ export function GroupParticipation({ program, room, mayApply }: { program: Progr
       rpc: 'friend_program', action: 'share', body: { room: groupRoom, id: program.id },
     })} />}
     <ErrorText error={write.error} />
-    <NavRow href="/my-group" title="내 그룹 보기" icon="users" />
+    <NavRow href="/" title="홈에서 그룹 보기" icon="users" />
   </Card>;
 }

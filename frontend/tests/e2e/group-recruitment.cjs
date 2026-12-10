@@ -8,7 +8,6 @@ const blockedId = '20000000-0000-4000-8000-000000000622';
 const junhoId = '10000000-0000-4000-8000-000000000003';
 const successful = '퇴근 후 동네 식사 모임';
 const blocked = '주말 동네 식사 모임';
-const dinner = '오늘 저녁 같이 밥 먹을 사람';
 const rpc = (name) => '**/rest/v1/rpc/' + name;
 
 async function prepareRecruitment(apiPort) {
@@ -51,26 +50,19 @@ async function runGroupRecruitment({ browser, apiPort, button, heading, text, vi
     page.on('pageerror', (error) => errors.push(error.message));
   }
   await Promise.all([
-    login(applicant, '김서윤', '받은 그룹 초대'),
-    login(second, '이준호', '받은 그룹 초대'),
-    login(manager, '지우로 시작하기', '가까운 동네 친구'),
+    login(applicant, '김서윤'),
+    login(second, '이준호'),
+    login(manager, '지우로 시작하기'),
   ]);
-  await login(blocker, '지우로 시작하기', '가까운 동네 친구');
-  await open(applicant, '/connections', heading(applicant, '친구'));
-  await button(applicant, '동네 소식과 지도').click();
-  await visible(button(applicant, dinner));
-  assert.equal(await button(applicant, '초대 수락').count(), 0);
-  await shot(applicant, '01-상황별-친구-탐색');
-  await button(applicant, dinner).focus();
-  await applicant.keyboard.press('Enter');
-  await button(applicant, '즐겨찾기 추가').click();
-  await visible(button(applicant, '즐겨찾기 해제'));
-  await button(applicant, '검색 조건으로 그룹 보기').click();
-  await visible(heading(applicant, '모집 중인 그룹'));
-  await visible(link(applicant, successful + ' 살펴보기'));
-  assert.equal(await link(applicant, blocked + ' 살펴보기').count(), 0);
-  await shot(applicant, '02-활동별-모집-목록');
-  await link(applicant, successful + ' 살펴보기').click();
+  await login(blocker, '지우로 시작하기');
+  await open(applicant, '/activities', heading(applicant, '활동'));
+  const search = applicant.getByRole('textbox', { name: '어떤 활동을 찾고 있나요?' });
+  await search.fill(successful);
+  await button(applicant, '소규모').click();
+  await visible(link(applicant, successful + ' 자세히 보기'));
+  assert.equal(await link(applicant, blocked + ' 자세히 보기').count(), 0);
+  await shot(applicant, '01-활동별-모집-목록');
+  await link(applicant, successful + ' 자세히 보기').click();
   await visible(heading(applicant, successful));
   await visible(text(applicant, '공개 활동 기록'));
   await visible(applicant.getByText('확인된 그룹 만남 1회', { exact: true }).filter({ visible: true }).first());
@@ -103,8 +95,9 @@ async function runGroupRecruitment({ browser, apiPort, button, heading, text, vi
   await shot(applicant, '05-가입-후-그룹-기록');
   await open(applicant, '/group-applications', text(applicant, '가입 완료'));
 
-  await open(second, '/group-discovery', link(second, blocked + ' 살펴보기'));
-  await link(second, blocked + ' 살펴보기').click();
+  await open(second, '/activities', heading(second, '활동'));
+  await second.getByRole('textbox', { name: '어떤 활동을 찾고 있나요?' }).fill(blocked);
+  await link(second, blocked + ' 자세히 보기').click();
   await button(second, '그룹 참여 신청').click();
   await button(second, '가입 신청 보내기').click();
   await visible(text(second, '검토 대기'));
@@ -128,25 +121,8 @@ async function runGroupRecruitment({ browser, apiPort, button, heading, text, vi
   await button(blocker, '차단 해제').click();
   await visible(text(blocker, '차단한 사용자가 없어요'));
 
-  const elapsed = [];
-  for (const page of [applicant, second]) {
-    const start = performance.now();
-    await open(page, '/connections', button(page, '동네 소식과 지도'));
-    await button(page, '동네 소식과 지도').click();
-    await visible(button(page, dinner));
-    elapsed.push(Math.round(performance.now() - start));
-    const browse = link(page, '모집 중인 그룹 보기');
-    await browse.scrollIntoViewIfNeeded();
-    await visible(browse);
-    assert.ok(await browse.evaluate((element) => {
-      const rect = element.getBoundingClientRect();
-      return rect.top >= 0 && rect.bottom <= innerHeight + 1;
-    }));
-  }
   assert.deepEqual(errors, []);
-  console.log('Mobile web friends tab to first situation card (360px light / 390px dark): %s ms / %s ms',
-    ...elapsed);
-  console.log('Browser passed situation discovery, recruitment, final accept, Journey and blocked approval.');
+  console.log('Browser passed activity search, recruitment, final acceptance, group history and revoked approval.');
 }
 
 module.exports = { prepareRecruitment, runGroupRecruitment };

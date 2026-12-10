@@ -9,7 +9,7 @@ import { ThemeProvider, useColors } from '@/design/theme';
 import { useDiscoveryRevisions } from '@/features/discovery/api';
 import { getLocalAiOrigin } from '@/features/ai/config';
 import { usePilotVisit } from '@/features/social-profile/pilot-api';
-import { pilotOrigin } from '@/lib/config';
+import { mockMode, pilotOrigin } from '@/lib/config';
 import { reportBrowserFailure } from '@/lib/monitoring';
 import { Button, Heading, Screen } from '@/components/ui';
 
@@ -56,6 +56,7 @@ function Routes() {
     <Stack.Screen name="experiences/index" />
     <Stack.Screen name="experiences/[id]" />
     <Stack.Screen name="discover-search" />
+    <Stack.Screen name="discover" />
     <Stack.Screen name="auth-callback" />
     <Stack.Screen name="payment-return" />
     <Stack.Screen name="onboarding" options={{ presentation: 'modal' }} />
@@ -65,14 +66,20 @@ function Routes() {
     </Stack.Protected>
     <Stack.Protected guard={checkingSession || Boolean(self.data?.active)} redirectTo="/onboarding">
       <Stack.Screen name="connections" />
+      <Stack.Screen name="my-group" />
+      <Stack.Screen name="conversations" />
+      <Stack.Screen name="group-activity/[id]" />
       <Stack.Screen name="meetings" />
+      <Stack.Screen name="profile-edit" />
+      <Stack.Screen name="activity-region" />
+      <Stack.Screen name="photo-change" />
+      <Stack.Screen name="my-applications" />
+      <Stack.Screen name="activity-history" />
       <Stack.Screen name="activity/[id]" />
       <Stack.Screen name="activity-conversation/[id]" />
       <Stack.Screen name="activity-library" />
-      <Stack.Screen name="people-and-activities" />
       <Stack.Screen name="experience-session/[id]" />
       <Stack.Screen name="people" />
-      <Stack.Screen name="people-settings" />
       <Stack.Screen name="joint-experience" />
       <Stack.Screen name="joint-requests" />
       <Stack.Screen name="direct-proposal" />
@@ -82,16 +89,11 @@ function Routes() {
       <Stack.Protected guard={Boolean(getLocalAiOrigin())} redirectTo="/activities">
         <Stack.Screen name="ai" />
       </Stack.Protected>
-      <Stack.Screen name="availability" />
-      <Stack.Screen name="meeting-opportunities" />
-      <Stack.Screen name="meet-together-settings" />
       <Stack.Screen name="meeting-proposal/[id]" />
       <Stack.Screen name="market-admin" />
-      <Stack.Screen name="story" />
       <Stack.Screen name="activity-search" />
       <Stack.Screen name="friend-invites" />
       <Stack.Screen name="friends" />
-      <Stack.Screen name="meeting-intent" />
       <Stack.Screen name="lightning/[id]" />
       <Stack.Screen name="lightning-new" />
       <Stack.Screen name="group-experience" />
@@ -102,7 +104,6 @@ function Routes() {
       <Stack.Screen name="checkin" options={{ presentation: 'modal' }} />
       <Stack.Screen name="group/[id]" />
       <Stack.Screen name="groups" />
-      <Stack.Screen name="group-discovery" />
       <Stack.Screen name="group-applications" />
       <Stack.Screen name="group-recruitment/[id]" />
       <Stack.Screen name="group-recruitment-settings/[id]" />
@@ -110,6 +111,17 @@ function Routes() {
       <Stack.Screen name="profile/[id]" />
       <Stack.Screen name="report" />
       <Stack.Screen name="dispute" />
+      <Stack.Protected guard={mockMode} redirectTo="/activities">
+        <Stack.Screen name="legacy-friend-discovery" />
+        <Stack.Screen name="people-and-activities" />
+        <Stack.Screen name="people-settings" />
+        <Stack.Screen name="availability" />
+        <Stack.Screen name="meeting-opportunities" />
+        <Stack.Screen name="meet-together-settings" />
+        <Stack.Screen name="story" />
+        <Stack.Screen name="meeting-intent" />
+        <Stack.Screen name="group-discovery" />
+      </Stack.Protected>
       <Stack.Screen name="notifications" />
       <Stack.Screen name="settings" />
       <Stack.Protected guard={checkingSession || Boolean(self.data?.admin)} redirectTo="/me">

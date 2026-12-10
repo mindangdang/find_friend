@@ -136,7 +136,7 @@ function ParticipantRecall({ session, searchable, ended }: { session: string; se
       <Button label="참가자 신고" variant="ghost" compact onPress={() => setReport(person.id)} />
       {report === person.id && <PastReport session={session} peer={person.id} close={() => setReport(undefined)} />}
       {person.mutual && <NavRow title="활동 같이할래요?" icon="calendar"
-        href={{ pathname: '/joint-experience', params: { peer: person.id, scope: 'recall', scopeId: session } }} />}
+        href={{ pathname: '/activities', params: { peer: person.id, scope: 'recall', scopeId: session } }} />}
       </>}
     </Card>)}
     {ended && searchable && <T type="small">내 관심은 서로 선택했을 때만 보여요. 회차마다 세 명까지 선택할 수 있어요.</T>}

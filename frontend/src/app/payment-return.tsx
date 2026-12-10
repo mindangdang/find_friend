@@ -38,9 +38,9 @@ export default function PaymentReturn() {
         {!result.isError && <Button label="결제 상태 다시 확인" disabled={result.isFetching} onPress={() => void result.refetch()} />}
       </>}
       {activity && match?.[1] === '/my-group?activity='
-        ? <NavRow href={{ pathname: '/my-group', params: { activity } }} title="그룹 활동으로" icon="calendar" />
+        ? <NavRow href={{ pathname: '/group-activity/[id]', params: { id: activity } }} title="그룹 활동으로" icon="calendar" />
         : activity ? <NavRow href={{ pathname: '/meeting-proposal/[id]', params: { id: activity } }} title="2인 약속으로" icon="calendar" />
-          : <NavRow href="/meetings" title="내 약속 보기" icon="calendar" />}
+          : <NavRow href="/my-applications" title="신청 상황 보기" icon="calendar" />}
     </Card>
   </Screen>;
 }

@@ -1,7 +1,6 @@
-import { useLocalSearchParams } from 'expo-router';
-import { MeetingsScreen, type MeetingsParams } from '@/features/meetings/MeetingsScreen';
+import { Redirect, useLocalSearchParams } from 'expo-router';
 
 export default function Meetings() {
-  const params = useLocalSearchParams<MeetingsParams>();
-  return <MeetingsScreen {...params} />;
+  const { section } = useLocalSearchParams<{ section?: string }>();
+  return <Redirect href={section === 'history' ? '/activity-history' : '/my-applications'} />;
 }

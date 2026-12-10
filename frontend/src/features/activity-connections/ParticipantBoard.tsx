@@ -193,7 +193,7 @@ function CandidateActions({ person, id, scope, available }: { person: Candidate;
         })} />
     </> : <Button label="호감 메시지 쓰기" variant="secondary" icon="message-circle" onPress={() => setShowMessage(true)} />)}
     {available && scope === 'program' && <NavRow title="활동 같이할래요?" icon="users"
-      href={{ pathname: '/joint-experience', params: { cohort: id, peer: person.id, scope, scopeId: id } }} />}
+      href={{ pathname: '/activities', params: { cohort: id, peer: person.id, scope, scopeId: id } }} />}
     {podPerson && <>
       <Button label={podPerson.selected ? '같은 조 희망 취소' : '이 사람과 같은 조 희망'} variant="ghost" compact busy={write.isPending}
         onPress={() => write.mutate({ action: 'prefer', body: { scope: 'pod', cohort: id, peer: person.id, enabled: !podPerson.selected } })} />

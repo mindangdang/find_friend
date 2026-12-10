@@ -8,7 +8,8 @@ import { queryClient, useApp } from '@/lib/api';
 export const jointModes = ['PREFERRED', 'REQUIRED'] as const;
 const request = z.object({
   id: z.uuid(), cohort: z.uuid(), title: z.string(), version: z.number(), price: z.number(),
-  mode: z.enum(jointModes), incoming: z.boolean(), peer: z.string(),
+  mode: z.enum(jointModes), incoming: z.boolean(), peer: z.string(), photo: z.string().nullable().default(null),
+  venue: z.string().optional(), startsAt: z.string().nullable().optional(),
   state: z.enum(['PENDING', 'ACCEPTED', 'CONFIRMED', 'DECLINED', 'WITHDRAWN', 'UNAVAILABLE']),
 });
 const recommendation = z.object({ program: programCard, venue: z.string(), version: z.number(), reason: z.string(),

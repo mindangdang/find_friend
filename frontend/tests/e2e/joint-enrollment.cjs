@@ -5,7 +5,6 @@ async function runJointEnrollment({ browser, apiPort, button, heading, text, vis
   const { id, title } = JSON.parse(execFileSync(process.execPath,
     [require.resolve('../integration/supplier-programs.mjs'), 'browser-setup'], { encoding: 'utf8' }));
   const program = '/experiences/' + id;
-  const welcome = '동네에서 함께할 활동을 찾아요';
   const errors = [];
   const pageFor = async (width, colorScheme) => {
     const page = await browser.newPage({ viewport: { width, height: 880 }, isMobile: true, hasTouch: true, colorScheme });
@@ -53,8 +52,11 @@ async function runJointEnrollment({ browser, apiPort, button, heading, text, vis
   await button(newcomer, '동의하고 계속').click();
   await button(newcomer, '테스트 PASS 인증').click();
   await button(newcomer, '테스트 얼굴 인증 완료').click();
-  await button(newcomer, '마포구 테스트 위치').click();
-  await button(newcomer, '거주지 저장').click();
+  await newcomer.context().setGeolocation({ latitude: 37.556, longitude: 126.920, accuracy: 15 });
+  await newcomer.context().grantPermissions(['geolocation']);
+  await button(newcomer, '현재 위치 사용').click();
+  await newcomer.getByLabel('행정구역').fill('마포구');
+  await button(newcomer, '활동지역 저장').click();
   await newcomer.getByLabel('닉네임').fill('시나리오 신규 계정');
   assert.equal(await newcomer.getByLabel('자기소개').count(), 0);
   await button(newcomer, '산책').click();
@@ -62,7 +64,7 @@ async function runJointEnrollment({ browser, apiPort, button, heading, text, vis
   await newcomer.waitForURL('**' + program);
   await visible(button(newcomer, '프로그램 신청하기'));
 
-  await open(sender, '/discover', heading(sender, welcome));
+  await open(sender, '/activities', heading(sender, '활동'));
   await open(sender, '/people', heading(sender, '사람 찾기'));
   await sender.getByLabel('이름, 관심사 또는 소개').fill('김서윤');
   await Promise.all([
@@ -70,8 +72,8 @@ async function runJointEnrollment({ browser, apiPort, button, heading, text, vis
     button(sender, '사람 검색').click(),
   ]);
   await button(sender, '김서윤님과 알아가기').click();
-  await sender.getByRole('link', { name: /함께할 프로그램 추천/ }).click();
-  await visible(heading(sender, '함께할 프로그램 추천'));
+  await sender.getByRole('link', { name: /활동 같이하기|함께할 프로그램 추천/ }).click();
+  await visible(heading(sender, '활동'));
   await visible(text(sender, title));
   await button(sender, '활동 같이할래요?').first().click();
   await button(sender, '동반 필수').click();
@@ -89,7 +91,7 @@ async function runJointEnrollment({ browser, apiPort, button, heading, text, vis
   await visible(noticeOpen);
   const noticeOpenedAt = performance.now();
   await noticeOpen.click();
-  await recipient.waitForURL('**/joint-requests');
+  await recipient.waitForURL((url) => url.pathname === '/social' && url.searchParams.get('request') === 'joint');
   const accept = button(recipient, '조건을 확인하고 같이 참여하기');
   await visible(accept);
   console.log(`공동 참여 알림에서 응답 표시까지 ${Math.round(performance.now() - noticeOpenedAt)}ms`);
@@ -97,13 +99,19 @@ async function runJointEnrollment({ browser, apiPort, button, heading, text, vis
   await visible(text(recipient, '개별 참가 조건 확인 중'));
   await shot(recipient, 'joint-agreed-mobile-dark');
   await open(sender, program, heading(sender, '운영자 승인 대기'));
+  await open(sender, '/my-applications', heading(sender, '신청 상황'));
+  const enrollment = sender.getByRole('link', { name: new RegExp(title) });
+  await visible(enrollment);
+  assert.equal(await enrollment.count(), 1);
+  assert.match(await enrollment.textContent(), /운영자 승인 대기/);
+  await visible(sender.getByRole('link', { name: '연결된 공동 참여 요청' }));
 
   await open(newcomer, '/me', button(newcomer, '로그아웃'));
   await button(newcomer, '로그아웃').click();
   const guestEntry = newcomer.getByRole('link', { name: '로그인 또는 가입', exact: true });
   await newcomer.waitForURL('**/experiences');
   await visible(guestEntry);
-  await open(newcomer, '/joint-requests', guestEntry.or(button(newcomer, '지우로 시작하기')).first());
+  await open(newcomer, '/social?section=requests&request=joint', guestEntry.or(button(newcomer, '지우로 시작하기')).first());
   assert.ok(['/experiences', '/onboarding'].includes(new URL(newcomer.url()).pathname));
   assert.equal(await button(newcomer, '조건을 확인하고 같이 참여하기').count(), 0);
   const unsafe = encodeURIComponent('https://example.invalid/');
@@ -113,7 +121,9 @@ async function runJointEnrollment({ browser, apiPort, button, heading, text, vis
   assert.equal(new URL(newcomer.url()).origin, new URL(sender.url()).origin);
   assert.equal(new URL(newcomer.url()).pathname, '/');
   await open(newcomer, '/me', heading(newcomer, '내 정보'));
-  await newcomer.getByRole('link', { name: '테스트 계정 전환', exact: true }).click();
+  const switchAccount = newcomer.getByRole('link', { name: '테스트 계정 전환', exact: true });
+  if (await switchAccount.isVisible()) await switchAccount.click();
+  else await open(newcomer, '/onboarding?accounts=1', button(newcomer, '김서윤'));
   await button(newcomer, '김서윤').click();
   await visible(heading(newcomer, '내 동네 친구 그룹'));
   await open(newcomer, '/me', text(newcomer, '김서윤'));

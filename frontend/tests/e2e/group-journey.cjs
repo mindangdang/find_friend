@@ -55,7 +55,8 @@ async function runGroupJourney({ browser, apiPort, base, button, heading, text, 
   };
   try {
     const [a, b, c] = await Promise.all([makePage(), makePage(), makePage()]);
-    await Promise.all([login(a, '지우로 시작하기', home), login(b, '김서윤', invites), login(c, '이준호', invites)]);
+    await Promise.all([login(a, '지우로 시작하기'), login(b, '김서윤'), login(c, '이준호')]);
+    await open(a, '/legacy-friend-discovery', heading(a, home));
     assert.equal(await button(b, '목록 보기').count(), 0);
     if (activity) {
       await visible(a.getByRole('button', { name: /, .*보기$/ }).first());
@@ -195,10 +196,10 @@ async function runGroupJourney({ browser, apiPort, base, button, heading, text, 
     const meetingRoute = new URL(a.url()).pathname;
     const vote = '이 시간에 투표';
     const deposit = '참석하고 보증금 예치하기';
-    const meetingAction = (page, label, title = meetingName) => text(page, title).locator('..').getByRole('button', { name: label, exact: true });
+    const meetingEntry = (page, title = meetingName) => page.getByRole('link', { name: new RegExp(title) }).filter({ visible: true }).first();
     if (!activity) {
-      await open(a, '/meetings', meetingAction(a, '일정 후보 보기'));
-      await meetingAction(a, '일정 후보 보기').click();
+      await open(a, '/my-applications', meetingEntry(a));
+      await meetingEntry(a).click();
       await visible(button(a, vote));
     }
     await Promise.all([b, c].map((page) => open(page, meetingRoute, button(page, vote))));
@@ -212,8 +213,8 @@ async function runGroupJourney({ browser, apiPort, base, button, heading, text, 
     await button(c, vote).click();
     await Promise.all([a, b, c].map((page) => visible(button(page, deposit))));
     if (!activity) {
-      await open(b, '/meetings', meetingAction(b, '참석 동의와 보증금 확인'));
-      await meetingAction(b, '참석 동의와 보증금 확인').click();
+      await open(b, '/my-applications', meetingEntry(b));
+      await meetingEntry(b).click();
       await visible(button(b, deposit));
       await shot(a, '06-meeting-funding');
     }
@@ -241,8 +242,8 @@ async function runGroupJourney({ browser, apiPort, base, button, heading, text, 
       await button(a, '개발용 · 약속 시간으로 이동').click();
       await Promise.all([a, b, c].map(async (page) => {
         if (page === b && !activity) {
-          await open(page, '/meetings', meetingAction(page, '체크인하기'));
-          await meetingAction(page, '체크인하기').click();
+          await open(page, '/my-applications', meetingEntry(page));
+          await meetingEntry(page).click();
         } else await button(page, 'GPS 체크인').click();
         await visible(heading(page, 'GPS 체크인'));
         await button(page, '체크인 위치 확인에 동의해요').click();
@@ -258,8 +259,8 @@ async function runGroupJourney({ browser, apiPort, base, button, heading, text, 
     await shot(a, '08-meeting-verified');
     if (!activity) {
       const example = '전시 보고 커피 한 잔';
-      await open(b, '/meetings?section=history', meetingAction(b, '약속 세부 정보', example));
-      await meetingAction(b, '약속 세부 정보', example).click();
+      await open(b, '/meetings?section=history', meetingEntry(b, example));
+      await meetingEntry(b, example).click();
       await visible(text(b, '만남 인증'));
     }
     if (activity) {
@@ -306,7 +307,7 @@ async function runGroupJourney({ browser, apiPort, base, button, heading, text, 
       assert.equal(await a.getByText('정규 만남', { exact: true }).count(), 2);
       await button(a, '타임라인').click();
       assert.equal(await a.getByText('정규 만남', { exact: true }).count(), 2);
-      await open(a, '/friends', heading(a, home));
+      await open(a, '/legacy-friend-discovery', heading(a, home));
       await button(a, '만났던 친구').click();
       await visible(heading(a, '만났던 친구'));
       const pastMarkers = a.getByRole('button', { name: /, .*보기$/ });
@@ -328,10 +329,9 @@ async function runGroupJourney({ browser, apiPort, base, button, heading, text, 
       await a.waitForURL('**/lightning/*');
       const lightningRoute = new URL(a.url()).pathname;
       await open(c, lightningRoute, text(c, '열 수 없는 번개약속이에요'));
-      await open(b, '/meetings', heading(b, '내 활동'));
-      await b.getByRole('link', { name: /받은 번개약속/ }).click();
-      await visible(heading(b, '받은 번개약속'));
-      await b.getByRole('link', { name: /커피.*망원한강공원/ }).and(b.locator(`a[href="${lightningRoute}"]`)).click();
+      const lightningEntry = b.locator(`a[href="${lightningRoute}"]`).filter({ visible: true });
+      await open(b, '/my-applications', lightningEntry);
+      await lightningEntry.click();
       await visible(button(b, '번개약속 수락'));
       await visible(heading(b, '개설자 · 수락한 친구 없음'));
       await visible(heading(b, '함께 초대된 친구'));
@@ -360,7 +360,8 @@ async function runGroupJourney({ browser, apiPort, base, button, heading, text, 
       const malformedDiscovery = (route) => route.request().postDataJSON()?.action === 'new'
         ? route.fulfill({ json: null }) : route.fallback();
       await desktop.route(discoveryRpc, malformedDiscovery);
-      await login(desktop, '지우로 시작하기', home);
+      await login(desktop, '지우로 시작하기');
+      await open(desktop, '/legacy-friend-discovery', heading(desktop, home));
       await visible(button(desktop, '다시 시도'));
       await desktop.unroute(discoveryRpc, malformedDiscovery);
       await button(desktop, '다시 시도').click();

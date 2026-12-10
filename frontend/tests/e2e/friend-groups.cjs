@@ -1,7 +1,7 @@
 const assert = require('node:assert/strict');
 const { execFileSync } = require('node:child_process');
 
-async function runFriendGroups({ browser, button, heading, visible, open, login, shot }) {
+async function runFriendGroups({ browser, button, heading, text, visible, open, login, shot }) {
   const first = await browser.newPage({ viewport: { width: 360, height: 820 }, isMobile: true, hasTouch: true, colorScheme: 'light' });
   const peer = await browser.newPage({ viewport: { width: 390, height: 820 }, isMobile: true, hasTouch: true, colorScheme: 'dark' });
   const errors = [];
@@ -34,7 +34,7 @@ async function runFriendGroups({ browser, button, heading, visible, open, login,
   await visible(first.getByText('2 / 3', { exact: true }));
   await button(first, '다음 멤버 보기').click();
   await button(first, '소개 확인 마치기').click();
-  await open(first, '/my-group', heading(first, '우리끼리 소규모 활동'));
+  await open(first, '/', heading(first, '우리끼리 소규모 활동'));
   await visible(heading(first, '다른 그룹도 만나는 프로그램'));
   await button(first, '소규모 활동 제안하기').click();
   await visible(heading(first, '그룹 활동 제안'));
@@ -55,7 +55,8 @@ async function runFriendGroups({ browser, button, heading, visible, open, login,
   await visible(first.getByText(/내 가능 시간을 저장했어요/));
   assert.ok(await first.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth));
   await shot(first, '03-group');
-  await first.getByText('그룹 채팅 열기', { exact: true }).click();
+  await open(first, '/social?section=chats', heading(first, '소셜링'));
+  await first.getByRole('link', { name: '현재 그룹 대화' }).click();
   const composer = first.getByLabel('그룹 메시지');
   await visible(composer);
   await button(first, '주말 일정 묻기').click();
@@ -68,6 +69,8 @@ async function runFriendGroups({ browser, button, heading, visible, open, login,
   await visible(first.getByText('이번 주말에 시간 괜찮은 분 있나요?', { exact: true }));
   await login(peer, '김서윤');
   await visible(heading(peer, '그룹원 소개'));
+  await button(peer, '나중에 이어보기').click();
+  await visible(heading(peer, '그룹원과 이어가기'));
   await open(peer, '/friend-points', heading(peer, '내 포인트'));
   await visible(peer.getByText('10P', { exact: true }).first());
   await shot(peer, '04-points-dark');
@@ -83,19 +86,44 @@ async function runFriendGroups({ browser, button, heading, visible, open, login,
   await open(peer, '/friend-points', heading(peer, '내 포인트'));
   await visible(peer.getByText('11P', { exact: true }).first());
   assert.equal(await peer.getByText('유효한 답장', { exact: true }).count(), 1);
-  await open(peer, '/my-group', heading(peer, '산책'));
+  await open(peer, '/', heading(peer, '산책'));
   await button(peer, / · 1명$/).click();
   await button(peer, '가능 시간 저장').click();
   await visible(peer.getByText(/내 가능 시간을 저장했어요/));
-  await open(first, '/my-group', heading(first, '산책'));
+  await open(first, '/', heading(first, '산책'));
   await button(first, /로 확정$/).click();
   await visible(first.getByText(/2명 확정 · 나 포함/));
-  await open(peer, '/my-group', heading(peer, '산책'));
+  await open(peer, '/', heading(peer, '산책'));
   await button(peer, '내 참여 철회').click();
   await button(peer, '내 참여 철회 확인').click();
   await visible(peer.getByText(/가능한 시간을 모두 골라 주세요/));
-  await open(first, '/activities', heading(first, '활동'));
-  await open(first, '/discover', heading(first, '동네에서 함께할 활동을 찾아요'));
+  await open(first, '/', heading(first, '그룹원과 이어가기'));
+  await button(first, '김서윤').click();
+  await button(first, '호감 메시지 쓰기').click();
+  const interest = '같이 한강 산책하면 좋겠어요.';
+  await first.getByRole('textbox', { name: '호감 메시지', exact: true }).fill(interest);
+  await button(first, /호감 메시지 보내기 · \d+P/).click();
+  await visible(first.getByText('호감 메시지를 보냈어요. 응답은 소셜링에서 확인해 주세요.', { exact: true }));
+  await open(first, '/friends', first.getByText('아직 1대1 매칭된 친구가 없어요', { exact: true }));
+  await open(peer, '/social?section=requests', peer.getByText(interest, { exact: true }));
+  await button(peer, '대화 수락').click();
+  await visible(peer.getByText('1대1 매칭 완료', { exact: true }));
+  await open(first, '/friends', heading(first, '김서윤'));
+  await first.getByLabel('친구 검색').fill('다른 이름');
+  await visible(first.getByText('검색어와 맞는 친구가 없어요', { exact: true }));
+  await first.getByLabel('친구 검색').fill('서윤');
+  await visible(heading(first, '김서윤'));
+  await first.getByRole('link', { name: '대화하기' }).click();
+  await first.getByLabel('메시지', { exact: true }).fill('산책 전에 시간을 정해요.');
+  await button(first, '보내기').click();
+  await open(peer, '/social?section=chats', peer.getByText('산책 전에 시간을 정해요.', { exact: true }));
+  await button(peer, '지우 대화 열기').click();
+  await visible(heading(peer, '지우'));
+  await button(peer, '대화 옵션').click();
+  await button(peer, '대화 종료').click();
+  await button(peer, '대화 종료 확인').click();
+  await visible(text(peer, '열린 개인 대화가 없어요'));
+  await open(first, '/friends', text(first, '개인 대화 종료'));
   assert.deepEqual(errors, []);
 }
 module.exports = { runFriendGroups };

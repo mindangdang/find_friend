@@ -1,67 +1,52 @@
 import { ContactPrivacy } from '@/features/contact-privacy/ContactPrivacy';
 import { LifestyleSettings } from '@/features/social-profile/ProfileDetails';
-import { PreferenceSettings } from '@/features/discovery/PreferenceSettings';
 import { TransitConsent } from '@/features/discovery/TransitConsent';
 import { OAuthAccountSettings } from './OAuthAccountSettings';
 import { PilotEmailPreference } from './PilotEmailPreference';
-import { PilotFaceForm, PilotIdentity, PolicyLinks } from './PilotSignup';
+import { PilotIdentity, PolicyLinks } from './PilotSignup';
 import { usePilotAccess } from './pilot-api';
 import { PushSettings } from './PushSettings';
-import { router } from 'expo-router';
-import { useState } from 'react';
+import { Redirect, router } from 'expo-router';
+import { useState, type ReactNode } from 'react';
 import { Badge, Busy, Button, Card, useColors, Empty, ErrorText, Heading, NavRow, Row, Screen, T } from '@/components/ui';
-import { InviteToggle, ModeOptions } from '@/features/social-profile/SocialModeControls';
-import { DemoFaceForm, LocationForm, ProfileForm } from '@/features/social-profile/ProfileForms';
 import { useCommand, useData } from '@/lib/api';
-import { mockMode, pilotOrigin } from '@/lib/config';
+import { interactiveDemo, mockMode, pilotOrigin } from '@/lib/config';
 import { dateLabel, depositLabels, won } from '@/lib/format';
-import type { SocialMode } from '@/lib/types';
 
 export type SettingsParams = { section: string; identityVerificationId?: string; oauthError?: string };
 
-export function SettingsScreen({ section, identityVerificationId, oauthError }: SettingsParams) {
+export function SettingsScreen({ section, identityVerificationId, oauthError, contactSettings }: SettingsParams & { contactSettings: ReactNode }) {
   const colors = useColors();
   const self = useData('self');
   const pilot = usePilotAccess(section === 'privacy' ? self.data?.id ?? null : null);
   const update = useCommand();
   const deposits = useData('deposits', {}, section === 'deposits');
   const blocks = useData('blocks', {}, section === 'blocks');
-  const [chosenMode, chooseMode] = useState<SocialMode>();
   const [confirm, setConfirm] = useState(false);
   if (self.isPending) return <Screen back><Busy /></Screen>;
   if (self.error || !self.data) return <Screen back><ErrorText error={self.error} retry={() => void self.refetch()} /></Screen>;
   const data = self.data;
+  if (section === 'profile') return <Redirect href="/profile-edit" />;
+  if (section === 'location') return <Redirect href="/activity-region" />;
+  if (section === 'face') return <Redirect href="/photo-change" />;
+  if (section === 'social' || section === 'recommendation' || section === 'clock' && !(interactiveDemo && data.photo?.startsWith('fixture:')))
+    return <Redirect href="/me" />;
   return <Screen back>
-    {section === 'social' ? <>
-      <Heading title="친구 모드" subtitle="모드를 바꿔도 가입한 그룹, 기존 초대, 약속과 보증금 기록은 유지돼요." />
-      <ModeOptions value={chosenMode ?? data.socialMode} onChange={chooseMode} />
-      <Button label="모드 저장" icon="check" disabled={!chosenMode || chosenMode === data.socialMode} busy={update.isPending}
-        onPress={() => update.mutate({ action: 'social_preferences', body: { mode: chosenMode } }, { onSuccess: () => chooseMode(undefined) })} />
-      {data.socialMode === 'I' && <Card>
-        <InviteToggle value={data.acceptingInvites} disabled={update.isPending}
-          onChange={(acceptingInvites) => update.mutate({ action: 'social_preferences', body: { acceptingInvites } })} />
-        <T type="small" color={colors.textSecondary}>수신을 멈춰도 이미 받은 초대에 응답할 수 있어요.</T>
-      </Card>}
-    </> : section === 'profile' ? <><Heading title="프로필과 관심사 수정" /><ProfileForm self={data} /></> :
-      section === 'privacy' ? <><Heading title="개인정보 및 안전" /><Card>
-        <NavRow href="/settings?section=contacts" title="지인 차단" icon="shield" subtitle="전화번호로 서로의 친구 탐색을 제한해요." />
+    {section === 'privacy' ? <><Heading title="개인정보 및 안전" /><Card>
+        <NavRow href="/settings?section=contacts" title="지인 차단" icon="shield" subtitle="전화번호로 친구 목록과 개인 대화의 노출을 제한해요." />
         {pilotOrigin ? <NavRow href="/settings?section=phone" title="인증된 전화번호 변경" icon="shield" /> : null}
         <NavRow href="/settings?section=blocks" title="차단한 사용자" icon="slash" />
+        <NavRow href="/settings?section=lifestyle" title="생활 패턴 공개 범위" icon="eye" />
         {pilot.data && <PolicyLinks status={pilot.data} />}
       </Card>
+        {data.active && !mockMode && <TransitConsent uid={data.id} />}
         {oauthError === '1' ? <T accessibilityLiveRegion="polite">로그인 수단 확인을 완료하지 못했어요. 다시 시도해 주세요.</T> : null}
-        <OAuthAccountSettings uid={data.id} /></> :
+        <OAuthAccountSettings uid={data.id} />
+        {contactSettings ? <Card>{contactSettings}</Card> : null}</> :
       section === 'phone' && pilotOrigin ? <><Heading title="인증된 전화번호 변경" />
         <PilotIdentity uid={data.id} enabled returned={identityVerificationId} phoneChange /></> :
       section === 'contacts' ? <ContactPrivacy /> :
       section === 'lifestyle' ? <><Heading title="생활 패턴과 만남 기록" subtitle="원하는 항목만 입력하고 각각 공개 범위를 골라요." /><LifestyleSettings /></> :
-      section === 'recommendation' ? <PreferenceSettings /> :
-      section === 'face' ? <><Heading title="사진 변경과 얼굴 재인증" subtitle="사진을 교체할 때마다 새 사진으로 얼굴 대조를 진행해요." />
-        {mockMode ? <DemoFaceForm current={data.photo} /> : <PilotFaceForm uid={data.id} />}</> :
-      section === 'location' ? <><Heading title="거주 지역 변경" /><LocationForm initialRegion={data.region ?? ''}
-        onChoose={(position) => { if (!update.isPending) update.mutate({ action: 'set_location', body: position }); }} />
-        {update.isSuccess && <T color={colors.textPrimary}>거주 지역을 저장했어요.</T>}
-        {data.active && !mockMode && <TransitConsent uid={data.id} />}</> :
       section === 'deposits' ? <><Heading title="보증금·환불 내역" />
         {deposits.isPending ? <Busy /> : deposits.error ? <ErrorText error={deposits.error} retry={() => void deposits.refetch()} /> :
           !deposits.data?.length ? <Empty title="아직 보증금 내역이 없어요" icon="credit-card" /> : deposits.data.map((item) =>
@@ -79,7 +64,7 @@ export function SettingsScreen({ section, identityVerificationId, oauthError }: 
           </Card>}</> :
       section === 'push' ? <><PushSettings enabled={data.notificationsEnabled} refreshSelf={self.refetch} />
       {!mockMode && <PilotEmailPreference uid={data.id} />}</> :
-      section === 'clock' && mockMode ? <><Heading title="테스트 서버 시간" subtitle="변경한 시간은 로컬 테스트 계정 전체에 적용돼요." />
+      section === 'clock' ? <><Heading title="테스트 서버 시간" subtitle="변경한 시간은 로컬 테스트 계정 전체에 적용돼요." />
         <Card>
           <T type="h3">{dateLabel(data.now)}</T>
           <Button label="1시간 진행" variant="secondary" icon="clock" disabled={update.isPending} onPress={() => update.mutate({ action: 'clock', body: { minutes: 60 } })} />

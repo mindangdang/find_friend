@@ -18,7 +18,7 @@ export function IntroDeck({ group, room, initial, close }: { group: FriendGroup;
       <Heading title="그룹원 소개를 불러올 수 없어요" subtitle={group.profileReady
         ? '화면을 다시 열어 주세요.'
         : '인증된 사진과 기본 정보를 확인한 뒤 소개를 이어볼 수 있어요.'} />
-      {!group.profileReady && <NavRow href="/settings?section=profile" title="프로필 설정 열기" icon="user" />}
+      {!group.profileReady && <NavRow href="/profile-edit" title="프로필 수정" icon="user" />}
     </Card>;
   }
   return <Card>

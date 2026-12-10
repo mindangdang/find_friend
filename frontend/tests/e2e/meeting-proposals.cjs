@@ -58,7 +58,7 @@ async function runMeetingProposals({ browser, apiPort, button, heading, text, vi
     await open(guest, '/try-together', heading(guest, '동네에서 같이 해보기'));
     await shot(guest, 'public');
     await Promise.all(actors.map((page, i) => login(page, ['지우로 시작하기', '김서윤', '이준호'][i])));
-    for (const label of ['홈', '내 그룹', '활동', '대화', '내 정보']) {
+    for (const label of ['홈', '활동', '소셜링', '내 정보']) {
       await visible(host.getByRole('tab', { name: label, exact: true }).or(host.getByRole('link', { name: label, exact: true })).first());
     }
     await shot(host, 'home-360');
@@ -143,9 +143,11 @@ async function runMeetingProposals({ browser, apiPort, button, heading, text, vi
     await visible(applicant.getByRole('link', { name: /함께 만든 그룹 보기/ }));
     await applicant.getByRole('link', { name: /함께 만든 그룹 보기/ }).click({ timeout: 30000 });
     await applicant.waitForURL(/\/group\/[\da-f-]+$/u, { timeout: 30000 });
-    await open(host, '/connections', text(host, '이준호'));
+    await open(host, '/friends', heading(host, '내 친구'));
+    await visible(text(host, '아직 1대1 매칭된 친구가 없어요'));
+    assert.equal(await text(host, '이준호').count(), 0);
     assert.deepEqual(failures, []);
-    console.log('Browser passed · public entry, people and activity discovery, story, proposal, three-party consent, GPS, verified friends and a new group.');
+    console.log('Browser passed · public entry, people and activity discovery, story, proposal, three-party consent, GPS, verified attendance, matched-friend exclusion and a new group.');
   } finally {
     if (clockChanged) setup('browser-clock', 'reset');
     if (proposalId) setup('browser-cleanup', proposalId);

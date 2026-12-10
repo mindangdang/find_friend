@@ -1,0 +1,36 @@
+import { useLocalSearchParams } from 'expo-router';
+import { Empty, ErrorText, Heading, NavRow, Screen, Skeleton } from '@/components/ui';
+import { idSchema } from '@/infrastructure/supabase/contracts';
+import { useData } from '@/lib/api';
+import { ActivityCard } from './ActivityCard';
+import { ActivityCommitment } from './ActivityCommitment';
+import { useFriendGroup, useGroupActivities } from './api';
+
+export function GroupActivityDetail() {
+  const { id: input } = useLocalSearchParams<{ id?: string }>();
+  return <Screen back pageWidth={720}>
+    <Heading title="그룹 약속" />
+    <GroupActivity id={idSchema.safeParse(input).data} />
+  </Screen>;
+}
+
+function GroupActivity({ id }: { id?: string }) {
+  const group = useFriendGroup(Boolean(id));
+  const room = group.data?.state === 'ACTIVE' && !group.data.introRequired ? group.data.room ?? '' : '';
+  const activities = useGroupActivities(room);
+  const now = useData('self').data?.now;
+  const activity = activities.data?.find((item) => item.id === id);
+
+  if (!id) return <Unavailable />;
+  if (group.isPending || (room && activities.isPending)) return <Skeleton count={2} />;
+  if (group.error || activities.error) return <ErrorText error={group.error ?? activities.error}
+    retry={() => void (group.error ? group.refetch() : activities.refetch())} />;
+  return activity ? <ActivityCard key={activity.id + ':' + activity.choices.join(',')} activity={activity} room={room} now={now} />
+    : <ActivityCommitment id={id} receiptOnly empty={<Unavailable />} />;
+}
+
+function Unavailable() {
+  return <Empty title="이 약속을 열 수 없어요" icon="calendar">
+    <NavRow href="/" title="홈에서 내 그룹 보기" icon="home" />
+  </Empty>;
+}

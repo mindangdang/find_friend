@@ -30,18 +30,19 @@ async function runProgramEnrollment({ browser, apiPort, button, heading, text, v
       });
     }
     await open(visitor, '/experiences/invalid', text(visitor, '공개되지 않은 프로그램이에요'));
-    const preview = button(visitor, trial.title);
+    const preview = button(visitor, trial.title + ' 참가자 정보판');
     await open(visitor, '/experiences', preview);
-    await visitor.getByRole('link', { name: '참가비·시간으로 활동 찾기', exact: true }).click();
-    await visitor.waitForURL('**/discover-search');
-    await visible(visitor.getByRole('textbox', { name: '무엇을 찾고 있나요?' }));
-    assert.equal(await visitor.getByRole('button', { name: '사람', exact: true }).count(), 0);
-    await visitor.goBack();
+    const search = field(visitor, '어떤 활동을 찾고 있나요?');
+    await search.fill(trial.title);
     await visible(preview);
+    await button(visitor, '대규모').click();
+    await visible(preview);
+    assert.equal(await visitor.getByRole('button', { name: '사람', exact: true }).count(), 0);
     await visitor.getByRole('link', { name: trial.title + ' 자세히 보기', exact: true }).click();
     await visible(heading(visitor, trial.title));
     await visitor.goBack();
     await visible(preview);
+    assert.equal(await search.inputValue(), trial.title);
     let boardRequests = 0;
     visitor.on('request', (request) => {
       if (request.url().endsWith('/rpc/activity_connections') && request.postDataJSON()?.action === 'board') boardRequests++;

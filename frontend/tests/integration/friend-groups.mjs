@@ -101,6 +101,13 @@ if (mode === 'benchmark') {
 } else if (mode === 'browser-setup') {
   const offer = prepare();
   for (const slot of [2, 3, 4]) rpc(slot, 'friend_group', 'accept', { id: offer });
+} else if (mode === 'browser-contact-match') {
+  const offer = prepare();
+  for (const slot of [1, 2, 3, 4]) rpc(slot, 'friend_group', 'accept', { id: offer });
+  const room = status(1).room;
+  rpc(1, 'friend_points', 'interest', { scope: 'friend_group', id: room, peer: uid(2), message: '다음 주 산책을 같이 해요.' });
+  const [request] = rpc(2, 'activity_connections', 'inbox');
+  rpc(2, 'activity_connections', 'accept', { id: request.id });
 } else if (mode === 'browser-legacy-activity') {
   run(`update app_private.friend_group_activities set deposit_required=false where proposer=${quote(uid(1))} and title='산책';`);
 } else if (mode === 'browser-checkin-clock' || mode === 'browser-checkin-closed') {
@@ -177,15 +184,24 @@ if (mode === 'benchmark') {
   assert.equal(run(as(first, `select public.can_read_group_chat(${quote(room)})`)), 't');
   assert.ok(rpc(first, 'app_command', 'send_message', { groupId: room, text: '안녕하세요!' }).id);
   for (const peer of status(spare).intro) rpc(spare, 'friend_group', 'review', { id: room, peer: peer.id });
-  rpc(first, 'friend_points', 'interest', { scope: 'friend_group', id: room, peer: uid(spare) });
+  const interestBody = { scope: 'friend_group', id: room, peer: uid(spare) };
+  rejected(first, 'friend_points', 'interest', { ...interestBody, message: ' ' }, '호감 메시지를');
+  rpc(first, 'friend_points', 'interest', { ...interestBody, message: '  다음에 함께 산책하고 싶어요.  ' });
   const contact = run(`select id from app_private.activity_introductions where sender=${quote(uid(first))}
     and recipient=${quote(uid(spare))} and context_id=${quote(room)};`);
+  const pendingInterest = rpc(spare, 'activity_connections', 'inbox', {}).find(({ id }) => id === contact);
+  assert.equal(pendingInterest.body, '다음에 함께 산책하고 싶어요.');
+  assert.ok(pendingInterest.photo, 'The active room and current disclosure authorize a photo');
+  assert.deepEqual(rpc(spare, 'activity_connections', 'matched_friends'), []);
   rpc(spare, 'activity_connections', 'accept', { id: contact });
   rpc(spare, 'friend_group', 'privacy', { shareBasics: false, sharePhoto: false, receive: true });
   assert.equal(status(spare).room, null);
   assert.ok(!status(first).intro.some((peer) => peer.id === uid(spare)));
   assert.equal(run(as(spare, `select public.can_read_group_chat(${quote(room)})`)), 'f');
   assert.equal(rpc(spare, 'activity_connections', 'conversation', { scope: 'private', context: contact }).context.id, contact);
+  const formerMember = rpc(first, 'activity_connections', 'matched_friends').find(({ id }) => id === uid(spare));
+  assert.equal(formerMember.chatId, contact);
+  assert.equal(formerMember.photo, null, 'The accepted private match cannot retain a withdrawn room photo');
   const pilotRoster = `array[${quote(uid(first))}::uuid,${quote(uid(spare))}::uuid]`;
   const pilot = `app_private.friend_group_pilot(${pilotRoster},app_private.clock()-interval '3 hours',app_private.clock())`;
   assert.equal(run(`select ${pilot};`), '{}');

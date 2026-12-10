@@ -67,8 +67,6 @@ function Responses({ session }: { session: AfterSession }) {
           save.mutate({ action: 'after_choice', body: { id: session.id, peer: person.id, enabled: !person.selected } })} />
         {person.mutual && <Badge tone="success">서로 선택</Badge>}
       </Row>)}
-      {session.people.some((person) => person.mutual) &&
-        <NavRow href="/meeting-opportunities?mode=people" title="기존 함께할 활동 찾기" icon="calendar" />}
     </Card>
     <Card>
       <Heading title="다음에 할 활동과 조건" />

@@ -1,1 +1,1 @@
-export { default } from '@/features/discovery/DiscoverHome';
+export { default } from './discover-search';

@@ -56,14 +56,14 @@ export function ContactPrivacy() {
       useApp.getState().clear();
       await cache.invalidateQueries({ predicate: ({ queryKey }) => queryKey[0] === uid &&
         ['discovery_map', 'profile', 'social_profile', 'social_wishlist', 'story_peer', 'story_discovery', 'story_photo',
-          'group_candidates', 'invites'].includes(String(queryKey[1])) });
+          'group_candidates', 'invites', 'activity_connections', 'friend_group', 'joint_experience'].includes(String(queryKey[1])) });
       setStatus(action === 'add' ? '번호를 차단 목록에 추가했어요.' : '번호 차단을 해제했어요.');
     } catch (failure) { setError(failure); }
     finally { setSaving(false); }
   }
 
   return <>
-    <Heading title="지인 차단" subtitle="등록한 번호의 지인과 서로 친구 탐색에서 표시되지 않아요. 상대에게 알림을 보내지 않아요." />
+    <Heading title="지인 차단" subtitle="등록한 번호와 연결된 계정은 서로의 친구 목록과 개인 대화에서 숨겨져요. 상대에게 알림을 보내지 않아요." />
     {result.isPending ? <Skeleton /> : result.error ? <ErrorText error={result.error} retry={() => void result.refetch()} /> :
       result.data && <>
         {result.data.available ? <Card>
