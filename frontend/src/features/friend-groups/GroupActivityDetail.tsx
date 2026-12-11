@@ -5,6 +5,7 @@ import { useData } from '@/lib/api';
 import { ActivityCard } from './ActivityCard';
 import { ActivityCommitment } from './ActivityCommitment';
 import { useFriendGroup, useGroupActivities } from './api';
+import { PostActivityActions } from './PostActivityActions';
 
 export function GroupActivityDetail() {
   const { id: input } = useLocalSearchParams<{ id?: string }>();
@@ -25,8 +26,14 @@ function GroupActivity({ id }: { id?: string }) {
   if (group.isPending || (room && activities.isPending)) return <Skeleton count={2} />;
   if (group.error || activities.error) return <ErrorText error={group.error ?? activities.error}
     retry={() => void (group.error ? group.refetch() : activities.refetch())} />;
-  return activity ? <ActivityCard key={activity.id + ':' + activity.choices.join(',')} activity={activity} room={room} now={now} />
-    : <ActivityCommitment id={id} receiptOnly empty={<Unavailable />} />;
+  if (!activity) return <ActivityCommitment id={id} archived empty={<Unavailable />} />;
+  const starts = activity.chosen ? activity.options[activity.chosen - 1] : undefined;
+  const time = now ? Date.parse(now) : new Date().getTime();
+  const finished = group.data?.engagement?.establishedActivity === id && !!starts && time >= Date.parse(starts) + activity.minutes * 60_000;
+  return <>
+    <ActivityCard key={activity.id + ':' + activity.choices.join(',')} activity={activity} room={room} now={now} />
+    <PostActivityActions key={id} id={id} finished={finished} />
+  </>;
 }
 
 function Unavailable() {

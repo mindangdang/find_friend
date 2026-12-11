@@ -24,7 +24,7 @@ const uid = (slot) => '10000000-0000-4000-8000-' + String(slot).padStart(12, '0'
 const quote = (value) => "'" + String(value).replaceAll("'", "''") + "'";
 const as = (slot, sql) => `begin; set local role authenticated; set local request.jwt.claim.sub=${quote(uid(slot))}; ${sql}; commit;`;
 const select = (rpc, action, body = {}) => `select public.${rpc}(${quote(action)},${quote(JSON.stringify(body))})`;
-const rpc = (slot, name, action, body) => JSON.parse(run(as(slot, select(name, action, body))));
+const rpc = (slot, name, action, body) => JSON.parse(run(as(slot, select(name, action, body))) || 'null');
 const guard = "do $$begin assert app_private.mock() and exists(select 1 from app_private.local_fixture_authorization), 'Disposable fixtures required'; end$$;";
 const profile = { consent: true, minAge: 19, maxAge: 40, km: 10, schedule: ['WEEKEND'],
   occupation: 'student', purpose: 'friend', budget: 10000, shareBasics: true, sharePhoto: true, disclosureConsent: true, receive: true };
@@ -72,6 +72,35 @@ const concurrently = (input) => new Promise((resolve) => {
   child.stdin.end(input);
 });
 
+function engagementGroup(slots) {
+  const interest = run('select min(id) from public.interests;');
+  addCandidates(slots);
+  for (const slot of slots) rpc(slot, 'friend_group', 'join', { ...profile, interests: [interest] });
+  assert.equal(run('select app_private.friend_match_batch();'), '1');
+  const offer = status(slots[0]);
+  assert.equal(offer.engagement, null);
+  for (const slot of slots) rpc(slot, 'friend_group', 'accept', { id: offer.offer });
+  const group = status(slots[0]);
+  assert.equal(group.engagement.state, 'TRIAL');
+  assert.equal(group.identity.themeKey, interest);
+  assert.equal(group.identity.interests.length, 1);
+  assert.equal(Date.parse(group.engagement.deadline) - Date.parse(group.engagement.activatedAt), 48 * 60 * 60_000);
+  for (const slot of slots) {
+    for (const peer of status(slot).intro) rpc(slot, 'friend_group', 'review', { id: group.room, peer: peer.id });
+  }
+  return group;
+}
+
+function engagementAppointment(room, slots, id, hours) {
+  const startsAt = run(`select app_private.clock()+make_interval(hours=>${hours});`);
+  const create = { room, id, title: '함께하는 주말 산책', venue: '망원한강공원', budget: 0, minutes: 60, minimum: 3, options: [startsAt] };
+  rpc(slots[0], 'friend_activity', 'propose', create);
+  for (const slot of slots) rpc(slot, 'friend_activity', 'vote', { room, id, choices: [1] });
+  assert.equal(rpc(slots[0], 'friend_group', 'activity_agreement', { id }), null);
+  rpc(slots[0], 'friend_activity', 'confirm', { room, id, option: 1, venueId: 'mangwon' });
+  return startsAt;
+}
+
 run(guard);
 if (mode === 'benchmark') {
   const dataset = readFileSync(new URL('friend-group-benchmark.sql', import.meta.url), 'utf8');
@@ -110,6 +139,11 @@ if (mode === 'benchmark') {
   rpc(2, 'activity_connections', 'accept', { id: request.id });
 } else if (mode === 'browser-legacy-activity') {
   run(`update app_private.friend_group_activities set deposit_required=false where proposer=${quote(uid(1))} and title='산책';`);
+} else if (mode === 'browser-first-followup') {
+  run(`update app_private.runtime set test_now=(
+    select p.ends_at+interval '1 second' from app_private.friend_group_engagement e
+    join app_private.v7_proposals p on p.id=e.established_activity
+    order by e.established_at desc limit 1);`);
 } else if (mode === 'browser-checkin-clock' || mode === 'browser-checkin-closed') {
   const detail = run(`select jsonb_build_object('latitude',extensions.st_y(v.point::extensions.geometry),
     'longitude',extensions.st_x(v.point::extensions.geometry),'starts',p.starts_at)
@@ -135,6 +169,101 @@ if (mode === 'benchmark') {
     update app_private.runtime set test_now=app_private.clock()+interval '49 hours';
     select app_private.friend_match_batch();
     commit;`);
+} else if (mode === 'conversation') {
+  run(`update app_private.runtime set test_now=(date_trunc('day',app_private.clock() at time zone 'Asia/Seoul')
+    +interval '1 day 8 hours') at time zone 'Asia/Seoul';`);
+  eligibleDemoProfile();
+  for (const slot of [1, 2, 3, 4]) rpc(slot, 'friend_group', 'join', { ...profile, interests: ['run'] });
+  assert.equal(run('select app_private.friend_match_batch();'), '1');
+  const offer = status(1).offer;
+  for (const slot of [1, 2, 3, 4]) rpc(slot, 'friend_group', 'accept', { id: offer });
+  const room = status(1).room;
+  const roomSql = quote(room);
+  const conversation = (slot, action = 'status', prompt) => rpc(slot, 'friend_group_conversation', action, { room, prompt });
+  const send = (slot, text, replyId, promptId, clientId) =>
+    rpc(slot, 'app_command', 'send_message', { groupId: room, text, replyId, promptId, clientId });
+  const getStage = () => JSON.parse(run(`select app_private.friend_conversation_state(${roomSql});`));
+  const advance = (minutes) => run(`update app_private.runtime set test_now=app_private.clock()+make_interval(mins=>${minutes});`);
+  const countPrompts = () => Number(run(`select count(*) from app_private.friend_conversation_prompts where room=${roomSql};`));
+  const countNotices = () => Number(run(`select count(*) from public.notifications
+    where title='첫 대화 주제가 준비됐어요' and path='/group/'||${roomSql};`));
+  const countChatPoints = () => Number(run(`select count(*) from app_private.friend_points
+    where room=${roomSql} and reason in ('first','restart','reply','exchange');`));
+  const countAudit = (event, id) => Number(run(`select count(*) from public.audit_logs where event=${quote(event)} and entity=${quote(id)};`));
+  rejected(1, 'friend_group_conversation', 'status', { room }, '이용할 수 없어요');
+  rejected(5, 'friend_group_conversation', 'status', { room }, '이용할 수 없어요');
+  for (const slot of [1, 2, 3, 4]) {
+    for (const peer of status(slot).intro) rpc(slot, 'friend_group', 'review', { id: room, peer: peer.id });
+  }
+  run(`update public.private_user_data set notifications_enabled=(user_id<>${quote(uid(3))})
+    where user_id in (${[1, 2, 3, 4].map((slot) => quote(uid(slot))).join(',')});`);
+  run(`select app_private.friend_group_job();`);
+  assert.equal(countPrompts(), 1);
+  assert.equal(countNotices(), 0, 'First prompt should send no notices at 08:00 Seoul time');
+  const firstPrompt = conversation(1);
+  assert.equal(firstPrompt.stage, 'not_started');
+  assert.equal(firstPrompt.prompt.kind, 'ICEBREAKER');
+  assert.equal(firstPrompt.prompt.theme, 'exercise');
+  assert.equal(conversation(1).prompt.id, firstPrompt.prompt.id);
+  assert.equal(countAudit('friend_conversation_prompt_shown', firstPrompt.prompt.id), 1);
+  assert.equal(conversation(1, 'rotate', firstPrompt.prompt.id).prompt.variant, 1);
+  assert.equal(conversation(1, 'rotate', firstPrompt.prompt.id).prompt.variant, 2);
+  assert.equal(conversation(1, 'rotate', firstPrompt.prompt.id).prompt.variant, 2);
+  assert.equal(conversation(1, 'dismiss', firstPrompt.prompt.id).prompt, null);
+  assert.equal(conversation(2).prompt.variant, 0, 'A group member keeps their own variant and dismissal state');
+  advance(60);
+  run(`select app_private.friend_group_job(); select app_private.friend_group_job();`);
+  assert.equal(countNotices(), 1, 'Notify the remaining consenting member exactly once');
+  advance(299);
+  assert.equal(conversation(4).prompt.kind, 'ICEBREAKER');
+  assert.equal(countPrompts(), 1);
+  advance(1);
+  const nextPrompt = conversation(2).prompt;
+  assert.equal(nextPrompt.kind, 'EXPERIENCE');
+  assert.equal(countPrompts(), 2);
+  assert.equal(countChatPoints(), 0);
+
+  const firstBody = { groupId: room, text: '저는 주말마다 동네를 뛰어요.', promptId: nextPrompt.id,
+    clientId: '12345678-1234-4234-9234-123456789012' };
+  const call = as(2, select('app_command', 'send_message', firstBody));
+  const results = await Promise.all([concurrently(call), concurrently(call),
+    concurrently(as(2, select('app_command', 'mark_read', { groupId: room })))]);
+  assert.deepEqual(results.flatMap(({ error }) => error ? [error.message] : []), [], 'Simultaneous sends should both succeed');
+  const [first, retried] = results.slice(0, 2).map(({ output }) => JSON.parse(output));
+  assert.deepEqual(first.rewards, [{ delta: 5, reason: 'first' }]);
+  assert.deepEqual(retried, first);
+  assert.equal(countChatPoints(), 1);
+  assert.equal(countAudit('friend_conversation_prompt_answered', nextPrompt.id), 1);
+  assert.equal(getStage().stage, 'one_sided');
+  assert.deepEqual(send(2, '같이 할 러닝 코스도 찾아봤어요.', first.id).rewards, [], 'A self reply earns no reward');
+  const reply = send(1, '좋아하는 동네 코스가 어디예요?', first.id);
+  assert.deepEqual(reply.rewards, [{ delta: 1, reason: 'reply' }]);
+  const response = send(2, '한강 쪽 코스에서 자주 달려요.', reply.id);
+  assert.deepEqual(response.rewards.map(({ reason }) => reason).sort(), ['exchange', 'reply']);
+  assert.equal(getStage().reciprocal, true);
+  assert.equal(conversation(1).stage, 'active');
+  assert.equal(conversation(1).prompt, null);
+  assert.equal(countChatPoints(), 4);
+
+  assert.ok(rpc(3, 'app_query', 'chat', { id: room }).find(({ id }) => id === reply.id).replyName);
+  rpc(3, 'app_command', 'block', { userId: uid(2) });
+  assert.equal(rpc(3, 'app_query', 'chat', { id: room }).find(({ id }) => id === reply.id).replyText, null);
+  rejected(3, 'app_command', 'send_message', { groupId: room, text: '숨겨진 글에 답장', replyId: first.id }, '답장할 수 없어요');
+  advance(360);
+  assert.equal(getStage().stage, 'inactive');
+  conversation(4);
+  assert.equal(countPrompts(), 2, 'Two prompts already shown on this Seoul date');
+  advance(600);
+  assert.equal(conversation(4).prompt.kind, 'ACTIVITY');
+  assert.equal(countPrompts(), 3);
+  advance(480);
+  assert.equal(getStage().stage, 'planning');
+  conversation(4);
+  assert.equal(countPrompts(), 3, 'Group lifetime limit survives midnight');
+  advance(24 * 60);
+  assert.equal(getStage().stage, 'closed');
+  rejected(4, 'friend_group_conversation', 'status', { room }, '이용할 수 없어요');
+  console.log('PASS themed prompts, Seoul quiet hours and caps, user-level dismiss, point receipts, reciprocal replies, blocking, deadline');
 } else if (mode === 'activation') {
   run("update app_private.runtime set test_now=statement_timestamp()-interval '2 hours';");
   rejected(1, 'friend_group', 'join', profile, '프로필 사진과 기본 정보');
@@ -235,6 +364,139 @@ if (mode === 'benchmark') {
   console.log('PASS pilot aggregates exclude mock identities and deny authenticated access');
   run(readFileSync(new URL('pilot-payments.sql', import.meta.url), 'utf8'));
   console.log('PASS pilot checkout isolation, min roster, GPS reward, refund retry, stale observations and MFA reconciliation');
+  rpc(91, 'friend_group', 'cancel');
+
+  const [e1, e2, e3, e4] = [101, 102, 103, 104];
+  const { room: extendRoom, engagement: trial } = engagementGroup([e1, e2, e3, e4]);
+  const extension = (agree) => ({ id: extendRoom, agree });
+  assert.equal(status(91).identity, null);
+  rejected(91, 'friend_group', 'extend', extension(true), '내 그룹');
+  run(`update app_private.runtime set test_now=${quote(trial.deadline)}::timestamptz-interval '12 hours';`);
+  const jobs = await Promise.all([concurrently('select app_private.friend_group_job();'), concurrently('select app_private.friend_group_job();')]);
+  assert.ok(jobs.every(({ error }) => !error));
+  assert.equal(status(e4).engagement.deadlineNotice, true);
+  assert.equal(run(`select count(*) from public.notifications where user_id=${quote(uid(e4))} and title='초기 소셜링 종료 예정';`), '1');
+  assert.equal(rpc(e1, 'friend_group', 'extend', extension(true)).engagement.extensionVotes, 1);
+  const duplicateVote = as(e2, select('friend_group', 'extend', extension(true)));
+  const duplicates = await Promise.all([concurrently(duplicateVote), concurrently(duplicateVote)]);
+  assert.ok(duplicates.every(({ error }) => !error));
+  assert.equal(status(e4).engagement.extensionVotes, 2);
+  assert.equal(rpc(e2, 'friend_group', 'extend', extension(false)).engagement.extensionVotes, 1);
+  rpc(e3, 'friend_group', 'extend', extension(true));
+  const extended = rpc(e4, 'friend_group', 'extend', extension(true)).engagement;
+  assert.equal(extended.state, 'EXTENDED');
+  assert.equal(extended.extensionCount, 1);
+  assert.equal(Date.parse(extended.deadline) - Date.parse(trial.deadline), 24 * 60 * 60_000);
+  rejected(e2, 'friend_group', 'extend', extension(true), '연장 의사');
+  run(`update app_private.runtime set test_now=${quote(extended.deadline)};`);
+  assert.equal(run(as(e4, `select public.can_read_group_chat(${quote(extendRoom)})`)), 'f', 'Server access closes without cron');
+  const expired = status(e4);
+  assert.equal(expired.state, 'IDLE');
+  assert.equal(expired.room, null);
+  assert.equal(expired.engagement.state, 'EXPIRED');
+  assert.equal(expired.identity, null);
+  assert.equal(status(e3).state, 'IDLE');
+  assert.equal(run(`select count(*) from public.audit_logs where entity=${quote(extendRoom)} and event='friend_engagement_expired';`), '1');
+
+  const [a1, a2, a3, a4] = [111, 112, 113, 114];
+  const { room: agreeRoom, engagement: agreementTrial } = engagementGroup([a1, a2, a3, a4]);
+  const appointment = '88700000-0000-4000-8000-000000000001';
+  const start = engagementAppointment(agreeRoom, [a1, a2, a3], appointment, 52);
+  const consent = { id: appointment, version: 1, agree: true };
+  assert.deepEqual(rpc(a1, 'friend_group', 'activity_agreement', consent), { required: 3, count: 0, version: 1, canAgree: true, agreed: false });
+  assert.equal(rpc(a4, 'friend_group', 'activity_agreement', consent), null);
+  rejected(a4, 'friend_group', 'agree_activity', consent, '참여할 수 있는 활동');
+  for (const slot of [a1, a2]) rpc(slot, 'friend_group', 'agree_activity', consent);
+  assert.equal(status(a1).engagement.state, 'TRIAL');
+  rpc(a3, 'friend_group', 'agree_activity', consent);
+  assert.equal(status(a1).engagement.state, 'ACTIVITY_AGREED');
+  run(`update app_private.v7_proposals set version=2,venue='oil-tank' where id=${quote(appointment)};`);
+  rejected(a3, 'friend_group', 'agree_activity', consent, '최신 활동 조건');
+  assert.equal(rpc(a1, 'friend_group', 'activity_agreement', consent).count, 0);
+  assert.equal(status(a1).engagement.state, 'TRIAL');
+  run(`update app_private.runtime set test_now=${quote(agreementTrial.deadline)}::timestamptz-interval '1 second';`);
+  const changed = { ...consent, version: 2 };
+  for (const slot of [a1, a2, a3]) rpc(slot, 'friend_group', 'agree_activity', changed);
+  assert.equal(status(a1).engagement.agreedActivity, appointment);
+  assert.equal(status(a1).engagement.state, 'ACTIVITY_AGREED');
+  assert.equal(run(`select count(*) from app_private.v7_mock_deposits where proposal_id=${quote(appointment)};`), '0');
+  run(`update app_private.runtime set test_now=${quote(agreementTrial.deadline)}; select app_private.friend_group_job();`);
+  assert.equal(status(a3).engagement.state, 'ACTIVITY_AGREED');
+  const payment = { ...changed, amount: 5000, agreed: true };
+  for (const slot of [a1, a2, a3]) rpc(slot, 'friend_commitment', 'deposit', payment);
+  assert.equal(rpc(a1, 'friend_commitment', 'status', payment).status, 'CONFIRMED');
+  assert.equal(rpc(a4, 'friend_commitment', 'status', payment).deposit, null);
+  run(`update app_private.runtime set test_now=${quote(start)};`);
+  for (const slot of [a1, a2, a3]) {
+    const { nonce } = rpc(slot, 'friend_commitment', 'challenge', payment);
+    assert.equal(rpc(slot, 'friend_commitment', 'checkin', {
+      ...payment, nonce, lat: 37.5695, lon: 126.8933, accuracy: 12, measuredAt: new Date().toISOString(), mocked: false,
+    }).status, 'CHECKED_IN');
+  }
+  assert.equal(status(a4).engagement.state, 'ESTABLISHED');
+  assert.equal(status(a4).engagement.establishedActivity, appointment);
+  assert.equal(run(`select count(*) from app_private.v7_mock_deposits where proposal_id=${quote(appointment)} and refunded_at is not null;`), '3');
+
+  const [p1, p2, p3, p4] = [121, 122, 123, 124];
+  const { room: preserveRoom, engagement: preserveTrial } = engagementGroup([p1, p2, p3, p4]);
+  const previous = '88700000-0000-4000-8000-000000000002';
+  const previousStart = engagementAppointment(preserveRoom, [p1, p2, p3], previous, 54);
+  rpc(p1, 'friend_points', 'interest', { id: preserveRoom, peer: uid(p2), scope: 'friend_group', message: '다음에도 같이 산책해요.' });
+  const [interest] = rpc(p2, 'activity_connections', 'inbox');
+  rpc(p2, 'activity_connections', 'accept', { id: interest.id });
+  rpc(p1, 'friend_points', 'interest', { id: preserveRoom, peer: uid(p3), scope: 'friend_group', message: '다음 주에도 산책할까요?' });
+  const [unanswered] = rpc(p3, 'activity_connections', 'inbox');
+  assert.equal(unanswered.state, 'PENDING');
+  const previousPayment = { id: previous, version: 1, amount: 5000, agreed: true };
+  for (const slot of [p1, p2, p3]) rpc(slot, 'friend_commitment', 'deposit', previousPayment);
+  for (const slot of [p1, p2]) rpc(slot, 'friend_group', 'agree_activity', { id: previous, version: 1, agree: true });
+  run(`update app_private.runtime set test_now=${quote(preserveTrial.deadline)};`);
+  const [lateVote, expiryJob] = await Promise.all([
+    concurrently(as(p3, select('friend_group', 'agree_activity', { id: previous, version: 1, agree: true }))),
+    concurrently('select app_private.friend_group_job();'),
+  ]);
+  assert.ok(lateVote.error && !expiryJob.error, 'An agreement at the exact deadline cannot race past expiration');
+  assert.equal(status(p1).state, 'IDLE');
+  assert.equal(rpc(p1, 'friend_commitment', 'status', previousPayment).venue, '망원한강공원');
+  assert.equal(rpc(p4, 'friend_commitment', 'status', previousPayment), null);
+  assert.equal(rpc(p2, 'activity_connections', 'conversation', { scope: 'private', context: interest.id }).context.id, interest.id);
+  const archived = rpc(p3, 'activity_connections', 'inbox').find(({ id }) => id === unanswered.id);
+  assert.equal(archived.state, 'EXPIRED');
+  assert.equal(archived.photo, null);
+  assert.deepEqual(rpc(p4, 'activity_connections', 'inbox'), []);
+  rejected(p3, 'activity_connections', 'accept', { id: unanswered.id }, '열 수 없는 메시지');
+  rejected(p3, 'friend_group', 'agree_activity', { id: previous, version: 1, agree: true }, '참여할 수 있는 활동');
+  run(`update app_private.runtime set test_now=${quote(previousStart)};`);
+  const { nonce } = rpc(p1, 'friend_commitment', 'challenge', previousPayment);
+  assert.equal(rpc(p1, 'friend_commitment', 'checkin', {
+    ...previousPayment, nonce, lat: 37.5539, lon: 126.8959, accuracy: 12, measuredAt: new Date().toISOString(), mocked: false,
+  }).status, 'CHECKED_IN');
+  assert.equal(rpc(p1, 'friend_commitment', 'status', previousPayment).deposit, 'REFUNDED');
+  assert.equal(status(p1).engagement.state, 'EXPIRED');
+
+  const [r1, r2, r3, r4] = [131, 132, 133, 134];
+  const { room: replanRoom, engagement: initialPlan } = engagementGroup([r1, r2, r3, r4]);
+  const firstPlan = '88700000-0000-4000-8000-000000000003';
+  const secondPlan = '88700000-0000-4000-8000-000000000004';
+  const agreePlan = (id) => {
+    for (const slot of [r1, r2, r3]) rpc(slot, 'friend_group', 'agree_activity', { id, version: 1, agree: true });
+    assert.equal(status(r1).engagement.state, 'ACTIVITY_AGREED');
+  };
+  engagementAppointment(replanRoom, [r1, r2, r3], firstPlan, 54);
+  agreePlan(firstPlan);
+  run(`update app_private.runtime set test_now=${quote(initialPlan.deadline)};`);
+  rpc(r1, 'friend_commitment', 'cancel', { id: firstPlan, version: 1 });
+  const replan = status(r1).engagement;
+  assert.equal(replan.state, 'EXTENDED');
+  assert.equal(replan.extensionCount, 1);
+  assert.equal(Date.parse(replan.deadline) - Date.parse(initialPlan.deadline), 24 * 60 * 60_000);
+  engagementAppointment(replanRoom, [r1, r2, r3], secondPlan, 28);
+  agreePlan(secondPlan);
+  run(`update app_private.runtime set test_now=${quote(replan.deadline)};`);
+  rpc(r1, 'friend_commitment', 'cancel', { id: secondPlan, version: 1 });
+  assert.equal(status(r1).engagement.state, 'EXPIRED');
+  assert.equal(run(`select count(*) from public.audit_logs where event='friend_engagement_replan' and entity=${quote(replanRoom)};`), '1');
+  console.log('PASS V12.3 trial boundaries, concurrent cron and extension, current-version cost-free quorum, established GPS, single replan and expired-room appointment and relationship preservation');
 } else if (!mode) {
   run(readFileSync(new URL('friend-group-first-activity.sql', import.meta.url), 'utf8'));
   run(readFileSync(new URL('friend-group-commitment.sql', import.meta.url), 'utf8'));

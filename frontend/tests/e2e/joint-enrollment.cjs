@@ -39,7 +39,7 @@ async function runJointEnrollment({ browser, apiPort, button, heading, text, vis
   assert.ok(endpoints.has('/functions/v1/dev-session 200'));
   assert.ok(endpoints.has('/auth/v1/verify 200'));
   await sender.reload();
-  await visible(button(sender, '프로그램 신청하기'));
+  await visible(button(sender, '혼자 신청하기'));
   await shot(sender, 'program-after-auth');
 
   await open(newcomer, '/onboarding?accounts=1&experience=' + id, button(newcomer, '새 테스트 계정 가입'));
@@ -62,7 +62,7 @@ async function runJointEnrollment({ browser, apiPort, button, heading, text, vis
   await button(newcomer, '산책').click();
   await button(newcomer, '가입 완료').click();
   await newcomer.waitForURL('**' + program);
-  await visible(button(newcomer, '프로그램 신청하기'));
+  await visible(button(newcomer, '혼자 신청하기'));
 
   await open(sender, '/activities', heading(sender, '활동'));
   await open(sender, '/people', heading(sender, '사람 찾기'));
@@ -73,10 +73,10 @@ async function runJointEnrollment({ browser, apiPort, button, heading, text, vis
   ]);
   await button(sender, '김서윤님과 알아가기').click();
   await sender.getByRole('link', { name: /활동 같이하기|함께할 프로그램 추천/ }).click();
-  await visible(heading(sender, '활동'));
+  await visible(heading(sender, '함께할 활동 고르기'));
   await visible(text(sender, title));
   await button(sender, '활동 같이할래요?').first().click();
-  await button(sender, '동반 필수').click();
+  await button(sender, '둘이 함께할 때만 참가').click();
   await button(sender, '같이하자고 제안 보내기').click();
   await visible(text(sender, '공동 참여 제안을 보냈어요.'));
 

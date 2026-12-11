@@ -55,6 +55,7 @@ export function useGroupChat(id: string, uid: string | null, member: boolean, ac
     if (!member || !uid) return;
     const refreshChat = () => {
       void queryClient.invalidateQueries({ queryKey: [uid, 'chat', { id }] });
+      void queryClient.invalidateQueries({ queryKey: [uid, 'friend_group_conversation', id] });
       if (!activated) void queryClient.invalidateQueries({ queryKey: [uid, 'group', { id }] });
     };
     const channel = supabase.channel(`group:${id}:${uid}`)

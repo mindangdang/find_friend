@@ -24,7 +24,7 @@ async function runSupplierDirectMeetings({ browser, apiPort, button, heading, te
   await button(visitor, '로그인하고 신청하기').click();
   await button(visitor, '지우로 시작하기').click();
   await visitor.waitForURL('**' + program);
-  await button(visitor, '프로그램 신청하기').click();
+  await button(visitor, '혼자 신청하기').click();
   await visible(heading(visitor, '운영자 승인 대기'));
 
   await Promise.all([login(provider, '김서윤'), login(outsider, '이준호')]);

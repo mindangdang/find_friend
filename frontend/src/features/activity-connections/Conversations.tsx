@@ -1,11 +1,12 @@
 import { router, useLocalSearchParams } from 'expo-router';
-import { useState, type ReactNode } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import { Pressable, View } from 'react-native';
 import { Avatar } from '@/components/photos';
 import { Badge, Button, Card, Choice, Empty, ErrorText, Field, Heading, NavRow, Row, Screen, Skeleton, T } from '@/components/ui';
 import { experienceHref, sessionTime } from '@/features/experience-programs/contract';
 import { useFriendGroup } from '@/features/friend-groups/api';
 import { idSchema } from '@/infrastructure/supabase/contracts';
+import { observeInterestReceived } from '@/lib/product-observation';
 import {
   conversationHref, conversationScope, matchedActivityHref, useActivityConnectionWrite,
   useActivityConversation, useContactSettings, useIntroductions, usePrivateChats, useProgramNotices,
@@ -13,7 +14,7 @@ import {
 import { SafetyForm } from './SafetyForm';
 
 const states = {
-  PENDING: '응답 대기', ACCEPTED: '1대1 매칭 완료', DECLINED: '거절됨', WITHDRAWN: '철회 또는 대화 종료',
+  PENDING: '응답 대기', ACCEPTED: '1대1 매칭 완료', DECLINED: '거절됨', WITHDRAWN: '철회 또는 대화 종료', EXPIRED: '그룹 종료',
 };
 const wrap = { flexWrap: 'wrap', gap: 8 } as const;
 
@@ -60,6 +61,7 @@ function IntroductionCard({ item }: { item: NonNullable<ReturnType<typeof useInt
   const [reason, setReason] = useState('');
   const [actions, setActions] = useState(false);
   const [confirmBlock, setConfirmBlock] = useState(false);
+  useEffect(() => { if (item.incoming && item.state !== 'EXPIRED') observeInterestReceived(item.id); }, [item.id, item.incoming, item.state]);
   return <Card>
     <Row>
       <Avatar path={item.photo} name={item.nickname} size={48} />
@@ -70,6 +72,7 @@ function IntroductionCard({ item }: { item: NonNullable<ReturnType<typeof useInt
     </Row>
     <Row style={wrap}><Badge>{states[item.state]}</Badge><T type="small">{item.incoming ? '받은 메시지' : '보낸 메시지'}</T></Row>
     <T selectable>{item.body}</T>
+    {item.state === 'EXPIRED' && <T type="small">그룹이 종료되어 이 요청에 응답할 수 없어요.</T>}
     {item.state === 'ACCEPTED' && <NavRow href={conversationHref('private', item.id)} title="개인 대화 열기" icon="message-circle" />}
     <Row style={wrap}>
       {item.incoming && item.state === 'PENDING' && <>
@@ -79,14 +82,14 @@ function IntroductionCard({ item }: { item: NonNullable<ReturnType<typeof useInt
       </>}
       {!item.incoming && item.state === 'PENDING' && <Button label="메시지 철회" compact variant="secondary" busy={write.isPending}
         onPress={() => write.mutate({ action: 'withdraw', body: { id: item.id } })} />}
-      <Button label={actions ? '메시지 옵션 닫기' : '메시지 옵션'} compact variant="ghost" onPress={() => setActions(!actions)} />
+      {item.state !== 'EXPIRED' && <Button label={actions ? '메시지 옵션 닫기' : '메시지 옵션'} compact variant="ghost" onPress={() => setActions(!actions)} />}
     </Row>
-    {actions && <Row style={wrap}>
+    {item.state !== 'EXPIRED' && actions && <Row style={wrap}>
       {item.incoming && <Button label="메시지 신고" compact variant="ghost" onPress={() => { setReport(!report); setReason(''); }} />}
       <Button label={confirmBlock ? '상대 차단 확인' : '상대 차단'} compact variant={confirmBlock ? 'danger' : 'ghost'}
         busy={write.isPending} onPress={() => confirmBlock ? write.mutate({ action: 'block', body: { id: item.id } }) : setConfirmBlock(true)} />
     </Row>}
-    {actions && report && <ReportForm reason={reason} setReason={setReason} busy={write.isPending}
+    {item.state !== 'EXPIRED' && actions && report && <ReportForm reason={reason} setReason={setReason} busy={write.isPending}
       cancel={() => setReport(false)} submit={() => write.mutate({
         action: 'report_introduction', body: { id: item.id, text: reason },
       }, { onSuccess: () => setReport(false) })} />}
@@ -182,7 +185,7 @@ export function ActivityConversation({ pairForm }: {
     {!scope || !id ? <Empty title="열 수 없는 대화예요" /> : read.isPending && <Skeleton />}
     <ErrorText error={read.error ?? write.error} retry={read.error ? () => void read.refetch() : undefined} />
     {match && <Card>
-      {match.jointAllowed && <NavRow href={matchedActivityHref(match.peer, match.id)} title="활동 같이하기" icon="calendar" />}
+      {match.jointAllowed && <NavRow href={matchedActivityHref(match.peer, match.id, 'private_chat')} title="활동 같이하기" icon="calendar" />}
       {match.pairAllowed && pairForm && <Button label={pairOpen ? '2인 활동 작성 접기' : '2인 활동 제안'} variant="secondary" compact
         onPress={() => setPairOpen(!pairOpen)} />}
       <Button label={safetyOpen ? '대화 옵션 닫기' : '대화 옵션'} variant="ghost" compact

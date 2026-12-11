@@ -652,13 +652,24 @@ try {
     assert.equal(Date.parse(notice.nextStartsAt), Date.parse(slot(24)));
     assert.ok(!JSON.stringify(notice).includes(post.text), 'An attendee post is never an official announcement');
 
-    const intro = (user, target, room = context) => connection(user, 'introduce', { ...room, peer: account(target), text: '활동에 관한 메시지' });
+    const intro = (user, target, room = context) => connection(user, 'introduce', { ...room, peer: account(target), text: '활동에 관한 메시지', source: 'activity_detail' });
     const invitation = intro(1, 2);
     const matchedFriends = (user) => connection(user, 'matched_friends');
     const privateRoom = { scope: 'private', context: invitation.id };
     assert.deepEqual(matchedFriends(1), [], 'Private saves and pending requests do not create friends');
     rejected(() => connection(1, 'conversation', privateRoom), /열 수 없는/);
+    const observe = (user, action, body) => call(user, 'product_observation', action, body);
+    for (const user of [0, 1, 3]) observe(user, 'interest_received', { id: invitation.id });
+    assert.equal(psql(`select engagement_seen_at is null from app_private.activity_introductions where id=${literal(invitation.id)};`), 't');
+    assert.equal(observe(2, 'interest_received', { id: invitation.id }), true);
+    assert.equal(observe(2, 'post_activity_action_selected', { source: 'activity_completed', choice: 'next', id: invitation.id }), false);
+    assert.equal(observe(2, 'interest_composer_opened', { source: 'invalid' }), false);
+    for (let repeat = 0; repeat < 2; repeat++) assert.equal(observe(1, 'interest_composer_opened', { source: 'activity_detail' }), true);
+    assert.equal(psql(`select count(*) from app_private.social_engagement_observations
+      where viewer=${literal(account(1))} and event='interest_composer_opened' and fixture;`), '1');
     assert.equal(connection(2, 'accept', { id: invitation.id }).state, 'ACCEPTED');
+    assert.equal(psql(`select engagement_source from app_private.activity_introductions where id=${literal(invitation.id)}
+      and engagement_seen_at is not null and engagement_accepted_at is not null;`), 'activity_detail');
     const [match] = matchedFriends(1);
     assert.deepEqual([match.id, match.introductionId, match.chatId, match.jointAllowed],
       [account(2), invitation.id, invitation.id, true]);
@@ -742,7 +753,7 @@ try {
     assert.ok(!recommend({ budget: 11999 }).some((entry) => entry.program.id === program.id));
     assert.ok(!recommend({ to: date(1) }).some((entry) => entry.program.id === program.id));
     const command = { peer: account(2), cohort: program.id, version: program.version, mode: 'REQUIRED', scope: 'global' };
-    const request = joint(1, 'request', command);
+    const request = joint(1, 'request', { ...command, source: 'home', entry: 'person' });
     assert.equal(request.state, 'PENDING');
     assert.equal(query(2, 'detail', program.id).membership, null);
     rejected(() => joint(1, 'accept', { id: request.id }), /상태/);
@@ -750,6 +761,8 @@ try {
     rejected(() => joint(2, 'request', { ...command, peer: account(1) }), /이미/);
     assert.equal(joint(2, 'accept', { id: request.id }).state, 'ACCEPTED');
     assert.equal(joint(2, 'accept', { id: request.id }).state, 'ACCEPTED');
+    assert.equal(psql(`select engagement_source||':'||engagement_entry from app_private.joint_experience_requests
+      where id=${literal(request.id)} and engagement_accepted_at is not null;`), 'home:person');
     for (const user of [1, 2]) ops(2, program, 'ops_approve', { user: account(user) });
     ops(2, program, 'ops_payment', { user: account(1), amount: 12000 });
     assert.equal(query(1, 'detail', program.id).membership.state, 'PAYMENT_PENDING');

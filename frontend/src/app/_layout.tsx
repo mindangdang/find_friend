@@ -67,6 +67,7 @@ function Routes() {
     <Stack.Protected guard={checkingSession || Boolean(self.data?.active)} redirectTo="/onboarding">
       <Stack.Screen name="connections" />
       <Stack.Screen name="my-group" />
+      <Stack.Screen name="social-action" />
       <Stack.Screen name="conversations" />
       <Stack.Screen name="group-activity/[id]" />
       <Stack.Screen name="meetings" />

@@ -80,7 +80,7 @@ export function useFriendCommitmentWrite(id: string) {
     onSuccess: (data) => {
       if (!uid || uid !== useApp.getState().uid) return;
       queryClient.setQueryData([uid, 'friend_commitment', 'status', id], data);
-      return Promise.all(['friend_activity', 'friend_points', 'v7_relationship', 'v7_proposal'].map((key) =>
+      return Promise.all(['friend_activity', 'friend_group', 'friend_points', 'v7_relationship', 'v7_proposal'].map((key) =>
         queryClient.invalidateQueries({ queryKey: [uid, key] })));
     },
     onError: () => queryClient.invalidateQueries({ queryKey: [uid, 'friend_commitment', 'status', id] }),

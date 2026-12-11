@@ -61,8 +61,9 @@ async function main() {
   async function login(page, name) {
     await open(page, '/onboarding?accounts=1', button(page, name));
     await button(page, name).click();
-    await visible(heading(page, '내 동네 친구 그룹'));
-
+    await visible(heading(page, '내 동네 친구 그룹')
+      .or(heading(page, '그룹원 소개'))
+      .or(button(page, '그룹 대화하기')).first());
   }
 
   mkdirSync(screenshots, { recursive: true });

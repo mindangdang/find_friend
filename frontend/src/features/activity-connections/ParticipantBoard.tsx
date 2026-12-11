@@ -8,6 +8,7 @@ import { peopleHref } from '@/features/people-discovery/api';
 import { conversationHref, useActivityConnectionWrite, useParticipantBoard, usePodStatus, type ActivityScope, type Candidate } from './api';
 
 import { ProgramReport } from './ProgramReport';
+import { InterestMessageComposer } from './InterestMessageComposer';
 
 const filters = [
   ['all', '전체'], ['peers', '비슷한 나이'], ['common', '공통 관심사'], ['new', '첫 참여'],
@@ -168,9 +169,7 @@ function CandidateGrid({ people, select, selected }: { people: Candidate[]; sele
 }
 
 function CandidateActions({ person, id, scope, available }: { person: Candidate; id: string; scope: ActivityScope; available: boolean }) {
-  const [draft, setDraft] = useState('');
   const [showMessage, setShowMessage] = useState(false);
-  const [status, setStatus] = useState('');
   const write = useActivityConnectionWrite();
   const body = { peer: person.id, scope, context: id };
   const pod = usePodStatus(id, scope === 'program');
@@ -183,17 +182,11 @@ function CandidateActions({ person, id, scope, available }: { person: Candidate;
     </Row>
     <Button label={person.saved ? '저장 취소' : '이 활동에 참가자 저장'} variant="secondary" busy={write.isPending}
       onPress={() => write.mutate({ action: 'save', body: { ...body, enabled: !person.saved } })} />
-    {person.contact && (showMessage ? <>
-      {scope === 'program' && <T type="small">호감 메시지는 참가 신청과 별개예요.</T>}
-      <Field label="활동과 관련된 호감 메시지" value={draft} onChangeText={setDraft} maxLength={160} multiline
-        placeholder="저도 이번 활동에 관심 있어요." />
-      <Button label="호감 메시지 보내기" icon="send" disabled={!draft.trim()} busy={write.isPending}
-        onPress={() => write.mutate({ action: 'introduce', body: { ...body, text: draft } }, {
-          onSuccess: () => { setStatus('호감 메시지를 보냈어요. 대화에서 응답을 확인할 수 있어요.'); setShowMessage(false); },
-        })} />
-    </> : <Button label="호감 메시지 쓰기" variant="secondary" icon="message-circle" onPress={() => setShowMessage(true)} />)}
+    {person.contact && (showMessage ? <InterestMessageComposer peer={person.id} nickname={person.nickname} photo={person.photo}
+      scope={scope} context={id} source="activity_detail" onCancel={() => setShowMessage(false)} />
+      : <Button label="호감 메시지 쓰기" variant="secondary" icon="message-circle" onPress={() => setShowMessage(true)} />)}
     {available && scope === 'program' && <NavRow title="활동 같이할래요?" icon="users"
-      href={{ pathname: '/activities', params: { cohort: id, peer: person.id, scope, scopeId: id } }} />}
+      href={{ pathname: '/activities', params: { cohort: id, peer: person.id, scope, scopeId: id, source: 'activity_detail' } }} />}
     {podPerson && <>
       <Button label={podPerson.selected ? '같은 조 희망 취소' : '이 사람과 같은 조 희망'} variant="ghost" compact busy={write.isPending}
         onPress={() => write.mutate({ action: 'prefer', body: { scope: 'pod', cohort: id, peer: person.id, enabled: !podPerson.selected } })} />
@@ -201,7 +194,6 @@ function CandidateActions({ person, id, scope, available }: { person: Candidate;
     </>}
     <NavRow title={person.nickname + '님과 알아가기'} icon="user" href={peopleHref(scope, id, person.id)} />
     {scope === 'program' && <ProgramReport cohort={id} peer={person.id} />}
-    {status ? <T accessibilityLiveRegion="polite">{status}</T> : null}
     <ErrorText error={write.error} />
   </Card>;
 }

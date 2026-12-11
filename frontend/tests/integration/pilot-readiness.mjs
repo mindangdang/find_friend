@@ -174,6 +174,11 @@ begin
   assert (metrics#>>'{matching,participants}')::int=1;
   assert (metrics#>>'{activation,livePayments}')::int=0;
   assert metrics->'kpi' @> '{"signup":{"numerator":1,"denominator":2},"offer":{"numerator":0,"denominator":1},"meeting14":{"numerator":0,"denominator":0}}';
+  metrics:=app_private.v123_engagement_pilot(array['${uid[0]}'::uuid,'${uid[1]}'::uuid],
+    statement_timestamp()-interval '1 hour',statement_timestamp());
+  assert metrics->'timeline' @> '{"activated":0,"observed6h":0,"observed24h":0,"observedOriginalWindow":0}';
+  assert metrics->'interest'='[]'::jsonb and metrics->'joint'='[]'::jsonb and metrics->'observations'='[]'::jsonb;
+  assert metrics#>'{pilot,kpi,offer}' @> '{"numerator":0,"denominator":1}';
   assert (select count(*)=1 from public.audit_logs where actor='${uid[1]}' and event='pilot_member_visited');
 end$$;
 set local role authenticated;

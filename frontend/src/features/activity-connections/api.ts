@@ -3,6 +3,7 @@ import { z } from 'zod';
 import { idSchema, type RpcBody } from '@/infrastructure/supabase/contracts';
 import { rpcOutput } from '@/infrastructure/supabase/rpc';
 import { queryClient, supabase, useApp } from '@/lib/api';
+import type { SocialSource } from '@/lib/product-observation';
 
 export const activityScope = z.enum(['program', 'community']);
 export type ActivityScope = z.infer<typeof activityScope>;
@@ -33,7 +34,7 @@ const introduction = z.object({
   id: idSchema, scope: z.enum(['program', 'community', 'friend_group', 'recall']), context: idSchema, incoming: z.boolean(), peer: idSchema, nickname: z.string(),
   activity: z.string().nullable(), createdAt: z.string(), body: z.string(), photo: z.string().nullable().default(null),
   jointAllowed: z.boolean().optional(), pairAllowed: z.boolean().optional(),
-  state: z.enum(['PENDING', 'ACCEPTED', 'DECLINED', 'WITHDRAWN']),
+  state: z.enum(['PENDING', 'ACCEPTED', 'DECLINED', 'WITHDRAWN', 'EXPIRED']),
 });
 const matchedFriend = z.object({
   id: idSchema, introductionId: idSchema, nickname: z.string(), photo: z.string().nullable(),
@@ -160,8 +161,8 @@ export function conversationHref(scope: ConversationScope, id: string) {
   return { pathname: '/activity-conversation/[id]' as const, params: { scope, id } };
 }
 
-export function matchedActivityHref(peer: string, introductionId: string) {
-  return { pathname: '/activities' as const, params: { peer, scope: 'matched', scopeId: introductionId } };
+export function matchedActivityHref(peer: string, introductionId: string, source: SocialSource) {
+  return { pathname: '/activities' as const, params: { peer, scope: 'matched', scopeId: introductionId, source } };
 }
 
 const podStatus = z.object({

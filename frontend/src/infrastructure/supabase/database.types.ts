@@ -1153,6 +1153,7 @@ export type Database = {
       app_command: { Args: { action: string; body?: Json }; Returns: Json };
       friend_commitment: { Args: { action: string; body?: Json }; Returns: Json };
       friend_group: { Args: { action: string; body?: Json }; Returns: Json };
+      friend_group_conversation: { Args: { action: string; body?: Json }; Returns: Json };
       friend_points: { Args: { action: string; body?: Json }; Returns: Json };
       friend_activity: { Args: { action: string; body?: Json }; Returns: Json };
       friend_program: { Args: { action: string; body?: Json }; Returns: Json };
