@@ -1,7 +1,7 @@
 const assert = require('node:assert/strict');
 const { execFileSync } = require('node:child_process');
 
-const fixture = (mode) => execFileSync(process.execPath, ['frontend/tests/integration/friend-groups.mjs', mode], { encoding: 'utf8' });
+const fixture = (mode, ...args) => execFileSync(process.execPath, ['frontend/tests/integration/friend-groups.mjs', mode, ...args], { encoding: 'utf8' });
 
 async function runFriendGroupActivation({ browser, button, heading, visible, open, shot }) {
   const timings = {};
@@ -256,7 +256,7 @@ async function runFriendGroupActivation({ browser, button, heading, visible, ope
     await visible(page.getByText('모의 보증금 전액 반환 · 5,000원', { exact: true }));
   }
 
-  const [firstAward, secondAward] = JSON.parse(fixture('browser-first-followup'));
+  const [firstAward, secondAward] = JSON.parse(fixture('browser-first-followup', ...names.slice(0, 2)));
   for (const [page, width, award] of [[first, 360, firstAward], [second, 390, secondAward]]) {
     const followup = button(page, '첫 활동과 다음 행동 보기');
     await open(page, '/', followup);

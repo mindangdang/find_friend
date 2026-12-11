@@ -158,12 +158,14 @@ if (mode === 'benchmark') {
   run(`update app_private.runtime set test_now=(select activated_at+make_interval(hours=>${hours})
     from app_private.friend_group_engagement where room=${quote(status(1).room)});`);
 } else if (mode === 'browser-first-followup') {
-  run(`update app_private.runtime set test_now=(
-    select p.ends_at+interval '1 second' from app_private.friend_group_engagement e
-    join app_private.v7_proposals p on p.id=e.established_activity
-    order by e.established_at desc limit 1);`);
-  const activity = status(1).engagement.establishedActivity;
-  console.log(JSON.stringify([1, 2].map((slot) => rpc(slot, 'friend_commitment', 'status', { id: activity }).pointsEarned)));
+  const activity = run(`select established_activity from app_private.friend_group_engagement
+    where established_activity is not null order by established_at desc limit 1;`);
+  assert.match(activity, /^[a-f\d-]{36}$/);
+  run(`update app_private.runtime set test_now=(select ends_at+interval '1 second'
+    from app_private.v7_proposals where id=${quote(activity)});`);
+  const awarded = process.argv.slice(3).map((name) => run(`select f.delta from public.profiles p
+    join app_private.friend_points f on f.owner=p.user_id where p.nickname=${quote(name)} and f.dedupe=${quote('attended:' + activity)};`));
+  console.log(JSON.stringify(awarded.map((value) => value ? Number(value) : null)));
 } else if (mode === 'browser-checkin-clock' || mode === 'browser-checkin-closed') {
   const detail = run(`select jsonb_build_object('latitude',extensions.st_y(v.point::extensions.geometry),
     'longitude',extensions.st_x(v.point::extensions.geometry),'starts',p.starts_at)
