@@ -106,7 +106,7 @@ async function runFriendGroups({ browser, button, heading, text, visible, open, 
   const interest = '같이 한강 산책하면 좋겠어요.';
   await first.getByRole('textbox', { name: '조금 더 친해지고 싶은 이유', exact: true }).fill(interest);
   await button(first, '호감 메시지 보내기').click();
-  await visible(first.getByText('호감 메시지를 보냈어요. 응답은 소셜링에서 확인해 주세요.', { exact: true }));
+  await visible(first.getByText('호감 메시지를 보냈어요. 상대방이 수락하면 개인 대화가 열려요.', { exact: true }));
   await open(first, '/friends', first.getByText('아직 1대1 매칭된 친구가 없어요', { exact: true }));
   await open(peer, '/social?section=requests', peer.getByText(interest, { exact: true }));
   await shot(peer, '05-received-interest');
