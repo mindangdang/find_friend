@@ -81,7 +81,7 @@ async function runFriendGroups({ browser, button, heading, text, visible, open, 
   await visible(peer.getByText('이번 주말에 시간 괜찮은 분 있나요?', { exact: true }));
   for (const reply of ['응.', '👍']) {
     await button(peer, '답장').first().click();
-    await visible(peer.getByText('답장 · 이번 주말에 시간 괜찮은 분 있나요?', { exact: true }));
+    await visible(peer.getByText('지우님에게 답장 · 이번 주말에 시간 괜찮은 분 있나요?', { exact: true }));
     await peer.getByLabel('그룹 메시지').fill(reply);
     await button(peer, '보내기').click();
     await visible(peer.getByText(reply, { exact: true }).first());
