@@ -4,7 +4,7 @@ const { execFileSync } = require('node:child_process');
 const fixture = (name, mode) => execFileSync(process.execPath,
   [require.resolve('../integration/' + name + '.mjs'), mode], { encoding: 'utf8' }).trim();
 
-async function runFriendGroupEngagement({ browser, button, heading, visible, open, login, shot }) {
+async function runFriendGroupEngagement({ browser, button, heading, text, visible, open, login, shot }) {
   const room = fixture('friend-groups', 'browser-engagement');
   const { id, title } = JSON.parse(fixture('supplier-programs', 'browser-setup'));
   const first = await browser.newPage({ viewport: { width: 360, height: 844 }, isMobile: true, hasTouch: true });
@@ -62,8 +62,10 @@ async function runFriendGroupEngagement({ browser, button, heading, visible, ope
   await first.getByRole('link', { name: '내 친구', exact: true }).click();
   await visible(heading(first, '이준호'));
   await visible(first.getByRole('link', { name: '대화하기', exact: true }));
-  await open(second, '/group/' + room, second.getByText(/열 수 없는 그룹|그룹 정보를 확인/).first());
+  await open(second, '/group/' + room,
+    text(second, '볼 수 없는 그룹이에요').or(text(second, '열 수 없는 그룹이에요')));
   assert.equal(await second.getByLabel('그룹 메시지').count(), 0);
+  await shot(second, '390-expired-chat');
 }
 
 module.exports = { runFriendGroupEngagement };
