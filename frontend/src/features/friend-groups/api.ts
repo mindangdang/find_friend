@@ -26,6 +26,14 @@ const intro = z.object({
   gender: z.string().nullable(), region: z.string().nullable(), occupation: z.enum(Object.keys(occupations) as (keyof typeof occupations)[]).nullable(), seen: z.boolean(),
 });
 export type GroupIntro = z.infer<typeof intro>;
+const engagement = z.object({
+  room: idSchema,
+  state: z.enum(['TRIAL', 'EXTENDED', 'ACTIVITY_AGREED', 'ESTABLISHED', 'EXPIRED', 'CLOSED']),
+  activatedAt: z.string(), originalDeadline: z.string(), deadline: z.string(), serverTime: z.string(),
+  deadlineNotice: z.boolean(), extensionHours: z.number(), extensionQuorum: z.number(), extensionCount: z.number(),
+  extensionVotes: z.number(), extensionVoted: z.boolean(), canExtend: z.boolean(),
+  agreedActivity: idSchema.nullable(), establishedActivity: idSchema.nullable(),
+});
 const group = z.object({
   state: z.enum(['IDLE', 'WAITING', 'PROPOSED', 'ACCEPTED', 'ACTIVE']),
   offer: idSchema.nullable(), room: idSchema.nullable(), expiresAt: z.string().nullable(),
@@ -35,8 +43,16 @@ const group = z.object({
   intro: z.array(intro), members: z.array(z.object({
     id: idSchema, name: z.string(), receive: z.boolean(), connected: z.boolean(),
   })), lastMessageAt: z.string().nullable(), inactive: z.boolean(),
+  identity: z.object({
+    title: z.string(), themeKey: z.string(), interests: z.array(z.string()), description: z.string(),
+  }).nullable().default(null),
+  engagement: engagement.nullable().default(null),
 });
 export type FriendGroup = z.infer<typeof group>;
+export type GroupEngagement = z.infer<typeof engagement>;
+const agreement = z.object({
+  required: z.number(), count: z.number(), version: z.number(), canAgree: z.boolean(), agreed: z.boolean(),
+}).nullable();
 
 const wallet = z.object({
   balance: z.number(), dailyCap: z.number(), debt: z.number(), earnedToday: z.number(),
@@ -72,8 +88,11 @@ function useFriendQuery<Schema extends z.ZodType>(rpc: 'friend_group' | 'friend_
 
 export const useFriendGroup = (enabled = true) => useFriendQuery('friend_group', 'status', {}, group, enabled, (data) => {
   if (data?.state === 'IDLE') return false;
+  if (data?.engagement && ['TRIAL', 'EXTENDED', 'ACTIVITY_AGREED'].includes(data.engagement.state)) return 15_000;
   return data?.state === 'ACTIVE' ? 60_000 : 15_000;
 });
+export const useActivityAgreement = (id: string) =>
+  useFriendQuery('friend_group', 'activity_agreement', { id }, agreement, Boolean(id), (data) => data?.canAgree ? 15_000 : false);
 export const useFriendWallet = (enabled = true) => useFriendQuery('friend_points', 'wallet', {}, wallet, enabled);
 export const useGroupProgramCost = (room: string, peer: string) => useFriendQuery('friend_points', 'program_cost',
   { id: room, peer }, z.number(), Boolean(room && peer));
@@ -105,7 +124,7 @@ export function useFriendChatVisit(room: string, active: boolean, candidatesVisi
 export function useFriendGroupWrite() {
   const uid = useApp((state) => state.uid);
   return useMutation({
-    mutationFn: ({ action, body = {} }: { action: 'join' | 'cancel' | 'accept' | 'decline' | 'review' | 'privacy' | 'refresh'; body?: RpcBody }) =>
+    mutationFn: ({ action, body = {} }: { action: 'join' | 'cancel' | 'accept' | 'decline' | 'review' | 'privacy' | 'refresh' | 'extend'; body?: RpcBody }) =>
       rpcOutput('friend_group', action, body, group),
     onSuccess: (current, { action }) => {
       if (!uid || uid !== useApp.getState().uid) return;
@@ -114,6 +133,21 @@ export function useFriendGroupWrite() {
         : action === 'privacy' ? ['group', 'groups', 'photo', 'friend_activity', 'friend_points'] : ['friend_points'];
       return Promise.all(scopes.map((scope) => queryClient.invalidateQueries({ queryKey: [uid, scope] })));
     },
+  });
+}
+
+export function useActivityAgreementWrite(id: string) {
+  const uid = useApp((state) => state.uid);
+  return useMutation({
+    mutationFn: ({ version, agree }: { version: number; agree: boolean }) =>
+      rpcOutput('friend_group', 'agree_activity', { id, version, agree }, agreement),
+    onSuccess: (value) => {
+      if (!uid || uid !== useApp.getState().uid) return;
+      queryClient.setQueryData([uid, 'friend_group', 'activity_agreement', { id }], value);
+      return queryClient.invalidateQueries({ queryKey: [uid, 'friend_group', 'status'] });
+    },
+    onError: () => uid === useApp.getState().uid
+      ? queryClient.invalidateQueries({ queryKey: [uid, 'friend_group', 'activity_agreement', { id }] }) : undefined,
   });
 }
 
@@ -127,7 +161,9 @@ export function useFriendAction() {
     mutationFn: ({ rpc, action, body }: FriendCommand) => rpcOutput(rpc, action, body, z.boolean()),
     onSuccess: (_, { rpc }) => {
       if (!uid || uid !== useApp.getState().uid) return;
-      return Promise.all([...new Set([rpc, 'friend_points', 'activity_connections'])].map((key) =>
+      const keys = [rpc, 'friend_points', 'activity_connections'];
+      if (rpc === 'friend_activity') keys.push('friend_group');
+      return Promise.all([...new Set(keys)].map((key) =>
         queryClient.invalidateQueries({ queryKey: [uid, key] })));
     },
   });

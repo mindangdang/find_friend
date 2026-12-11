@@ -28,7 +28,7 @@ export default function FriendsTab() {
       </Row>
       {friend.chatId ? <NavRow href={conversationHref('private', friend.chatId)} title="대화하기" icon="message-circle" />
         : <T type="small">개인 대화 종료</T>}
-      {friend.jointAllowed && <NavRow href={matchedActivityHref(friend.id, friend.introductionId)} title="활동 같이하기" icon="calendar" />}
+      {friend.jointAllowed && <NavRow href={matchedActivityHref(friend.id, friend.introductionId, 'friend_list')} title="활동 같이하기" icon="calendar" />}
     </Card>)}
   </Screen>;
 }

@@ -50,7 +50,7 @@ type CommandBodies = {
   decline_invite: { groupId: string };
   leave_group: { groupId: string };
   mark_read: { groupId: string };
-  send_message: { groupId: string; text: string; replyId?: string };
+  send_message: { groupId: string; text: string; replyId?: string; clientId?: string; promptId?: string };
   block: { userId: string };
   unblock: { userId: string };
   report: { userId?: string; groupId?: string; messageId?: string; reason: string };
@@ -103,8 +103,12 @@ export const queryResponse: { [Action in AppQuery]: z.ZodType<Responses[Action]>
   }),
 };
 
+const chatRewardSchema = z.object({ reason: z.enum(['first', 'restart', 'reply', 'exchange']), delta: z.int().positive() });
+
+export type ChatReward = z.infer<typeof chatRewardSchema>;
+
 export const commandResponse = z.union([
-  z.object({ id: idSchema, status: z.string().optional(), version: z.int().positive().optional() }),
+  z.object({ id: idSchema, status: z.string().optional(), version: z.int().positive().optional(), rewards: z.array(chatRewardSchema).optional() }),
   z.object({ ok: z.literal(true), id: idSchema.optional(), status: z.string().optional() }),
   z.object({ status: z.string(), id: idSchema.optional() }),
 ]);

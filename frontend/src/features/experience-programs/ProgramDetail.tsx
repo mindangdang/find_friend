@@ -63,7 +63,7 @@ function Details({ program, active, shared, friendRoom }: { program: Detail; act
     ? <Button label="로그인하고 신청하기" icon="arrow-right" onPress={() => router.push({ pathname: '/onboarding',
       params: { experience: program.id, source: shared ? 'share' : undefined } })} />
     : active && !program.source && program.admission !== 'INVITE' && mayApply
-      ? <Button label={m?.state === 'WAITING_TERMS' ? '변경된 조건에 동의하고 신청' : program.format === 'TRIAL' ? '체험 신청하기' : '프로그램 신청하기'} icon="arrow-right"
+      ? <Button label={m?.state === 'WAITING_TERMS' ? '변경된 조건에 동의하고 신청' : '혼자 신청하기'} icon="arrow-right"
         busy={change.isPending} onPress={() => action('apply')} />
       : mayAccept ? <Button label={program.admission === 'INVITE' ? '조건에 동의하고 초대 수락' : '조건에 동의하고 후속 반 참여'} icon="check-circle"
         busy={change.isPending} onPress={() => action('accept')} /> : undefined;
@@ -131,8 +131,8 @@ function Details({ program, active, shared, friendRoom }: { program: Detail; act
       {!enrollment && !m && !program.available && publicLink &&
         <NavRow href="/experiences" title="다른 프로그램 둘러보기" icon="compass" />}
       {active && !m && program.available && !program.source && !['AFTER_TRIAL', 'INVITE'].includes(program.admission) &&
-        <NavRow href={{ pathname: '/activities', params: { cohort: program.id } }}
-          title="다른 사람에게 공동 참여 제안" icon="users" />}
+        <NavRow href={{ pathname: '/activities', params: { cohort: program.id, source: 'activity_detail' } }}
+          title="함께 신청하기" icon="users" />}
       {publicLink && <Row style={[styles.wrap, styles.share]}>
         <Button label="프로그램 공유" icon="link" variant="ghost" compact onPress={() => void share()} />
         {active && savedList.data && <Button label={saved ? '저장 취소' : '활동 저장'} icon="bookmark" variant="ghost" compact busy={save.isPending}

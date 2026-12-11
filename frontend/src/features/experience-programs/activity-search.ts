@@ -1,4 +1,5 @@
 import { activitySearchKey } from '@/features/meeting-intents/contract';
+import { socialSource } from '@/lib/product-observation';
 import { idSchema } from '@/infrastructure/supabase/contracts';
 import { matchesActivityRegion, matchesActivitySlot, readActivityPlan, type ActivitySlot } from './availability';
 
@@ -19,6 +20,7 @@ export function jointActivityParams(params: RouteParams) {
   const scope = text(params.scope, 30);
   return {
     peer: idSchema.safeParse(params.peer).data,
+    source: socialSource(params.source),
     cohort: idSchema.safeParse(params.cohort).data,
     scopeId: idSchema.safeParse(params.scopeId).data,
     scope: ['friend_group', 'recall', 'matched', 'global', 'program', 'friends', 'community', 'attended', 'saved'].includes(scope) ? scope : undefined,

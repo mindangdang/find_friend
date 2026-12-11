@@ -1,7 +1,7 @@
 const assert = require('node:assert/strict');
 const { execFileSync } = require('node:child_process');
 
-const fixture = (mode) => execFileSync(process.execPath, ['frontend/tests/integration/friend-groups.mjs', mode], { encoding: 'utf8' });
+const fixture = (mode, ...args) => execFileSync(process.execPath, ['frontend/tests/integration/friend-groups.mjs', mode, ...args], { encoding: 'utf8' });
 
 async function runFriendGroupActivation({ browser, button, heading, visible, open, shot }) {
   const timings = {};
@@ -120,13 +120,49 @@ async function runFriendGroupActivation({ browser, button, heading, visible, ope
   await button(first, '차단 해제').click();
   await visible(first.getByText('차단한 사용자가 없어요', { exact: true }));
   await open(first, roomPath, first.getByText('2 / 3', { exact: true }));
-  await button(first, '다음 멤버 보기').click();
-  await button(first, '소개 확인 마치기').click();
-  await visible(heading(first, '단체 채팅'));
+  const composerReady = first.getByLabel('그룹 메시지');
+  const advance = button(first, '다음 멤버 보기');
+  const finishIntro = button(first, '소개 확인 마치기');
+  await advance.click();
+  await visible(composerReady.or(finishIntro).first());
+  if (await finishIntro.isVisible()) {
+    await finishIntro.click({ timeout: 4000 }).catch(async (error) => {
+      if (!await composerReady.isVisible()) throw error;
+    });
+  }
+  await visible(composerReady);
   for (const page of [second, third]) {
     await open(page, '/', heading(page, '그룹원 소개'));
     await review(page);
   }
+  const firstMessage = '저는 토요일 아침에 가벼운 산책을 좋아해요.';
+  const topic = first.getByText('Find Friend · 대화 주제', { exact: true });
+  const replyBox = first.getByLabel('그룹 메시지');
+  await visible(topic);
+  await visible(button(first, '첫 활동 후보 보기'));
+  await button(first, '다른 질문 보기').click();
+  await visible(first.getByText('요즘 즐겨하는 소소한 취미가 있나요?', { exact: true }));
+  await shot(first, 'conversation-prompt');
+  await button(first, '내 이야기 들려주기').click();
+  assert.equal(await replyBox.inputValue(), '');
+  assert.equal(await replyBox.evaluate((element) => element === document.activeElement), true);
+  await replyBox.fill(firstMessage);
+  await button(first, '보내기').click();
+  await visible(first.getByText('첫 대화를 시작했어요 +5P', { exact: true }));
+  await shot(first, 'conversation-reward');
+  await visible(second.getByText(firstMessage, { exact: true }));
+  await button(second, '답장').click();
+  await visible(second.getByText(new RegExp('테스트 지우님에게 답장.*' + firstMessage.replace('.', '\\.'))));
+  await button(second, '언제부터 시작하셨어요?').click();
+  const secondReply = second.getByLabel('그룹 메시지');
+  assert.equal(await secondReply.inputValue(), '언제부터 시작하셨어요?');
+  await shot(second, 'conversation-reply');
+  await button(second, '보내기').click();
+  await visible(second.getByText('답장으로 이야기를 이어갔어요 +1P', { exact: true }));
+  await visible(first.getByText('언제부터 시작하셨어요?', { exact: true }));
+  await button(first, names[1]).click();
+  await visible(heading(first, names[1] + ' 프로필'));
+  await open(first, roomPath, heading(first, '단체 채팅'));
   await visible(heading(first, '첫 만남을 정해볼까요?'));
   await shot(first, 'first-activity');
   const vote = (page) => button(page, / · 가능 \d명 · (선택하기|선택됨)/);
@@ -169,6 +205,15 @@ async function runFriendGroupActivation({ browser, button, heading, visible, ope
     await button(page, '내 참가 확정 및 모의 예치').click();
     await visible(page.getByText(/모의 보증금 예치 완료/));
   };
+  for (const page of [first, second, third]) {
+    await open(page, activityPath, button(page, '이 조건으로 참여할게요'));
+    await button(page, '이 조건으로 참여할게요').click();
+    await visible(button(page, '활동 참여 의사 철회'));
+  }
+  await shot(third, '390-activity-agreement');
+  await open(first, '/', first.getByText('첫 활동 합의 완료', { exact: true }));
+  await shot(first, '360-home-agreed');
+  await open(first, activityPath, button(first, '내 참가 확정 및 모의 예치'));
   await measure('individualMockDeposit', () => deposit(first));
   for (const page of [second, third]) {
     await open(page, activityPath, button(page, '내 참가 확정 및 모의 예치'));
@@ -211,12 +256,32 @@ async function runFriendGroupActivation({ browser, button, heading, visible, ope
     await visible(page.getByText('모의 보증금 전액 반환 · 5,000원', { exact: true }));
   }
 
-  await open(first, '/', heading(first, '그룹원과 이어가기'));
-  await button(first, names[1]).click();
+  const [firstAward, secondAward] = JSON.parse(fixture('browser-first-followup', ...names.slice(0, 2)));
+  for (const [page, width, award] of [[first, 360, firstAward], [second, 390, secondAward]]) {
+    const followup = button(page, '첫 활동과 다음 행동 보기');
+    await open(page, '/', followup);
+    await followup.click();
+    const choices = heading(page, '함께한 활동을 이어가 볼까요?');
+    await visible(choices);
+    if (award) await visible(page.getByText(`이번 참석 보상 +${award}P`, { exact: true }));
+    else assert.equal(await page.getByText(/이번 참석 보상 \+\d+P/).count(), 0);
+    await visible(page.getByText('모의 보증금 전액 반환 · 5,000원', { exact: true }));
+    await shot(page, width + '-post-activity-followup');
+    await button(page, '나중에 하기').click();
+    await choices.waitFor({ state: 'hidden' });
+  }
+
+  await open(first, '/', first.getByRole('link', { name: '호감 메시지', exact: true }));
   const interest = '책방 이야기를 같이 해보고 싶어요.';
-  await button(first, '호감 메시지 쓰기').click();
-  await first.getByRole('textbox', { name: '호감 메시지' }).fill(interest);
-  await button(first, '호감 메시지 보내기 · 5P').click();
+  await first.getByRole('link', { name: '호감 메시지', exact: true }).click();
+  await visible(heading(first, '호감 메시지를 보낼 사람'));
+  await shot(first, '360-interest-person');
+  assert.equal(await button(first, names[2]).count(), 0);
+  await button(first, names[1]).click();
+  await first.getByRole('textbox', { name: '조금 더 친해지고 싶은 이유' }).fill(interest);
+  await visible(first.getByText(/필요 5P/));
+  await shot(first, '360-interest-composer');
+  await button(first, '호감 메시지 보내기').click();
   await visible(first.getByText(/호감 메시지를 보냈어요/));
   await open(second, '/social?section=requests&request=interest', button(second, '대화 수락'));
   await visible(second.getByText(interest, { exact: true }));
@@ -228,7 +293,7 @@ async function runFriendGroupActivation({ browser, button, heading, visible, ope
 
   const card = (page, title) => heading(page, title).locator('xpath=../../..');
   const proposePair = async (title, tomorrow = false) => {
-    await open(first, '/', heading(first, '그룹원과 이어가기'));
+    await open(first, '/my-group', heading(first, '그룹원과 이어가기'));
     await button(first, names[1]).click();
     await button(first, '2인 활동 작성하기').click();
     await first.getByLabel('활동 이름').fill(title);
@@ -238,7 +303,7 @@ async function runFriendGroupActivation({ browser, button, heading, visible, ope
     await visible(heading(first, title));
   };
   const fundPair = async (title) => {
-    await open(second, '/', heading(second, title));
+    await open(second, '/my-group', heading(second, title));
     for (const [page, count] of [[first, 0], [second, 1]]) {
       const activity = card(page, title);
       await button(activity, new RegExp(` · ${count}명$`)).click();
@@ -248,13 +313,13 @@ async function runFriendGroupActivation({ browser, button, heading, visible, ope
     await first.reload();
     await chooseVenue(card(first, title));
     await deposit(card(first, title));
-    await open(second, '/', button(card(second, title), '내 참가 확정 및 모의 예치'));
+    await open(second, '/my-group', button(card(second, title), '내 참가 확정 및 모의 예치'));
     await deposit(card(second, title));
     await visible(card(second, title).getByText('예치 완료 2명 · 최소 2명', { exact: true }));
   };
   const pairTitle = '둘이 동네 책방 둘러보기';
   await proposePair(pairTitle);
-  await open(third, '/', heading(third, '그룹원과 이어가기'));
+  await open(third, '/my-group', heading(third, '그룹원과 이어가기'));
   await visible(heading(third, '다른 그룹도 만나는 프로그램'));
   assert.equal(await heading(third, pairTitle).count(), 0);
   await fundPair(pairTitle);
@@ -263,7 +328,7 @@ async function runFriendGroupActivation({ browser, button, heading, visible, ope
     await context.grantPermissions(['geolocation']);
     await context.setGeolocation({ ...pairCoordinates, accuracy: 15 });
     const activity = card(page, pairTitle);
-    await open(page, '/', button(activity, 'GPS 체크인'));
+    await open(page, '/my-group', button(activity, 'GPS 체크인'));
     await button(activity, 'GPS 체크인').click();
     await visible(activity.getByText('모의 보증금 전액 반환 · 5,000원', { exact: true }));
     await open(page, roomPath, heading(page, '단체 채팅'));
@@ -276,7 +341,7 @@ async function runFriendGroupActivation({ browser, button, heading, visible, ope
   const cancelled = card(first, cancelledTitle);
   await button(cancelled, '약속 취소').click();
   await button(cancelled, '약속 취소 확인').click();
-  await open(second, '/', heading(second, '우리끼리 소규모 활동'));
+  await open(second, '/my-group', heading(second, '우리끼리 소규모 활동'));
   await button(second, '지난 활동').click();
   await visible(card(second, cancelledTitle).getByText('약속 취소', { exact: true }));
   await visible(card(second, cancelledTitle).getByText('모의 보증금 전액 반환 · 5,000원', { exact: true }));
@@ -286,7 +351,7 @@ async function runFriendGroupActivation({ browser, button, heading, visible, ope
   await fundPair(missedTitle);
   fixture('browser-checkin-closed');
   const missed = card(second, missedTitle);
-  await open(second, '/', button(missed, '체크인 또는 반환 이의제기'));
+  await open(second, '/my-group', button(missed, '체크인 또는 반환 이의제기'));
   await button(missed, '체크인 또는 반환 이의제기').click();
   await missed.getByLabel('이의제기 사유').fill('실내에서 정확한 위치를 받지 못했어요.');
   await button(missed, '이의제기 제출').click();
@@ -304,7 +369,7 @@ async function runFriendGroupActivation({ browser, button, heading, visible, ope
     await shot(page, width + '-activity-history');
   }
 
-  await open(fourth, '/', button(fourth, '그룹 설정'));
+  await open(fourth, '/my-group', button(fourth, '그룹 설정'));
   await button(fourth, '그룹 설정').click();
   await button(fourth, '공개 설정과 안전 도움').click();
   await button(fourth, '공개 동의 철회').click();
@@ -312,14 +377,14 @@ async function runFriendGroupActivation({ browser, button, heading, visible, ope
   await visible(button(fourth, '다시 매칭받기'));
   await open(fourth, roomPath, fourth.getByText(/열 수 없는 그룹이에요|그룹 정보를 확인/).first());
   assert.equal(await fourth.getByLabel('그룹 메시지').count(), 0);
-  await open(third, '/', heading(third, '그룹원과 이어가기'));
+  await open(third, '/my-group', heading(third, '그룹원과 이어가기'));
   await button(third, names[0]).click();
   await button(third, '그룹원 차단').click();
   await button(third, names[0]).waitFor({ state: 'hidden', timeout: 30000 });
   await open(third, '/settings?section=blocks', button(third, '차단 해제'));
   await visible(third.getByText(names[0], { exact: true }));
   const leave = async (page) => {
-    await open(page, '/', button(page, '그룹 설정'));
+    await open(page, '/my-group', button(page, '그룹 설정'));
     await button(page, '그룹 설정').click();
     await button(page, '친구 그룹 나가기').click();
     await button(page, '친구 그룹 나가기 확인').click();

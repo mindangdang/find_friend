@@ -4,6 +4,8 @@ import { money, sessionTime } from '@/features/experience-programs/contract';
 import { ActivityForm } from './ActivityForm';
 import { useFriendAction, useFriendChatVisit, useFriendGroup, useGroupActivities, useGroupActivitySignals, type FriendActivity } from './api';
 import { firstActivityPoll } from './group-engagement';
+import { useGroupConversation } from './conversation-api';
+import { GroupConversationPrompt } from './GroupConversationPrompt';
 
 const starters = [
   { label: '주말 일정 묻기', message: '이번 주말에 시간 괜찮은 분 있나요?' },
@@ -11,15 +13,18 @@ const starters = [
   { label: '인사 건네기', message: '안녕하세요! 저는 동네에서 가볍게 같이할 친구를 만나고 싶어요.' },
 ];
 
-export function GroupChatActions({ room, now, showStarters, draft }: {
-  room: string; now: number; showStarters: boolean; draft: (value: string) => void;
+export function GroupChatActions({ room, now, showStarters, draft, answer }: {
+  room: string; now: number; showStarters: boolean; draft: (value: string) => void; answer: (id: string) => void;
 }) {
   const activities = useGroupActivities(room);
+  const conversation = useGroupConversation(room);
   const group = useFriendGroup();
   const [form, setForm] = useState<'custom' | FriendActivity>();
+  const [showCandidates, setShowCandidates] = useState(false);
   const signals = useGroupActivitySignals(room, Boolean(form));
   const candidates = firstActivityPoll(activities.data, now);
-  useFriendChatVisit(room, group.data?.v113 === true, candidates.length > 0);
+  const candidatesVisible = showCandidates || Boolean(conversation.data?.activityHint) || conversation.data?.stage === 'legacy';
+  useFriendChatVisit(room, group.data?.v113 === true, candidates.length > 0 && candidatesVisible);
   const authored = activities.data?.find((item) => !item.system && !item.private && !item.commitmentStarted
     && item.state === 'VOTING' && item.options.some((slot) => Date.parse(slot) > now));
   const activeCommitment = activities.data?.find((item) => !item.private && item.commitmentStarted && item.state !== 'CANCELLED'
@@ -30,10 +35,15 @@ export function GroupChatActions({ room, now, showStarters, draft }: {
   const groupSize = (group.data?.members.length ?? 3) + 1;
 
   return <>
+    {conversation.data?.prompt && <GroupConversationPrompt key={conversation.data.prompt.id} room={room}
+      value={conversation.data.prompt} answer={answer} />}
     {activeCommitment && <NavRow href={{ pathname: '/group-activity/[id]', params: { id: activeCommitment.id } }} push
       title={activeCommitment.title} subtitle="참가 확정과 약속 상세" icon="calendar" />}
-    {candidates.length > 0 && <Card>
-      <Heading title="첫 만남을 정해볼까요?" subtitle="가능한 활동을 모두 골라 주세요." />
+    {candidates.length > 0 && !candidatesVisible && <Button label="첫 활동 후보 보기" compact variant="ghost"
+      icon="calendar" onPress={() => setShowCandidates(true)} />}
+    {candidates.length > 0 && candidatesVisible && <Card>
+      <Heading title="첫 만남을 정해볼까요?" subtitle={conversation.data?.activityHint === 'plan'
+        ? '가능한 시간을 골라 날짜와 장소를 함께 정해요.' : '가능한 활동을 모두 골라 주세요.'} />
       <Badge>시스템 제안</Badge>
       {candidates.map((activity) => <InlinePoll key={activity.id} activity={activity} room={room} now={now}
         leading={highestVotes > 0 && activity.votes[0] === highestVotes} />)}
@@ -50,7 +60,7 @@ export function GroupChatActions({ room, now, showStarters, draft }: {
         <Button label="직접 활동 제안하기" compact variant="ghost" onPress={() => setForm('custom')} />
       </Row>}
     <ErrorText error={activities.error} retry={() => void activities.refetch()} />
-    {showStarters && candidates.length === 0 && <Card>
+    {conversation.data?.stage === 'legacy' && showStarters && candidates.length === 0 && <Card>
       <T type="h3">이렇게 말을 걸어 보세요</T>
       <Row style={{ flexWrap: 'wrap' }}>
         {starters.map((item) => <Button key={item.label} label={item.label} compact variant="secondary"

@@ -3,7 +3,7 @@ import { useState, type ReactNode } from 'react';
 import { Badge, Busy, Button, Card, Choice, ErrorText, Field, Row, T } from '@/components/ui';
 import { money, sessionTime } from '@/features/experience-programs/contract';
 import { paymentAvailable, paymentStateLabel, pilotPaymentBrowser } from '@/lib/pilot-payment';
-import { useFriendAction, type FriendActivity } from './api';
+import { useActivityAgreement, useActivityAgreementWrite, useFriendAction, type FriendActivity } from './api';
 import { useFriendCommitment, useFriendCommitmentWrite, useFriendVenues, type FriendCommitment } from './commitment-api';
 
 const statusLabels = {
@@ -52,17 +52,21 @@ export function ActivityVenueSelection({ activity, room, time }: { activity: Fri
   </>;
 }
 
-export function ActivityCommitment({ id, receiptOnly = false, direct = false, empty = null }: { id: string; receiptOnly?: boolean; direct?: boolean; empty?: ReactNode }) {
+export function ActivityCommitment({ id, receiptOnly = false, archived = false, direct = false, empty = null }: {
+  id: string; receiptOnly?: boolean; archived?: boolean; direct?: boolean; empty?: ReactNode;
+}) {
   const info = useFriendCommitment(id, true);
   if (info.isPending) return <Busy />;
   if (info.error) return <ErrorText error={info.error} retry={() => void info.refetch()} />;
   if (!info.data || (receiptOnly && !info.data.deposit)) return empty;
 
-  const detail = <CommitmentDetail id={id} item={info.data} receiptOnly={receiptOnly} direct={direct} />;
-  return receiptOnly ? <Card><T type="h3" accessibilityRole="header">내 참가 기록</T>{detail}</Card> : detail;
+  const detail = <CommitmentDetail id={id} item={info.data} receiptOnly={receiptOnly} archived={archived} direct={direct} />;
+  return receiptOnly || archived ? <Card><T type="h3" accessibilityRole="header">내 참가 기록</T>{detail}</Card> : detail;
 }
 
-function CommitmentDetail({ id, item, receiptOnly, direct }: { id: string; item: FriendCommitment; receiptOnly: boolean; direct: boolean }) {
+function CommitmentDetail({ id, item, receiptOnly, archived, direct }: {
+  id: string; item: FriendCommitment; receiptOnly: boolean; archived: boolean; direct: boolean;
+}) {
   const write = useFriendCommitmentWrite(id);
   const [agreed, setAgreed] = useState(false);
   const [verify, setVerify] = useState<'cancel' | 'withdraw'>();
@@ -80,6 +84,7 @@ function CommitmentDetail({ id, item, receiptOnly, direct }: { id: string; item:
       <T>{sessionTime(item.startsAt)}{!receiptOnly && item.venue ? ' · ' + item.venue : ''}</T>
       {!receiptOnly && item.address && <T type="small">{item.address}</T>}
     </>}
+    {!receiptOnly && !archived && !direct && <ActivityAgreement id={id} />}
     {!receiptOnly && item.status !== 'CANCELLED' && <T type="small">예치 완료 {item.funded}명 · 최소 {item.minimum}명</T>}
     {!receiptOnly && canPay && <>
       <T type="small">{sessionTime(item.deadline)}까지 보증금을 예치하면 내 참가가 확정돼요. 체크인하면 {depositName} 전액이 반환돼요.</T>
@@ -121,6 +126,24 @@ function CommitmentDetail({ id, item, receiptOnly, direct }: { id: string; item:
     {!receiptOnly && !direct && item.canCancel && <Button label={verify === 'cancel' ? '약속 취소 확인' : '약속 취소'}
       variant={verify === 'cancel' ? 'danger' : 'ghost'} busy={write.isPending} onPress={() => verify === 'cancel'
         ? write.mutate({ action: 'cancel', version }) : setVerify('cancel')} />}
+    <ErrorText error={write.error} />
+  </>;
+}
+
+function ActivityAgreement({ id }: { id: string }) {
+  const agreement = useActivityAgreement(id);
+  const write = useActivityAgreementWrite(id);
+  const item = agreement.data;
+  if (agreement.error) return <ErrorText error={agreement.error} retry={() => void agreement.refetch()} />;
+  if (!item) return null;
+  return <>
+    <T type="small">활동 참여 의사 {item.count}/{item.required}명{item.count >= item.required ? ' · 의사 확인 완료' : ''}</T>
+    {item.canAgree && <>
+      <T type="small">이 시간과 장소로 함께할 의사를 표시해요. 보증금 예치는 아래에서 진행해요.</T>
+      <Button label={item.agreed ? '활동 참여 의사 철회' : '이 조건으로 참여할게요'}
+        variant={item.agreed ? 'ghost' : 'secondary'} busy={write.isPending}
+        onPress={() => write.mutate({ version: item.version, agree: !item.agreed })} />
+    </>}
     <ErrorText error={write.error} />
   </>;
 }

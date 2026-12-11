@@ -5,9 +5,9 @@ import { useActivity } from '@/features/activities/api';
 import { timeLabel } from '@/lib/format';
 import type { Message } from '@/lib/types';
 
-export function ChatMessageItem({ message, uid, groupId, canChat, showActivities, canPropose, onReply, onReport }: {
+export function ChatMessageItem({ message, uid, groupId, canChat, showActivities, canPropose, onReply, onProfile, onReport }: {
   message: Message; uid: string | null; groupId: string; canChat: boolean; showActivities?: boolean; canPropose: boolean;
-  onReply: (message: Message) => void; onReport: (id: string) => void;
+  onReply: (message: Message) => void; onProfile?: (id: string) => void; onReport: (id: string) => void;
 }) {
   const colors = useColors();
   if (message.kind === 'SYSTEM') return <T type="caption" color={colors.textSecondary} style={{
@@ -15,17 +15,25 @@ export function ChatMessageItem({ message, uid, groupId, canChat, showActivities
   }}>{message.text}</T>;
   if (message.activityId && showActivities) return <ActivityMessage id={message.activityId} title={message.text} groupId={groupId}
     canPropose={canPropose} />;
-  const own = message.author === uid;
+  const author = message.author;
+  const own = author === uid;
   return <View style={{ gap: 4, marginBottom: 8, alignSelf: own ? 'flex-end' : 'flex-start', maxWidth: '91%' }}>
-    <T type="caption" color={colors.textSecondary}>{own ? '나' : (message.name ?? '이전 구성원')} · {timeLabel(message.createdAt)}</T>
+    {!own && onProfile && author && message.name ? <Row>
+      <Button label={message.name} compact variant="ghost" onPress={() => onProfile(author)} />
+      <T type="caption" color={colors.textSecondary}>{timeLabel(message.createdAt)}</T>
+    </Row> : <T type="caption" color={colors.textSecondary}>
+      {own ? '나' : (message.name ?? '이전 구성원')} · {timeLabel(message.createdAt)}
+    </T>}
     <View style={{
       backgroundColor: own ? colors.actionPrimary : colors.surface, paddingHorizontal: 12, paddingVertical: 9, borderRadius: 14, gap: 3,
     }}>
-      {Boolean(message.replyText) && <T numberOfLines={1} type="caption" color={own ? colors.actionForeground : colors.textSecondary}>↳ {message.replyText}</T>}
+      {message.replyText ? <T numberOfLines={1} type="caption" color={own ? colors.actionForeground : colors.textSecondary}>
+        ↳ {message.replyName ? message.replyName + ' · ' : ''}{message.replyText}
+      </T> : null}
       <T color={own ? colors.actionForeground : colors.textPrimary}>{message.text}</T>
     </View>
     <Row style={{ flexWrap: 'wrap' }}>
-      {canChat && <Button label="답장" compact variant="ghost" onPress={() => onReply(message)} />}
+      {canChat && author ? <Button label="답장" compact variant="ghost" onPress={() => onReply(message)} /> : null}
       {!own && <Button label="신고" compact variant="ghost" onPress={() => onReport(message.id)} />}
     </Row>
   </View>;

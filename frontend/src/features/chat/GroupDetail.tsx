@@ -1,5 +1,6 @@
 import { CommunityActivity, DiscoveryPreview } from '@/features/people-discovery/DiscoveryPreview';
 import { peopleHref } from '@/features/people-discovery/api';
+import { randomUUID } from 'expo-crypto';
 import { router, useLocalSearchParams } from 'expo-router';
 import { type ComponentRef, useRef, useState, useSyncExternalStore } from 'react';
 import { FlatList, TextInput, View } from 'react-native';
@@ -11,11 +12,19 @@ import { GroupChatActions } from '@/features/friend-groups/GroupChatActions';
 import { ChatMemberIntroductions, RequiredChatIntro } from '@/features/friend-groups/GroupChatIntro';
 import { layout } from '@/design/tokens';
 import { useApp, useCommand, useData } from '@/lib/api';
+import type { ChatReward } from '@/lib/app-contract';
 import { dateLabel, daysLeft, groupLabels } from '@/lib/format';
 import type { Message } from '@/lib/types';
 import { useGroupChat } from './useGroupChat';
 import { ChatComposer, createChatDraft } from './ChatComposer';
 import { ChatMessageItem } from './ChatMessageItem';
+
+const rewardLabel: Record<ChatReward['reason'], string> = {
+  first: '첫 대화를 시작했어요',
+  restart: '다시 대화를 시작했어요',
+  reply: '답장으로 이야기를 이어갔어요',
+  exchange: '서로 이야기를 주고받았어요',
+};
 
 export default function GroupDetail() {
   const { id } = useLocalSearchParams<{ id: string }>();
@@ -35,6 +44,10 @@ function GroupContent({ id, uid }: { id: string; uid: string | null }) {
   const hasDraft = useSyncExternalStore(draft.subscribe, draft.hasText, draft.hasText);
   const [loadedAt] = useState(Date.now);
   const input = useRef<ComponentRef<typeof TextInput>>(null);
+  const attempt = useRef<{ token: string; text: string; replyId?: string; promptId?: string }>(undefined);
+  const [promptId, setPromptId] = useState<string>();
+  const [feedback, setFeedback] = useState<string>();
+  const [composerHeight, setComposerHeight] = useState(48);
   const [settings, setSettings] = useState(false);
   const list = useRef<FlatList<Message>>(null);
   const activated = Boolean(group.data?.activatedAt);
@@ -87,27 +100,43 @@ function GroupContent({ id, uid }: { id: string; uid: string | null }) {
     </Empty>}
   </Screen>;
 
-  const composer = item.canChat && <ChatComposer draft={draft} input={input} reply={reply}
-    clearReply={() => setReply(undefined)} busy={update.isPending}
-    onSend={(text) => update.mutate({ action: 'send_message', body: { groupId: id, text, replyId: reply?.id } }, {
-      onSuccess: () => {
-        if (draft.read() === text) draft.write('');
-        setReply(undefined);
-        list.current?.scrollToEnd({ animated: false });
-      },
-    })} />;
+  const composer = item.canChat && <ChatComposer draft={draft} input={input} reply={reply} promptSelected={Boolean(promptId)}
+    clearPrompt={() => setPromptId(undefined)} clearReply={() => setReply(undefined)} busy={update.isPending}
+    friendGroup={item.friendGroup} feedback={feedback} onResize={setComposerHeight}
+    onSend={(text) => {
+      if (update.isPending) return;
+      const replyId = reply?.id;
+      if (item.friendGroup && (attempt.current?.text !== text || attempt.current.replyId !== replyId
+        || attempt.current.promptId !== promptId)) {
+        attempt.current = { token: randomUUID(), text, replyId, promptId };
+      }
+      setFeedback(undefined);
+      update.mutate({ action: 'send_message', body: { groupId: id, text, replyId, clientId: attempt.current?.token, promptId } }, {
+        onSuccess: (result) => {
+          attempt.current = undefined;
+          if (draft.read() === text) draft.write('');
+          setReply((current) => current?.id === replyId ? undefined : current);
+          setPromptId((current) => current === promptId ? undefined : current);
+          if ('rewards' in result && result.rewards?.length) {
+            setFeedback(result.rewards.map(({ reason, delta }) => rewardLabel[reason] + ' +' + delta + 'P').join(' · '));
+          }
+          list.current?.scrollToEnd({ animated: false });
+        },
+      });
+    }} />;
   return <Screen back scroll={false} dock={composer}>
     <FlatList ref={list} data={combined} keyExtractor={(message) => message.id} keyboardShouldPersistTaps="handled" initialNumToRender={10}
       contentContainerStyle={{
         width: '100%', maxWidth: layout.maxWidth, alignSelf: 'center', paddingHorizontal: layout.gutter,
-        paddingTop: 12, paddingBottom: Math.max(insets.bottom, 12) + (composer ? reply ? 140 : 90 : 22),
+        paddingTop: 12, paddingBottom: Math.max(insets.bottom, 12) + (composer ? composerHeight + 28 : 22),
       }}
       ListHeaderComponent={<View style={{ gap: 8, paddingBottom: 14 }}>
         {summary}
         <Row><Icon name="message-circle" /><T type="h3" accessibilityRole="header">단체 채팅</T></Row>
         {item.friendGroup && item.canChat && <GroupChatActions room={id} now={self.data ? Date.parse(self.data.now) : loadedAt}
           showStarters={chat.isSuccess && !combined.some((message) => message.kind === 'TEXT') && !hasDraft}
-          draft={(value) => { if (!draft.hasText()) draft.write(value); input.current?.focus(); }} />}
+          draft={(value) => { if (!draft.hasText()) draft.write(value); input.current?.focus(); }}
+          answer={(prompt) => { setReply(undefined); setPromptId(prompt); input.current?.focus(); }} />}
         {!item.canChat && <T color={colors.textSecondary}>
           지금은 채팅 기록을 읽을 수 있어요. 메시지를 보내려면 활동 중인 구성원 {item.friendGroup ? 2 : 3}명이 필요해요.
         </T>}
@@ -118,6 +147,9 @@ function GroupContent({ id, uid }: { id: string; uid: string | null }) {
         <Empty title="아직 메시지가 없어요" icon="message-circle" />}
       renderItem={({ item: message }) => <ChatMessageItem message={message} uid={uid} groupId={id}
         canChat={item.canChat} showActivities={flags.data?.activities} canPropose={!item.friendGroup && item.canChat && self.data?.socialMode === 'E'}
-        onReply={setReply} onReport={(messageId) => router.push({ pathname: '/report', params: { messageId } })} />} />
+        onReply={(target) => { setPromptId(undefined); setReply(target); input.current?.focus(); }}
+        onProfile={item.friendGroup && item.canChat && item.members.some((member) => member.id === message.author)
+          ? (member) => router.push({ pathname: '/my-group', params: { member } }) : undefined}
+        onReport={(messageId) => router.push({ pathname: '/report', params: { messageId } })} />} />
   </Screen>;
 }

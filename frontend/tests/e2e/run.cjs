@@ -13,10 +13,12 @@ const { runMeetingIntents } = require('./meeting-intents.cjs');
 
 const { runFriendGroups } = require('./friend-groups.cjs');
 const { runFriendGroupActivation } = require('./friend-group-activation.cjs');
+const { runFriendGroupEngagement } = require('./friend-group-engagement.cjs');
 
 const scenarios = {
   'friend-groups': runFriendGroups,
   'friend-group-activation': runFriendGroupActivation,
+  'friend-group-engagement': runFriendGroupEngagement,
   'group-meetings': (context) => runGroupJourney(context, false),
   'activity-lightning': (context) => runGroupJourney(context, true),
   'contact-privacy': runContactPrivacy,
@@ -61,8 +63,9 @@ async function main() {
   async function login(page, name) {
     await open(page, '/onboarding?accounts=1', button(page, name));
     await button(page, name).click();
-    await visible(heading(page, '내 동네 친구 그룹'));
-
+    await visible(heading(page, '내 동네 친구 그룹')
+      .or(heading(page, '그룹원 소개'))
+      .or(button(page, '그룹 대화하기')).first());
   }
 
   mkdirSync(screenshots, { recursive: true });

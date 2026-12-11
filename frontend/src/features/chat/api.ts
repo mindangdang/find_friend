@@ -12,6 +12,7 @@ const messageSchema = z.object({
   activityId: idSchema.nullable().optional(),
   replyId: idSchema.nullable(),
   replyText: z.string().nullable(),
+  replyName: z.string().nullish(),
   kind: z.enum(['SYSTEM', 'TEXT']),
   createdAt: timeSchema,
 });
