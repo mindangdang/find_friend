@@ -13,10 +13,12 @@ const { runMeetingIntents } = require('./meeting-intents.cjs');
 
 const { runFriendGroups } = require('./friend-groups.cjs');
 const { runFriendGroupActivation } = require('./friend-group-activation.cjs');
+const { runFriendGroupEngagement } = require('./friend-group-engagement.cjs');
 
 const scenarios = {
   'friend-groups': runFriendGroups,
   'friend-group-activation': runFriendGroupActivation,
+  'friend-group-engagement': runFriendGroupEngagement,
   'group-meetings': (context) => runGroupJourney(context, false),
   'activity-lightning': (context) => runGroupJourney(context, true),
   'contact-privacy': runContactPrivacy,

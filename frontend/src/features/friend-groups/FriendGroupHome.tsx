@@ -152,15 +152,17 @@ function GroupOverview({ group, room, self }: {
   const chat = { pathname: '/group/[id]' as const, params: { id: room } };
   const activityHref = (id: string) => ({ pathname: '/group-activity/[id]' as const, params: { id } });
   const engagement = group.engagement;
-  const agreement = engagement?.agreedActivity ?? pending?.id;
-  const followup = engagement?.establishedActivity;
+  const agreement = engagement?.state === 'ACTIVITY_AGREED' ? engagement.agreedActivity : undefined;
+  const first = confirmed?.find((activity) => activity.id === engagement?.establishedActivity);
+  const followup = first && Date.parse(first.at) + first.minutes * 60_000 <= now;
   const plan = { pathname: '/my-group' as const, params: { section: 'activity' } };
   const extension = { pathname: '/my-group' as const, params: { section: 'engagement' } };
   const next = checkIn ? { title: '지금 체크인할 수 있어요', label: 'GPS 체크인 열기', subtitle: checkIn.title, href: activityHref(checkIn.id) }
     : deposit ? { title: '내 참가를 확정해 주세요', label: '참가 확정 열기', subtitle: deposit.title, href: activityHref(deposit.id) }
       : upcoming ? { title: '다음 모임이 있어요', label: upcoming.title, subtitle: sessionTime(upcoming.at), href: activityHref(upcoming.id) }
         : agreement ? { title: '첫 활동의 조건을 확인해요', label: '참가 조건 확인', href: activityHref(agreement) }
-          : followup ? { title: '다음 경험을 이어가요', label: '첫 활동과 다음 행동 보기', href: activityHref(followup) }
+          : first ? { title: followup ? '다음 경험을 이어가요' : '첫 활동을 진행하고 있어요',
+            label: followup ? '첫 활동과 다음 행동 보기' : '첫 활동 보기', href: activityHref(first.id) }
             : engagement?.deadlineNotice ? { title: '소셜링 시간이 얼마 남지 않았어요', label: '그룹 지속 여부 확인', href: extension }
               : stage === 'first' ? { title: '서로 알아가는 첫 대화', label: '첫 대화 시작하기', href: chat }
                 : poll ? { title: '함께할 시간을 정해요', label: '가능한 활동 선택하기', subtitle: poll.title, href: plan }

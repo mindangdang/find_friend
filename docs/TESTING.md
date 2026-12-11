@@ -250,6 +250,6 @@ npm run test:benchmark -- people-search --density
 | 그룹 주제, 정족수, 36·48·72시간, 동시 요청, 무료 합의와 금융 보존 | `npm run test:db -- friend-group-activation`. 시간 이동 전후 상태, 최신 활동 버전, 기존 개인 채팅·확정 약속·GPS·반환을 확인한다. |
 | 첫 질문, 침묵 대응, 상호 답장, 포인트 중복, 권한 | `npm run test:db -- friend-group-conversation`. AI 없이 질문 선택, 중복 방지, 차단한 원문 숨김, 사용자의 실제 원장 기록을 확인한다. |
 | 호감 수신·수락, 공동 참여 진입 경로, 운영 집계 | `npm run test:db -- activity-connections joint-enrollment pilot-readiness release-security`. 권한 없는 요청, 중복 이벤트, 운영과 모의 집계 범위를 확인한다. |
-| 모바일 사용자 동선 | `DONGNE_E2E_SCREENSHOTS=1 npm run test:e2e -- friend-group-activation friend-groups joint-enrollment`. 필수 소개 후 채팅, 호감 작성과 수락, 공동 참여, 활동 합의와 GPS·반환을 조작한다. 해당 시나리오의 `screenshots/local/`에서 화면을 확인한다. |
+| 모바일 사용자 동선 | `DONGNE_E2E_SCREENSHOTS=1 npm run test:e2e -- friend-group-engagement friend-group-activation friend-groups joint-enrollment`. 필수 소개 후 채팅, 호감 수락, 사람·활동 우선 공동 참여, 연장과 종료, 활동 합의와 GPS·반환, 참석 후 행동을 조작한다. 해당 시나리오의 `screenshots/local/`에서 화면을 확인한다. |
 | 기존 데이터 | `node scripts/test-suites.mjs upgrade`. V12.2 이전 기록의 변경 전후 해시와 두 번째 적용 0건을 확인한다. |
 | 배포 후보 | `npm run lint`, `npm run typecheck`, `npm run test:structure`, `npm test`, `npm run test:design`, `npm run test:db`, `npm run test:e2e`, `npm run test:e2e:pilot-web`, `npm run test:ai-gateway`를 실행한다. 최종 커밋 SHA의 GitHub App checks 네 작업을 확인한다. |

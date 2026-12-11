@@ -253,21 +253,30 @@ declare e app_private.friend_group_engagement; p app_private.v7_proposals; t tim
 begin
   -- Callers use the same transaction gate as departure, payments, and check-in.
   select * into e from app_private.friend_group_engagement where room=gid for update;
-  if not found or e.state in ('EXPIRED','CLOSED','ESTABLISHED') then return; end if;
+  if not found or e.state in ('EXPIRED','CLOSED') then return; end if;
   t:=app_private.friend_engagement_clock();
+  if e.state='ESTABLISHED' then
+    if t>=e.next_check_at then
+      insert into public.notifications(user_id,title,body,path,created_at)
+      select m.user_id,'첫 만남을 이어가 보세요','함께한 친구와 다시 이야기하거나 다음 활동을 고를 수 있어요.',
+        '/my-group?activity='||e.established_activity,t
+      from app_private.v7_participants m join public.private_user_data d on d.user_id=m.user_id
+      where m.proposal_id=e.established_activity and m.status='JOINED' and m.checked_at is not null
+        and d.notifications_enabled and app_private.active(m.user_id);
+      update app_private.friend_group_engagement set next_check_at=null where room=gid;
+    end if;
+    return;
+  end if;
 
   select v.* into p from app_private.v7_proposals v join app_private.friend_group_activities a on a.id=v.friend_activity
     where a.room=gid and a.peer is null and v.verified_at is not null and v.status='CONFIRMED'
       and e.state='ACTIVITY_AGREED' and (v.id,v.version)=(e.agreed_activity,e.agreed_version)
     order by v.verified_at,v.id limit 1;
   if p.id is not null then
-    update app_private.friend_group_engagement set state='ESTABLISHED',established_activity=p.id,established_at=p.verified_at,next_check_at=null where room=gid;
+    check_at:=greatest(p.ends_at,p.starts_at+(select make_interval(mins=>checkin_after) from public.app_config)+interval '1 microsecond');
+    update app_private.friend_group_engagement set state='ESTABLISHED',established_activity=p.id,established_at=p.verified_at,
+      next_check_at=check_at where room=gid;
     perform app_private.event(null,'friend_engagement_established',gid);
-    insert into public.notifications(user_id,title,body,path,created_at)
-    select m.user_id,'첫 만남을 이어가 보세요','함께한 친구와 다시 이야기하거나 다음 활동을 고를 수 있어요.',
-      '/my-group?activity='||p.id,t
-    from app_private.v7_participants m join public.private_user_data d on d.user_id=m.user_id
-    where m.proposal_id=p.id and m.status='JOINED' and m.checked_at is not null and d.notifications_enabled;
     return;
   end if;
 
@@ -554,6 +563,16 @@ begin
 exception when invalid_text_representation or numeric_value_out_of_range then
   raise exception '그룹 조건을 확인해 주세요.';
 end $$;
+
+-- The demo receipt reads the same individual attendance award as the live receipt.
+alter function app_private.friend_commitment_view(uuid,app_private.v7_proposals) rename to friend_commitment_view_before_engagement;
+create function app_private.friend_commitment_view(who uuid,p app_private.v7_proposals) returns jsonb
+language sql stable set search_path='' as $$
+  select app_private.friend_commitment_view_before_engagement(who,p) || jsonb_build_object('pointsEarned',(
+    select f.delta from app_private.friend_points f where f.owner=who and f.dedupe='attended:'||p.id))
+$$;
+revoke all on function app_private.friend_commitment_view(uuid,app_private.v7_proposals),
+  app_private.friend_commitment_view_before_engagement(uuid,app_private.v7_proposals) from public,anon,authenticated;
 
 revoke all on function app_private.friend_engagement_clock(),app_private.friend_engagement_open(uuid),
   app_private.friend_identity_snapshot(uuid,uuid),app_private.friend_identity_view(uuid,uuid),app_private.friend_engagement_track(),

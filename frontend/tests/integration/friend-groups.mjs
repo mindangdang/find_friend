@@ -139,11 +139,31 @@ if (mode === 'benchmark') {
   rpc(2, 'activity_connections', 'accept', { id: request.id });
 } else if (mode === 'browser-legacy-activity') {
   run(`update app_private.friend_group_activities set deposit_required=false where proposer=${quote(uid(1))} and title='산책';`);
+} else if (mode === 'browser-engagement') {
+  eligibleDemoProfile();
+  for (const slot of [1, 2, 3, 4]) rpc(slot, 'friend_group', 'join', { ...profile, interests: ['run'] });
+  assert.equal(run('select app_private.friend_match_batch();'), '1');
+  const offer = status(1).offer;
+  for (const slot of [1, 2, 3, 4]) rpc(slot, 'friend_group', 'accept', { id: offer });
+  const room = status(1).room;
+  for (const slot of [1, 2, 3, 4]) {
+    for (const peer of status(slot).intro) rpc(slot, 'friend_group', 'review', { id: room, peer: peer.id });
+  }
+  rpc(1, 'friend_points', 'interest', { scope: 'friend_group', id: room, peer: uid(3), message: '산책 이야기를 더 나눠 보고 싶어요.' });
+  const prompt = rpc(3, 'activity_connections', 'inbox').find((item) => item.peer === uid(1));
+  rpc(3, 'activity_connections', 'accept', { id: prompt.id });
+  console.log(room);
+} else if (mode === 'browser-engagement-36' || mode === 'browser-engagement-72') {
+  const hours = mode.endsWith('36') ? 36 : 72;
+  run(`update app_private.runtime set test_now=(select activated_at+make_interval(hours=>${hours})
+    from app_private.friend_group_engagement where room=${quote(status(1).room)});`);
 } else if (mode === 'browser-first-followup') {
   run(`update app_private.runtime set test_now=(
     select p.ends_at+interval '1 second' from app_private.friend_group_engagement e
     join app_private.v7_proposals p on p.id=e.established_activity
     order by e.established_at desc limit 1);`);
+  const activity = status(1).engagement.establishedActivity;
+  console.log(JSON.stringify([1, 2].map((slot) => rpc(slot, 'friend_commitment', 'status', { id: activity }).pointsEarned)));
 } else if (mode === 'browser-checkin-clock' || mode === 'browser-checkin-closed') {
   const detail = run(`select jsonb_build_object('latitude',extensions.st_y(v.point::extensions.geometry),
     'longitude',extensions.st_x(v.point::extensions.geometry),'starts',p.starts_at)
@@ -435,7 +455,15 @@ if (mode === 'benchmark') {
   }
   assert.equal(status(a4).engagement.state, 'ESTABLISHED');
   assert.equal(status(a4).engagement.establishedActivity, appointment);
+  assert.ok(rpc(a1, 'friend_commitment', 'status', payment).pointsEarned > 0);
   assert.equal(run(`select count(*) from app_private.v7_mock_deposits where proposal_id=${quote(appointment)} and refunded_at is not null;`), '3');
+  const followupRecipients = `select string_agg(user_id::text,',' order by user_id) from public.notifications
+    where title='첫 만남을 이어가 보세요' and path=${quote('/my-group?activity=' + appointment)};`;
+  assert.equal(run(followupRecipients), '');
+  run(`update public.private_user_data set notifications_enabled=true where user_id in (${[a1, a2, a3, a4].map((slot) => quote(uid(slot))).join(',')});
+    update app_private.runtime set test_now=${quote(start)}::timestamptz+interval '2 hours';
+    select app_private.friend_group_job(); select app_private.friend_group_job();`);
+  assert.equal(run(followupRecipients), [a1, a2, a3].map(uid).sort().join(','));
 
   const [p1, p2, p3, p4] = [121, 122, 123, 124];
   const { room: preserveRoom, engagement: preserveTrial } = engagementGroup([p1, p2, p3, p4]);

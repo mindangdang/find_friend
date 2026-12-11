@@ -256,14 +256,15 @@ async function runFriendGroupActivation({ browser, button, heading, visible, ope
     await visible(page.getByText('모의 보증금 전액 반환 · 5,000원', { exact: true }));
   }
 
-  fixture('browser-first-followup');
-  for (const [page, width] of [[first, 360], [second, 390]]) {
+  const [firstAward, secondAward] = JSON.parse(fixture('browser-first-followup'));
+  for (const [page, width, award] of [[first, 360, firstAward], [second, 390, secondAward]]) {
     const followup = button(page, '첫 활동과 다음 행동 보기');
     await open(page, '/', followup);
     await followup.click();
     const choices = heading(page, '함께한 활동을 이어가 볼까요?');
     await visible(choices);
-    await visible(page.getByText(/이번 참석 보상 \+\d+P/));
+    if (award) await visible(page.getByText(`이번 참석 보상 +${award}P`, { exact: true }));
+    else assert.equal(await page.getByText(/이번 참석 보상 \+\d+P/).count(), 0);
     await visible(page.getByText('모의 보증금 전액 반환 · 5,000원', { exact: true }));
     await shot(page, width + '-post-activity-followup');
     await button(page, '나중에 하기').click();
