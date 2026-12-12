@@ -77,6 +77,8 @@ V5.1의 기본 로컬 DB가 있는 경우 기존 스택을 사용합니다. 이�
 
 ## 체험과 테스트
 
+- [V13 친구 동반 소셜링](docs/SCENARIOS.md#v13-친구-동반-소셜링) · 초대장, 공통 일정, 그룹의 첫 약속과 장소 혜택
+- [V13 개발과 검증 결과](docs/V13.0_REPORT.md) · 매칭 정책, 업그레이드, 브라우저 검증과 파일럿 조건
 - [V12.1 구현과 검증](docs/V12.1_REPORT.md) · [보안 감사](docs/SECURITY_AUDIT.md) · [관측과 장애 대응](docs/OBSERVABILITY_RUNBOOK.md)
 - [웹·DB 배포](docs/DEPLOYMENT_RUNBOOK.md) · [공급자 설정](docs/PROVIDER_SETUP.md) · [파일럿 운영](docs/PILOT_RUNBOOK.md) · [출시 체크리스트](docs/V12.1_RELEASE_CHECKLIST.md)
 - [V11.3 직접 체험](docs/SCENARIOS.md#v113-직접-체험) · 4인 수락, 후보 교체, 채팅 투표, 개별 모의 예치와 GPS 체크인

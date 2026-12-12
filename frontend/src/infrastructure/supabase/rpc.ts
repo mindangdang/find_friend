@@ -8,7 +8,7 @@ export type JsonRpc = 'app_query' | 'app_command' | 'experience_catalog' | 'expe
   | 'contact_privacy' | 'discovery_preferences' | 'invite_readiness' | 'social_profile' | 'social_story'
   | 'situation_home' | 'v7_discovery' | 'v7_proposal' | 'v7_relationship' | 'v7_market'
   | 'social_pods' | 'experience_connections' | 'activity_demand' | 'experience_follow' | 'activity_connections' | 'discovery_preview' | 'joint_experience' | 'partner_business'
-  | 'friend_group' | 'friend_group_conversation' | 'friend_commitment' | 'friend_points' | 'friend_activity' | 'friend_program' | 'program_exchange' | 'v82_people' | 'experience_partner' | 'experience_query' | 'experience_command' | 'group_experience_read' | 'group_experience_write' | 'content_operation' | 'content_operation_write' | 'pilot_access' | 'pilot_operations' | 'my_activity_facts';
+  | 'socialing' | 'socialing_shares' | 'socialing_benefits' | 'friend_group' | 'friend_group_conversation' | 'friend_commitment' | 'friend_points' | 'friend_activity' | 'friend_program' | 'program_exchange' | 'v82_people' | 'experience_partner' | 'experience_query' | 'experience_command' | 'group_experience_read' | 'group_experience_write' | 'content_operation' | 'content_operation_write' | 'pilot_access' | 'pilot_operations' | 'my_activity_facts';
 
 export async function rpcOutput<Schema extends z.ZodType>(
   rpc: JsonRpc, action: string, body: RpcBody, schema: Schema,

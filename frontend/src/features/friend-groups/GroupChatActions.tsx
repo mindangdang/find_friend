@@ -45,7 +45,7 @@ export function GroupChatActions({ room, now, showStarters, draft, answer }: {
       <Heading title="첫 만남을 정해볼까요?" subtitle={conversation.data?.activityHint === 'plan'
         ? '가능한 시간을 골라 날짜와 장소를 함께 정해요.' : '가능한 활동을 모두 골라 주세요.'} />
       <Badge>시스템 제안</Badge>
-      {candidates.map((activity) => <InlinePoll key={activity.id} activity={activity} room={room} now={now}
+      {candidates.map((activity) => <InlinePoll key={activity.id} activity={activity} room={room} now={now} allowPartial={!group.data?.socialing}
         leading={highestVotes > 0 && activity.votes[0] === highestVotes} />)}
     </Card>}
     {authored && <Card>
@@ -70,14 +70,14 @@ export function GroupChatActions({ room, now, showStarters, draft, answer }: {
   </>;
 }
 
-function InlinePoll({ activity, room, now, leading }: { activity: FriendActivity; room: string; now: number; leading?: boolean }) {
+function InlinePoll({ activity, room, now, leading, allowPartial = true }: { activity: FriendActivity; room: string; now: number; leading?: boolean; allowPartial?: boolean }) {
   const vote = useFriendAction();
   const options = activity.options.map((date, index) => ({
     date, index: index + 1, votes: activity.votes[index], selected: activity.choices.includes(index + 1),
   })).filter(({ date }) => Date.parse(date) > now);
   const best = Math.max(0, ...options.map((option) => option.votes));
   const ready = options.some((option) => option.selected && option.votes >= activity.minimum);
-  const partial = activity.system && options.some((option) => option.selected && option.votes === 2);
+  const partial = allowPartial && activity.system && options.some((option) => option.selected && option.votes === 2);
   return <>
     {activity.system && <T type="h3">{activity.title}</T>}
     <T type="small">{[activity.venue, activity.minutes + '분', activity.budget ? '1인 예상 ' + money(activity.budget) :

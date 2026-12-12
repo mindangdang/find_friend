@@ -27,7 +27,9 @@ Deno.serve(observePilotRequest('memory-photos', async (request) => {
   if (request.method === 'OPTIONS') return new Response(null, { status: 204, headers });
   if (request.method !== 'POST') return json({ error: 'Unsupported request' }, 405);
   const args = new URL(request.url).searchParams;
+  const socialing = args.get('scope') === 'socialing';
   const action = args.get('action') ?? '';
+  const photoPath = (id: string) => (socialing ? 'socialing/' : '') + id + '.jpg';
   const mid = args.get('meeting');
   const photo = args.get('photo');
   try {
@@ -46,7 +48,18 @@ Deno.serve(observePilotRequest('memory-photos', async (request) => {
         const { error: finishError } = await client.rpc('finish_memory_photo_cleanup', { photos });
         if (finishError) return json({ error: 'Cleanup unavailable' }, 503);
       }
-      return json({ removed: photos.length });
+      const shares = await client.rpc('socialing_photo', { actor: null, mid: null, photo: null, operation: 'cleanup' });
+      if (shares.error) return json({ error: 'Cleanup unavailable' }, 503);
+      const stale = shares.data as string[];
+      if (stale.length) {
+        const { error: removeError } = await storage.remove(stale.map((id) => 'socialing/' + id + '.jpg'));
+        if (removeError) return json({ error: 'Cleanup unavailable' }, 503);
+        for (const id of stale) {
+          const result = await client.rpc('socialing_photo', { actor: null, mid: null, photo: id, operation: 'cleaned' });
+          if (result.error) return json({ error: 'Cleanup unavailable' }, 503);
+        }
+      }
+      return json({ removed: photos.length + stale.length });
     }
     if (!auth?.startsWith('Bearer ')) return json({ error: 'Unauthorized' }, 401);
     const { data: user, error: authError } = await client.auth.getUser(auth.slice(7));
@@ -54,7 +67,8 @@ Deno.serve(observePilotRequest('memory-photos', async (request) => {
     if (['list', 'upload'].includes(action) ? !uuid.test(mid ?? '') : !['read', 'delete', 'report', 'withdraw', 'restore'].includes(action) || !uuid.test(photo ?? '')) {
       return json({ error: 'Invalid photo request' }, 400);
     }
-    const access = (operation: string, id = photo) => client.rpc('manage_memory_photo', {
+    if (socialing && !['read', 'upload', 'delete'].includes(action)) return json({ error: 'Invalid photo request' }, 400);
+    const access = (operation: string, id = photo) => client.rpc(socialing ? 'socialing_photo' : 'manage_memory_photo', {
       actor: user.user!.id, mid, photo: id, operation, consent: args.get('consent') === '1',
     });
     if (action === 'upload') {
@@ -63,7 +77,7 @@ Deno.serve(observePilotRequest('memory-photos', async (request) => {
       }
       const { data: reserved, error } = await access('reserve');
       if (error || !reserved?.id) return json({ error: 'Upload unavailable' }, 403);
-      const path = reserved.id + '.jpg';
+      const path = photoPath(reserved.id);
       try {
         const bytes = privateJpeg(await limitedBytes(request.body));
         const { error: storeError } = await storage.upload(path, bytes, { contentType: 'image/jpeg', cacheControl: '0' });
@@ -80,11 +94,11 @@ Deno.serve(observePilotRequest('memory-photos', async (request) => {
     const { data, error } = await access(action);
     if (error || action !== 'list' && !data?.allowed) return json({ error: 'Photo unavailable' }, 404);
     if (action === 'read') {
-      const { data: file, error: downloadError } = await storage.download(photo + '.jpg');
+      const { data: file, error: downloadError } = await storage.download(photoPath(photo!));
       if (downloadError) return json({ error: 'Photo unavailable' }, 404);
       return new Response(file, { headers: { ...headers, 'Content-Type': 'image/jpeg', 'X-Content-Type-Options': 'nosniff' } });
     }
-    if (action === 'delete') await storage.remove([photo + '.jpg']);
+    if (action === 'delete') await storage.remove([photoPath(photo!)]);
     return json(action === 'list' ? data : { ok: true });
   } catch {
     return json({ error: 'Photo service unavailable' }, 503);

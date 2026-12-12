@@ -42,7 +42,7 @@ function Routes() {
       event: '*', schema: 'public', table: 'chat_policy_revisions', filter: `viewer=eq.${uid}`,
     }, () => {
       useApp.getState().clear();
-      void Promise.all(['discovery_map', 'profile', 'group', 'groups', 'group_candidates', 'invites', 'notifications', 'chatPolicy', 'activity_detail', 'activity_feed', 'group_experience', 'memory_photos', 'story_peer', 'social_profile', 'social_wishlist', 'group_recruitment', 'story_discovery', 'story_photo', 'photo', 'v7_discovery', 'v7_proposal', 'v7_relationship', 'experience_programs', 'v82_people', 'v82_program_summary', 'joint_experience', 'discovery_preview', 'community_activity_summary', 'activity_connections', 'activity_card_facts', 'friend_group', 'friend_activity', 'friend_commitment', 'friend_program', 'friend_points'].map((action) =>
+      void Promise.all(['discovery_map', 'profile', 'group', 'groups', 'group_candidates', 'invites', 'notifications', 'chatPolicy', 'activity_detail', 'activity_feed', 'group_experience', 'memory_photos', 'story_peer', 'social_profile', 'social_wishlist', 'group_recruitment', 'story_discovery', 'story_photo', 'photo', 'v7_discovery', 'v7_proposal', 'v7_relationship', 'experience_programs', 'v82_people', 'v82_program_summary', 'joint_experience', 'discovery_preview', 'community_activity_summary', 'activity_connections', 'activity_card_facts', 'friend_group', 'friend_activity', 'friend_commitment', 'friend_program', 'friend_points', 'socialing', 'socialing-peers', 'socialing-shares', 'socialing-benefits'].map((action) =>
         queryClient.resetQueries({ queryKey: [uid, action] })));
     }).subscribe();
     return () => { void supabase.removeChannel(channel); };
@@ -58,6 +58,8 @@ function Routes() {
     <Stack.Screen name="discover-search" />
     <Stack.Screen name="discover" />
     <Stack.Screen name="auth-callback" />
+    <Stack.Screen name="socialing-welcome" />
+    <Stack.Screen name="socialing-invite/[token]" />
     <Stack.Screen name="payment-return" />
     <Stack.Screen name="onboarding" options={{ presentation: 'modal' }} />
     <Stack.Protected guard={Boolean(pilotOrigin) && (checkingSession ||
@@ -65,6 +67,9 @@ function Routes() {
       <Stack.Screen name="pilot-operations" />
     </Stack.Protected>
     <Stack.Protected guard={checkingSession || Boolean(self.data?.active)} redirectTo="/onboarding">
+      <Stack.Screen name="socialing" />
+      <Stack.Screen name="socialing-group/[id]" />
+      <Stack.Screen name="benefit-redemption" />
       <Stack.Screen name="connections" />
       <Stack.Screen name="my-group" />
       <Stack.Screen name="social-action" />

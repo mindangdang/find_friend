@@ -2,6 +2,19 @@
 
 [설치와 실행](../README.md#설치와-실행)을 마친 뒤 프로젝트 루트에서 실행합니다. 직접 눌러 보는 절차는 [동네친구 체험 시나리오](SCENARIOS.md)에 있습니다.
 
+## V13 친구 동반 소셜링
+
+| 검사 | 실행과 확인 방법 |
+| --- | --- |
+| 조건과 권한 | `npm run test:db -- socialing`에서 초대 링크 경합, 최신 양쪽 동의, 실제 날짜 교집합, 세 가지 구성, 소개 공개 범위, 첫 활동 동의, 혜택 발급·사용 동시성 결과를 확인합니다. |
+| 매칭 처리량 | `DONGNE_MATCH_SAMPLES=5 npm run test:benchmark -- socialing 10 30 100`으로 같은 합성 참가자를 각 버전의 매칭에 넣습니다. 제안 대상 수, 중앙값·p95, 필수 조건을 위반한 제안 수를 확인합니다. |
+| 모바일 흐름 | `DONGNE_E2E_SCREENSHOTS=1 npm run test:e2e -- socialing`에서 360·390px와 밝고 어두운 테마로 공개 랜딩, 초대, 매칭, 대화, 일상 공유, 첫 활동을 확인합니다. 결과 화면은 `screenshots/local/socialing/`에 저장됩니다. |
+| 기존 관계·참석 | `npm run test:e2e -- friend-group-engagement friend-group-activation joint-enrollment contact-privacy friend-groups`로 호감 수락과 개인 대화, 사람·활동에서 시작한 공동 참여, GPS·반환, 차단을 확인합니다. |
+| 전체 회귀와 업그레이드 | `npm run test:db`, `node scripts/test-suites.mjs upgrade`를 실행합니다. V12.3까지 이전 DB의 행 보존과 같은 마이그레이션 재적용 0건을 확인합니다. |
+| 앱·AI | `npm run lint`, `npm run typecheck`, `npm test`, `npm run test:structure`, `npm run test:ai-gateway`. `frontend`에서 `npx expo export --platform all`을 실행해 세 플랫폼의 번들을 확인합니다. |
+
+합성 계정과 DB 시계만 사용합니다. 실제 가입 제공자나 매장, 위치 장비, 운영 결제 확인은 [혜택 운영 안내](PARTNER_BENEFITS_RUNBOOK.md)와 파일럿 게이트에서 별도로 기록합니다.
+
 ## V12.1 릴리스 검증
 
 Node 24의 클린 설치에서 검증합니다. DB와 브라우저 테스트는 가상 계정과 임시 Supabase를 만들고 자동으로 정리합니다.

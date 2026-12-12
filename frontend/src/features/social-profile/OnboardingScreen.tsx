@@ -3,7 +3,7 @@ import { useState } from 'react';
 import { Image } from 'expo-image';
 import { Linking, View } from 'react-native';
 import { cafePhoto } from '@/components/photos';
-import { Badge, Brand, Busy, Button, Card, Choice, Empty, ErrorText, Field, Heading, Row, Screen, T, useColors } from '@/components/ui';
+import { Badge, Brand, Busy, Button, Card, Choice, Empty, ErrorText, Field, Heading, NavRow, Row, Screen, T, useColors } from '@/components/ui';
 import { experienceReturnHref } from '@/features/experience-programs/contract';
 import { marketReturnHref } from '@/features/market-experiments/contract';
 import { LocationForm } from '@/features/social-profile/ActivityRegion';
@@ -16,7 +16,7 @@ import { PilotFaceForm, PilotIdentity, PilotPolicies } from './PilotSignup';
 import { useOnboardingAuth } from './useOnboardingAuth';
 
 export type OnboardingParams = { accounts?: string; market?: string; experience?: string; source?: string; region?: string;
-  activity?: string; slot?: string; identityVerificationId?: string; oauthError?: string };
+  activity?: string; slot?: string; socialingInvite?: string; socialingStart?: string; identityVerificationId?: string; oauthError?: string };
 
 export function OnboardingScreen(params: OnboardingParams) {
   const colors = useColors();
@@ -25,7 +25,11 @@ export function OnboardingScreen(params: OnboardingParams) {
   const signupDestination = { ...resumeDestination(uid), ...params };
   const experience = experienceReturnHref(signupDestination);
   const market = marketReturnHref(signupDestination);
-  const destination = experience ?? market ?? '/';
+  const invite = signupDestination.socialingInvite;
+  const socialing = typeof invite === 'string' && /^[a-f0-9]{64}$/.test(invite)
+    ? { pathname: '/socialing-invite/[token]' as const, params: { token: invite } }
+    : signupDestination.socialingStart === '1' ? '/socialing' as const : undefined;
+  const destination = experience ?? market ?? socialing ?? '/';
   const ready = useApp((state) => state.ready);
   const self = useData('self');
   const pilot = usePilotAccess(uid);
@@ -35,7 +39,7 @@ export function OnboardingScreen(params: OnboardingParams) {
     ? <Button label="가입·신고·개인정보 문의" variant="ghost" onPress={() => void Linking.openURL(supportUrl)} />
     : null;
   const request = useCommand();
-  const [started, setStarted] = useState(Boolean((experience || params.oauthError === '1') && !mockMode));
+  const [started, setStarted] = useState(Boolean((experience || socialing || params.oauthError === '1') && !mockMode));
   const [consent, setConsent] = useState(false);
   const auth = useOnboardingAuth(uid, accounts, () => setConsent(false));
   const { accountPicker, busy, error, email, setEmail, code, setCode, codeSent, setCodeSent,
@@ -58,6 +62,7 @@ export function OnboardingScreen(params: OnboardingParams) {
         <Image source={cafePhoto} contentFit="cover" contentPosition="center" style={{ height: 126, width: '100%', borderRadius: 15 }}
           accessibilityLabel="카페에서 모인 동네 친구들" />
         <Heading title={brandCopy.welcomeTitle} subtitle={brandCopy.welcomeDescription} />
+        <NavRow title="친구와 함께하는 소셜링" href="/socialing-welcome" icon="users" push />
         <Button label="가입 전 동네 활동 둘러보기" variant="secondary" icon="compass"
           onPress={() => router.push(publicBrowse)} />
         {mockMode && <Button label="지우로 시작하기" variant="ghost" icon="arrow-up-right" busy={busy} onPress={() => connectSeed(1)} />}

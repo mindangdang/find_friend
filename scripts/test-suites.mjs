@@ -12,6 +12,7 @@ import browser from '../frontend/tests/e2e/run.cjs';
 const integration = 'frontend/tests/integration/';
 const database = {
   'friend-groups': [integration + 'friend-groups.mjs'],
+  socialing: [integration + 'friend-groups.mjs', 'socialing'],
   'pilot-readiness': [integration + 'pilot-readiness.mjs'],
   'release-security': [integration + 'release-security.mjs'],
   'friend-group-activation': [integration + 'friend-groups.mjs', 'activation'],
@@ -26,6 +27,7 @@ const database = {
 };
 const benchmarks = {
   'friend-groups': [integration + 'friend-groups.mjs', 'benchmark'],
+  socialing: [integration + 'friend-groups.mjs', 'benchmark-socialing'],
   proposals: [integration + 'meeting-proposals.mjs', 'benchmark'],
   programs: [integration + 'program-enrollment.mjs', 'benchmark'],
   suppliers: [integration + 'supplier-programs.mjs', 'benchmark'],
@@ -242,7 +244,7 @@ async function main() {
     if (selection.length && (!explain || selection.length !== 1)) throw new Error('Use upgrade or upgrade --plans.');
     for (const [label, version] of [
       ['v10', '202612090078'], ['v11', '202612090081'], ['v11.1', '202612090086'],
-      ['v11.2', '202612100087'], ['v11.3', '202612100091'], ['v12', '202612100097'], ['v12.1', '202612100102'], ['v12.2', '202612110104'],
+      ['v11.2', '202612100087'], ['v11.3', '202612100091'], ['v12', '202612100097'], ['v12.1', '202612100102'], ['v12.2', '202612110104'], ['v12.3', '202612110108'],
     ]) {
       await verifyUpgrade(label, version, explain && label === 'v11.2');
     }

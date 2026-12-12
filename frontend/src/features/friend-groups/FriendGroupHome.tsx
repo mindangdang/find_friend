@@ -6,7 +6,10 @@ import { Pressable } from 'react-native';
 import { Avatar } from '@/components/photos';
 import { Badge, Button, Card, ErrorText, Heading, NavRow, Row, Screen, Skeleton, T } from '@/components/ui';
 import { money, sessionTime } from '@/features/experience-programs/contract';
+import { hasOpenSocialing, useSocialingStatus } from '@/features/socialing/api';
+import { formats, seoulTime } from '@/features/socialing/contract';
 import { queryClient, useApp, useCommand, useData } from '@/lib/api';
+import { mockMode } from '@/lib/config';
 import { purposes, schedules, useFriendGroup, useFriendGroupWrite, useGroupActivities, type FriendGroup } from './api';
 import { GroupEngagementNotice } from './GroupEngagementNotice';
 import { GroupWorkspace } from './GroupWorkspace';
@@ -25,6 +28,7 @@ function GroupScreen({ manage, member, section }: { manage: boolean; member?: st
   const self = useData('self').data;
   const region = self?.region;
   const status = useFriendGroup();
+  const socialing = useSocialingStatus(Boolean(self?.active) && status.data?.state === 'IDLE');
   const group = status.error ? undefined : status.data;
   const [form, setForm] = useState(false);
   const [reviewRoom, setReviewRoom] = useState<string>();
@@ -59,10 +63,18 @@ function GroupScreen({ manage, member, section }: { manage: boolean; member?: st
     <ErrorText error={status.error} retry={() => void status.refetch()} />
     {group && !active && <>
       {group.state === 'IDLE' && !form && <Card>
-        <Heading title={closed ? '다음 친구 그룹을 찾아보세요' : '함께할 동네 친구를 만나요'}
-          subtitle={closed ? undefined : '가까운 생활권과 가능한 시간이 맞는 네 명이 친구 그룹이 돼요.'} />
+        <Heading title={closed ? '다음 친구 그룹을 찾아보세요' : '같이할 활동부터 골라보세요'}
+          subtitle={closed ? undefined : '날짜와 활동이 맞는 친구를 찾아요.'} />
         {closed && <GroupEngagementNotice engagement={closed} />}
-        <Button label={group.prefs || closed ? '다시 매칭받기' : '친구 그룹 매칭 시작'} icon="users" onPress={() => setForm(true)} />
+        {hasOpenSocialing(socialing.data?.state) ? <NavRow href="/socialing" title="내 소셜링 상태 확인" icon="clock" push />
+          : <>
+            <Button label="친구와 2:2 소셜링" icon="users"
+              onPress={() => router.push({ pathname: '/socialing', params: { mode: 'friend' } })} />
+            <NavRow href={{ pathname: '/socialing', params: { mode: 'solo' } }} title="혼자 참여하기" icon="compass" push />
+            <NavRow href={{ pathname: '/socialing', params: { mode: 'known' } }} title="아는 사람과 새 활동하기" icon="calendar" push />
+            {mockMode && <Button label={group.prefs || closed ? '다시 매칭받기' : '친구 그룹 매칭 시작'} variant="ghost"
+              icon="users" onPress={() => setForm(true)} />}
+          </>}
       </Card>}
       {group.state === 'WAITING' && <Card>
         <Badge icon="clock">매칭 대기 중</Badge>
@@ -87,6 +99,7 @@ function GroupScreen({ manage, member, section }: { manage: boolean; member?: st
         <Badge tone="success" icon="users">새 그룹 제안</Badge>
         <Heading title={group.state === 'ACCEPTED' ? '다른 그룹원의 응답을 기다려요' : '이 친구 그룹에 참여할까요?'}
           subtitle={group.expiresAt ? sessionTime(group.expiresAt) + '까지 응답 · ' + group.accepted + '/' + group.offered + '명 수락' : undefined} />
+        {group.socialing && <SocialingContext details={group.socialing} />}
         <T>{group.v113 ? '네 명이 모두 수락하면 그룹이 열리고 소개를 확인할 수 있어요.'
           : '전원이 수락하거나 응답 마감까지 4명 이상이 수락하면 그룹이 열려요.'}</T>
         {group.replacements > 0 && <T>그룹 후보가 바뀌었어요. 기존 수락은 유지되며 여기서 철회할 수 있어요.</T>}
@@ -98,12 +111,18 @@ function GroupScreen({ manage, member, section }: { manage: boolean; member?: st
       <ErrorText error={write.error} />
     </>}
     {active && group ? <>
+      {group.socialing && studyingCards && <SocialingContext details={group.socialing} />}
       {studyingCards ? <>
         {group.engagement && <GroupEngagementNotice engagement={group.engagement} />}
         <IntroDeck key={active} group={group} room={active} initial={Math.max(0, unseen)} close={closeIntro} />
         {!manage && <SocialShortcuts />}
       </>
         : <>
+          {group.socialing && <>
+            <SocialingContext details={group.socialing} />
+            <NavRow href={{ pathname: '/socialing-group/[id]', params: { id: active } }}
+              title="그룹 일상 공유와 장소 혜택" icon="users" push />
+          </>}
           {manage ? <GroupWorkspace key={active + ':' + (member ?? '')} group={group} room={active} initialMember={member} section={section}
             leaving={leaveGroup.isPending} leaveError={leaveGroup.error}
             onLeave={(rematch) => leaveGroup.mutate({ action: 'leave_group', body: { groupId: active } },
@@ -117,6 +136,15 @@ function GroupScreen({ manage, member, section }: { manage: boolean; member?: st
     {!manage && !active && <SocialShortcuts />}
     {!active && <NavRow href="/activities" title="공개 활동 둘러보기" icon="compass" />}
   </Screen>;
+}
+
+function SocialingContext({ details }: { details: NonNullable<FriendGroup['socialing']> }) {
+  return <Card>
+    <T type="h3">{details.activity} · {formats[details.composition]}</T>
+    <T>서울 {details.district} · 최소 {details.minutes}분 · 1인 최대 {money(details.budget)}</T>
+    {details.windows.map(({ start, end }) => <T key={start} type="small">{seoulTime(start)}–{seoulTime(end, false)}</T>)}
+    <T type="small">함께 가능한 시간이에요. 장소와 비용을 확인하고 각자 동의하면 확정돼요.</T>
+  </Card>;
 }
 
 function SocialShortcuts() {

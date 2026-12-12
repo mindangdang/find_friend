@@ -10,7 +10,7 @@ const configuredProviders: string = process.env.EXPO_PUBLIC_OAUTH_PROVIDERS ?? '
 export const oauthProviders = providers.filter((value) => configuredProviders.split(',').map((entry) => entry.trim()).includes(value));
 const flowKey = 'find-friend.oauth-flow';
 const destinationKey = 'find-friend.signup-destination';
-const returnFields = ['experience', 'market', 'source', 'region', 'activity', 'slot'] as const;
+const returnFields = ['experience', 'market', 'source', 'region', 'activity', 'slot', 'socialingInvite', 'socialingStart'] as const;
 type ReturnParams = Partial<Record<typeof returnFields[number], string>>;
 
 function allowlistedWindow() {
