@@ -6,7 +6,7 @@
 
 | 검사 | 실행과 확인 방법 |
 | --- | --- |
-| 조건과 권한 | `npm run test:db -- socialing`에서 초대 링크 경합, 최신 양쪽 동의, 실제 날짜 교집합, 세 가지 구성, 소개 공개 범위, 첫 활동 동의, 혜택 발급·사용 동시성 결과를 확인합니다. |
+| 조건과 권한 | `npm run test:db -- socialing`에서 초대 링크 경합, 최신 양쪽 동의, 실제 날짜 교집합, 세 가지 구성, 소개 공개 범위, 첫 활동 동의, 혜택 발급·사용 동시성 결과를 확인합니다. 파일럿 집계는 MFA, 미성숙 기간 제외, 새 상대와의 재만남, 재신청을 검사합니다. |
 | 매칭 처리량 | `DONGNE_MATCH_SAMPLES=5 npm run test:benchmark -- socialing 10 30 100`으로 같은 합성 참가자를 각 버전의 매칭에 넣습니다. 제안 대상 수, 중앙값·p95, 필수 조건을 위반한 제안 수를 확인합니다. |
 | 모바일 흐름 | `DONGNE_E2E_SCREENSHOTS=1 npm run test:e2e -- socialing`에서 360·390px와 밝고 어두운 테마로 공개 랜딩, 초대, 매칭, 대화, 일상 공유, 첫 활동을 확인합니다. 결과 화면은 `screenshots/local/socialing/`에 저장됩니다. |
 | 기존 관계·참석 | `npm run test:e2e -- friend-group-engagement friend-group-activation joint-enrollment contact-privacy friend-groups`로 호감 수락과 개인 대화, 사람·활동에서 시작한 공동 참여, GPS·반환, 차단을 확인합니다. |

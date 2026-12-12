@@ -252,6 +252,7 @@ if (mode === 'benchmark' || mode === 'benchmark-socialing') {
     select public.socialing_pilot_metrics(${quote(JSON.stringify(cohort))}); rollback;`));
   assert.equal(metrics.eligiblePeople, 0);
   assert.deepEqual(metrics.groups, []);
+  assert.equal(metrics.peopleFunnel.first_queued, 0);
   const original = invite(201);
   assert.match(original.token, /^[a-f0-9]{64}$/);
   assert.deepEqual(Object.keys(JSON.parse(preview(original.token))).sort(), ['activity', 'expiresAt', 'minutes']);
@@ -393,6 +394,59 @@ if (mode === 'benchmark' || mode === 'benchmark-socialing') {
   assert.equal(command(203, 'accept_peer', { id: retry.id }).state, 'ACCEPTED');
   assert.equal(command(201, 'cancel', { id: retry.id }).state, 'CANCELLED');
   assert.ok(command(201, 'peers').some((peer) => peer.id === uid(203)));
+  const rejoined = solo(201, ['1+1+1+1'], 115);
+  command(201, 'cancel', { id: rejoined.id });
+
+  // Exercise the production-only report with a rollback-only cohort and shifted visit history.
+  const day = 24 * 3_600_000;
+  const today = Date.now();
+  const iso = (ms) => new Date(ms).toISOString();
+  const firstQueueAt = today - 48 * day;
+  const shift = `make_interval(secs=>${(firstQueueAt - stamp) / 1000})`;
+  const memberIds = members.map((slot) => quote(uid(slot))).join(',');
+  const observed = (through) => JSON.stringify({ cohort: members.map(uid), from: iso(firstQueueAt - day), through: iso(through) });
+  const measurement = (through) => `select public.socialing_pilot_metrics(${quote(observed(through))});`;
+  const [unprivileged, immature, mature] = run(`begin;
+    update public.identity_verifications set provider='portone_v2',verified_at=${quote(iso(firstQueueAt - day))}
+      where user_id in (${memberIds});
+    update public.face_verifications set provider='operator_review' where user_id in (${memberIds});
+    insert into app_private.v12_pilot_members(uid,approved) select user_id,true from public.profiles where user_id in (${memberIds});
+    insert into app_private.v12_policy_acceptances(uid,version,accepted_at)
+      select uid,'socialing-test',${quote(iso(firstQueueAt - day))} from app_private.v12_pilot_members where uid in (${memberIds});
+    update app_private.socialing_units set created_at=created_at+${shift}
+      where id=${quote(rejoined.id)} or id in (select unnest(units) from app_private.socialing_matches where match=${quote(pending.offer)});
+    update public.audit_logs set created_at=created_at+${shift} where event in ('socialing_queued','socialing_invite_accepted')
+      and entity in (select id from app_private.socialing_units where created_at<${quote(iso(today - 40 * day))});
+    update app_private.friend_group_matches set created_at=created_at+${shift} where id=${quote(pending.offer)};
+    update app_private.friend_group_engagement set activated_at=activated_at+${shift},original_deadline=original_deadline+${shift},
+      deadline=deadline+${shift},established_at=established_at+${shift} where room=${quote(room)};
+    update app_private.v7_proposals set created_at=created_at+${shift},verified_at=verified_at+${shift} where id=${quote(id)};
+    update app_private.v7_participants set checked_at=checked_at+${shift} where proposal_id=${quote(id)};
+    delete from app_private.v7_mock_deposits where proposal_id=${quote(id)};
+    with subsequent as (
+      insert into app_private.v7_proposals(host,direct_peer,activity,purpose,venue,starts_at,ends_at,budget,
+        min_people,max_people,open,request_id,status,created_at,expires_at,verified_at)
+      select p.host,peer.uid,p.activity,p.purpose,p.venue,p.verified_at+peer.delta,p.verified_at+peer.delta+interval '90 minutes',0,2,2,false,
+        gen_random_uuid(),'CONFIRMED',p.verified_at+peer.delta-interval '2 days',p.verified_at+peer.delta-interval '1 day',p.verified_at+peer.delta
+      from app_private.v7_proposals p cross join (values (${quote(uid(winner))}::uuid,interval '4 days'),
+        (${quote(uid(203))}::uuid,interval '5 days')) peer(uid,delta) where p.id=${quote(id)}
+      returning id,host,direct_peer,verified_at
+    ) insert into app_private.v7_participants(proposal_id,user_id,status,consent_version,checked_at)
+      select s.id,person.uid,'JOINED',1,s.verified_at from subsequent s cross join lateral (values (s.host),(s.direct_peer)) person(uid);
+    update app_private.runtime set environment='production',mock=false,test_now=null;
+    set local role authenticated;
+    set local request.jwt.claim.sub=${quote(uid(30))};
+    set local request.jwt.claims='{"aal":"aal1"}';
+    ${measurement(today - day)}
+    set local request.jwt.claims='{"aal":"aal2"}';
+    ${measurement(firstQueueAt + 14 * day)}
+    ${measurement(today - day)} rollback;`).split('\n').map(JSON.parse);
+  assert.deepEqual(unprivileged, {});
+  assert.equal(immature.eligiblePeople, 4);
+  assert.deepEqual(immature.peopleFunnel, { first_queued:4, observed_first_meeting:0, verified_first_meeting:0,
+    observed_30_days:0, met_new_contact_again:0, joined_another_search:0 });
+  assert.deepEqual(mature.peopleFunnel, { first_queued:4, observed_first_meeting:4, verified_first_meeting:4,
+    observed_30_days:4, met_new_contact_again:2, joined_another_search:1 });
   run(`update app_private.runtime set test_now=${previousClock ? quote(previousClock) : 'null'};`);
 
   pair(206, 207, ['2+1+1']);
@@ -414,7 +468,7 @@ if (mode === 'benchmark' || mode === 'benchmark-socialing') {
   assert.equal(preview(expired.token), '');
   reject(215, 'accept_link', { token: expired.token }, '종료됐어요');
   assert.equal(statusFor(214).state, 'EXPIRED');
-  console.log('PASS single-use and known-peer invites, dual consent, three compositions, exact windows, private photos, benefit concurrency and pilot isolation');
+  console.log('PASS single-use and known-peer invites, dual consent, three compositions, exact windows, private photos, benefit concurrency and pilot metrics');
 } else if (mode === 'conversation') {
   run(`update app_private.runtime set test_now=(date_trunc('day',app_private.clock() at time zone 'Asia/Seoul')
     +interval '1 day 8 hours') at time zone 'Asia/Seoul';`);

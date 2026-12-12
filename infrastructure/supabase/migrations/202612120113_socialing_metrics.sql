@@ -23,21 +23,62 @@ begin
       and not exists(select 1 from public.identity_verifications i where i.user_id=p.uid and i.provider='mock')
       and not exists(select 1 from public.face_verifications f where f.user_id=p.uid and f.provider='mock')
   ), units as materialized (
-    select u.* from app_private.socialing_units u where u.created_at between from_at and through_at
+    select u.* from app_private.socialing_units u where u.created_at<=through_at
       and u.owner in (select uid from people) and (u.partner is null or u.partner in (select uid from people))
+  ), queues as materialized (
+    select u.id,u.created_at,person.uid,min(l.created_at) queued_at
+    from units u join public.audit_logs l on l.entity=u.id and l.event='socialing_queued' and l.created_at<=through_at
+    cross join lateral (values (u.owner),(u.partner)) person(uid)
+    where person.uid is not null group by u.id,u.created_at,person.uid
+  ), first_queues as (
+    select distinct on (uid) uid,id,queued_at from queues order by uid,queued_at,id
   ), offered as materialized (
-    select s.match,s.composition,m.room,m.created_at,e.activated_at,e.original_deadline,e.established_at
+    select s.match,s.units,s.composition,m.room,m.created_at,e.activated_at,e.original_deadline,e.established_at
       from app_private.socialing_matches s join app_private.friend_group_matches m on m.id=s.match
       left join app_private.friend_group_engagement e on e.room=m.room
       where m.created_at between from_at and through_at
         and (select count(*) from app_private.friend_group_offers f where f.match=s.match)=4
         and not exists(select 1 from app_private.friend_group_offers f where f.match=s.match and f.uid not in (select uid from people))
+  ), verified_visits as materialized (
+    select x.user_id uid,p.id,p.verified_at
+    from people u join app_private.v7_participants x on x.user_id=u.uid
+    join app_private.v7_proposals p on (p.id,p.version)=(x.proposal_id,x.consent_version)
+    cross join public.app_config c
+    where p.status='CONFIRMED' and p.verified_at<=through_at
+      and x.checked_at between p.verified_at-make_interval(mins=>c.overlap_minutes) and p.verified_at
+      and not exists(select 1 from app_private.v7_mock_deposits d where (d.proposal_id,d.user_id,d.version)=(p.id,u.uid,p.version))
+  ), first_meetings as materialized (
+    select distinct on (q.uid) q.uid,q.id unit,v.id visit,v.verified_at
+    from first_queues q join offered o on q.id=any(o.units) and o.created_at>=q.queued_at
+    join app_private.friend_group_activities a on a.room=o.room and a.peer is null
+    join verified_visits v on (v.id,v.uid)=(a.id,q.uid)
+    where q.queued_at>=from_at and v.verified_at between q.queued_at and q.queued_at+interval '38 days'
+    order by q.uid,v.verified_at,v.id
+  ), new_contacts as (
+    select f.uid,peer.uid peer,f.verified_at
+    from first_meetings f join verified_visits peer on peer.id=f.visit and peer.uid<>f.uid
+    join app_private.socialing_units u on u.id=f.unit
+    where peer.uid is distinct from u.owner and peer.uid is distinct from u.partner
+      and not exists(select 1 from verified_visits previous join verified_visits other on other.id=previous.id
+        where previous.uid=f.uid and other.uid=peer.uid and previous.verified_at<f.verified_at)
+  ), people_funnel as (
+    select count(*) filter(where q.queued_at>=from_at) first_queued,
+      count(*) filter(where q.queued_at>=from_at and q.queued_at+interval '38 days'<=through_at) observed_first_meeting,
+      count(*) filter(where f.uid is not null and q.queued_at+interval '38 days'<=through_at) verified_first_meeting,
+      count(*) filter(where f.verified_at+interval '30 days'<=through_at) observed_30_days,
+      count(*) filter(where f.verified_at+interval '30 days'<=through_at and exists(
+        select 1 from new_contacts n join verified_visits self on self.uid=n.uid
+        join verified_visits peer on peer.id=self.id and peer.uid=n.peer
+        where n.uid=f.uid and self.verified_at>n.verified_at and self.verified_at<=n.verified_at+interval '30 days')) met_new_contact_again,
+      count(*) filter(where f.verified_at+interval '30 days'<=through_at and exists(
+        select 1 from queues retry where retry.uid=f.uid and retry.id<>f.unit and retry.created_at>f.verified_at
+          and retry.queued_at<=f.verified_at+interval '30 days')) joined_another_search
+    from first_queues q left join first_meetings f on f.uid=q.uid
   ), appointments as materialized (
-    select o.room,p.id,p.version,p.starts_at,p.ends_at,p.verified_at,p.status,
-      count(*) filter(where x.checked_at between p.starts_at-interval '1 hour' and through_at) as visits
+    select o.room,p.id,p.ends_at,p.verified_at,p.status,count(v.uid) as visits
     from offered o join app_private.friend_group_activities a on a.room=o.room and a.peer is null
     join app_private.v7_proposals p on p.friend_activity=a.id
-    join app_private.v7_participants x on x.proposal_id=p.id and x.user_id in (select uid from people)
+    left join verified_visits v on v.id=p.id
     where p.created_at<=through_at
     group by o.room,p.id
   ), stages as (
@@ -48,7 +89,8 @@ begin
         where l.entity=o.room and l.event='friend_engagement_agreed' and l.created_at<o.original_deadline)) agreed_in_original_window,
       count(*) filter(where exists(select 1 from appointments a where a.room=o.room and a.ends_at<=through_at
         and a.status='CONFIRMED')) scheduled_window_elapsed,
-      count(*) filter(where o.established_at<=through_at) verified_first_meeting,
+      count(*) filter(where o.established_at<=through_at and exists(select 1 from appointments a
+        where a.room=o.room and a.verified_at<=through_at and a.visits>=2)) verified_first_meeting,
       count(*) filter(where o.established_at+interval '30 days'<=through_at) observed_30_days,
       count(*) filter(where o.established_at+interval '30 days'<=through_at and
         (select count(*) from appointments a where a.room=o.room and a.verified_at<=o.established_at+interval '30 days' and a.visits>=2)>1)
@@ -58,10 +100,11 @@ begin
   select jsonb_build_object(
     'eligiblePeople',(select count(*) from people),
     'window',jsonb_build_object('from',from_at,'through',through_at),
-    'invites',(select jsonb_build_object('created',count(*) filter(where paired),
-      'accepted',count(*) filter(where paired and exists(select 1 from public.audit_logs l
+    'peopleFunnel',(select to_jsonb(f) from people_funnel f),
+    'invites',(select jsonb_build_object('created',count(*) filter(where paired and u.created_at>=from_at),
+      'accepted',count(*) filter(where paired and u.created_at>=from_at and exists(select 1 from public.audit_logs l
         where l.entity=u.id and l.event='socialing_invite_accepted' and l.created_at<=through_at)),
-      'queued',count(*) filter(where joined_at<=through_at)) from units u),
+      'queued',(select count(distinct q.id) from queues q where q.queued_at>=from_at)) from units u),
     'groups',(select coalesce(jsonb_agg(to_jsonb(s) order by s.composition),'[]') from stages s),
     'shares',(select count(*) from public.audit_logs l join offered o on o.room=l.entity
       where l.actor in (select uid from people) and l.event in ('socialing_share_posted','socialing_mission_posted','socialing_photo_posted')
