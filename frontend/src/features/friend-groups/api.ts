@@ -4,6 +4,7 @@ import { useEffect } from 'react';
 import { z } from 'zod';
 import { idSchema, type RpcBody } from '@/infrastructure/supabase/contracts';
 import { rpcOutput } from '@/infrastructure/supabase/rpc';
+import { socialingMatch } from '@/features/socialing/contract';
 import { queryClient, useApp } from '@/lib/api';
 
 export const schedules = {
@@ -47,6 +48,7 @@ const group = z.object({
     title: z.string(), themeKey: z.string(), interests: z.array(z.string()), description: z.string(),
   }).nullable().default(null),
   engagement: engagement.nullable().default(null),
+  socialing: socialingMatch.nullable().default(null),
 });
 export type FriendGroup = z.infer<typeof group>;
 export type GroupEngagement = z.infer<typeof engagement>;

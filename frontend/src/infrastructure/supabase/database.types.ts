@@ -1152,6 +1152,10 @@ export type Database = {
       group_journey_lightning: { Args: { mid: string; share?: boolean }; Returns: boolean };
       app_command: { Args: { action: string; body?: Json }; Returns: Json };
       friend_commitment: { Args: { action: string; body?: Json }; Returns: Json };
+      socialing: { Args: { action: string; body?: Json }; Returns: Json };
+      socialing_shares: { Args: { action: string; body?: Json }; Returns: Json };
+      socialing_benefits: { Args: { action: string; body?: Json }; Returns: Json };
+      socialing_invite_preview: { Args: { invite: string }; Returns: Json };
       friend_group: { Args: { action: string; body?: Json }; Returns: Json };
       friend_group_conversation: { Args: { action: string; body?: Json }; Returns: Json };
       friend_points: { Args: { action: string; body?: Json }; Returns: Json };

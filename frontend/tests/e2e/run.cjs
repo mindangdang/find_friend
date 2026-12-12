@@ -15,7 +15,10 @@ const { runFriendGroups } = require('./friend-groups.cjs');
 const { runFriendGroupActivation } = require('./friend-group-activation.cjs');
 const { runFriendGroupEngagement } = require('./friend-group-engagement.cjs');
 
+const { runSocialing } = require('./socialing.cjs');
+
 const scenarios = {
+  socialing: runSocialing,
   'friend-groups': runFriendGroups,
   'friend-group-activation': runFriendGroupActivation,
   'friend-group-engagement': runFriendGroupEngagement,

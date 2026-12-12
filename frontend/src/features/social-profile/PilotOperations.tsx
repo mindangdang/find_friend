@@ -54,6 +54,8 @@ export function PilotOperations() {
           </>}
           {self.data?.supplierOperator && !self.data.admin &&
             <NavRow href="/experience-operations" title="프로그램 운영" icon="settings" />}
+          {(self.data?.admin || self.data?.supplierOperator) &&
+            <NavRow href="/benefit-redemption" title="제휴 혜택 사용 확인" icon="check-circle" push />}
           {self.data?.admin && <OperatorTools uid={uid} />}
         </>}
   </Screen>;

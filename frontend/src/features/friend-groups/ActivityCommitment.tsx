@@ -3,7 +3,7 @@ import { useState, type ReactNode } from 'react';
 import { Badge, Busy, Button, Card, Choice, ErrorText, Field, Row, T } from '@/components/ui';
 import { money, sessionTime } from '@/features/experience-programs/contract';
 import { paymentAvailable, paymentStateLabel, pilotPaymentBrowser } from '@/lib/pilot-payment';
-import { useActivityAgreement, useActivityAgreementWrite, useFriendAction, type FriendActivity } from './api';
+import { useFriendGroup, useActivityAgreement, useActivityAgreementWrite, useFriendAction, type FriendActivity } from './api';
 import { useFriendCommitment, useFriendCommitmentWrite, useFriendVenues, type FriendCommitment } from './commitment-api';
 
 const statusLabels = {
@@ -13,12 +13,13 @@ const statusLabels = {
 
 export function ActivityVenueSelection({ activity, room, time }: { activity: FriendActivity; room: string; time: number }) {
   const write = useFriendAction();
+  const group = useFriendGroup();
   const [option, setOption] = useState<number>();
   const [venueId, setVenueId] = useState('');
   const eligible = activity.options.flatMap((slot, index) => {
     const choice = index + 1;
     const count = activity.votes[index] ?? 0;
-    const twoPerson = activity.system && count === 2;
+    const twoPerson = !group.data?.socialing && activity.system && count === 2;
     return Date.parse(slot) >= time + 15 * 60_000 && activity.choices.includes(choice)
       && (activity.system || activity.mine) && (count >= activity.minimum || twoPerson) ? [{ slot, choice, twoPerson }] : [];
   });
